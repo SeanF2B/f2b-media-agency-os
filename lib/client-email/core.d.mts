@@ -1,0 +1,25 @@
+export type EmailKind = "inbox" | "marketing";
+export type SetupStep = { key: string; label: string; status: "pending" | "waiting" | "done" | "failed" | "stuck"; message: string; attempts: number; nextAt: string };
+export type StepOutcome = { ok?: boolean; waiting?: boolean; permanent?: boolean; message?: string; retryInMinutes?: number };
+export type PlainRecord = { type: string; name: string; content: string; priority?: number; status?: string };
+export type ZoneRecord = { id?: string; type: string; name: string; content: string; priority?: number };
+
+export function cleanDomain(value: unknown): string;
+export function cleanLocalPart(value: unknown): string;
+export function cleanSubdomain(value: unknown): string;
+export function splitName(value: unknown): { displayName: string; firstName: string; lastName: string };
+export function domainIdeas(businessName: string, country?: string): string[];
+export function marketingHost(domain: string, subdomain?: string): string;
+export function absoluteName(name: string, zone: string): string;
+export function resendRecords(records: unknown, zone: string): PlainRecord[];
+export function missingRecords(wanted: PlainRecord[], existing: ZoneRecord[]): { create: PlainRecord[]; conflicts: Array<PlainRecord & { found: string[]; message: string }>; ok: PlainRecord[] };
+export const INBOX_STEPS: Array<{ key: string; label: string; onlyIf?: string }>;
+export const MARKETING_STEPS: Array<{ key: string; label: string; onlyIf?: string }>;
+export function stepsFor(kind: EmailKind, options?: { buy?: boolean }): SetupStep[];
+export function applyOutcome(steps: SetupStep[], key: string, outcome: StepOutcome, now?: number): { steps: SetupStep[]; status: "active" | "failed" | "stuck" | "setup" };
+export function jobStatus(steps: SetupStep[]): "active" | "failed" | "stuck" | "setup";
+export function dueStep(steps: SetupStep[], now?: number): SetupStep | null;
+export function progress(steps: SetupStep[]): number;
+export function clientPrice(costUsd: number, usdRate: number, markupPct: number): number;
+export function monthKey(date?: Date | string | number): string;
+export function renewalDue(registeredAt: string, date?: Date | string | number): boolean;

@@ -162,6 +162,16 @@ function withSecurityHeaders(response: Response, pathname: string): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
+/** A sub-account's own marketing sender (Settings → Email & domains) for contact emails, else the agency sender. */
+async function clientSender(ownerId: string | undefined, clientId: string | undefined, fallback: string): Promise<{ from: string; reply_to?: string }> {
+  if (!ownerId || !clientId) return { from: fallback };
+  try {
+    const m = await import("../lib/client-email/server");
+    const [from, replyTo] = await Promise.all([m.marketingFrom(ownerId, clientId, fallback), m.marketingReplyTo(ownerId, clientId)]);
+    return from !== fallback && replyTo ? { from, reply_to: replyTo } : { from };
+  } catch { return { from: fallback }; }
+}
+
 const worker = {
   async scheduled(controller: ScheduledController, env: Cloudflare.Env, ctx: ExecutionContext): Promise<unknown> {
     installUsageMeter(env.DB);
@@ -175,7 +185,7 @@ const worker = {
           const response = await fetch("https://api.resend.com/emails", {
             method: "POST",
             headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": message.idempotencyKey },
-            body: JSON.stringify({ from: env.TASK_NOTIFICATION_FROM, to: [message.to], subject: message.subject, text: message.text, html: message.html }),
+            body: JSON.stringify({ ...(await clientSender(message.ownerId, message.clientId, env.TASK_NOTIFICATION_FROM!)), to: [message.to], subject: message.subject, text: message.text, html: message.html }),
             signal: AbortSignal.timeout(15_000),
           });
           if (!response.ok) {
@@ -204,6 +214,8 @@ const worker = {
       // AI & SEO-data rebilling: last month's usage → a line on each client's draft invoice (1st–3rd, once).
       import("../lib/usage-billing").then(({ processUsageInvoices }) => processUsageInvoices(new Date(controller.scheduledTime))),
       processOutreach(new Date(controller.scheduledTime)),
+      // Settings → Email & domains: move inbox / sending-domain setups along, pull new mail into Conversations, monthly charges.
+      import("../lib/client-email/server").then(({ processClientEmail }) => processClientEmail(new Date(controller.scheduledTime))),
       // Domain Guard: hijack / DNS-change / redirect / injected-script watch on every domain, high-priority alerts.
       import("../lib/domain-guard-server").then(({ processDomainGuard }) => processDomainGuard(new Date(controller.scheduledTime))),
       // AI phone agent: place queued outbound calls (new-lead call-backs, automation calls, confirm calls).
