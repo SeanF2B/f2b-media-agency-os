@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
+import { allowedClientIds, canSeeClient } from "@/lib/client-scope.mjs";
 import { aiConfigured, aiEndpoint, aiHeaders, aiModel, resolveAiProvider } from "@/lib/ai-provider";
 
 // "✨ AI" helper on form fields (Operations tabs): suggests a value for an empty field or polishes
@@ -27,7 +28,10 @@ export async function POST(request: Request) {
   const member = data.ownerId === user.userId || row.owner_id === user.userId || (data.staff || []).some((item) => !item.isBot && (item.id === user.userId || item.email?.toLowerCase() === user.email.toLowerCase()));
   if (!member) return respond({ error: "Only workspace members can use AI suggestions." }, 403);
   const wantedId = String(body.clientId || ""), wantedName = String(body.clientName || "").trim().toLowerCase();
-  const client = (data.clients || []).find((item) => item.id === wantedId) || (wantedName ? (data.clients || []).find((item) => item.name.trim().toLowerCase() === wantedName) : undefined);
+  // Only a client this person may see can be used as context for the AI.
+  const allowed = allowedClientIds(data as never, user, row.owner_id);
+  const visibleClients = (data.clients || []).filter((item) => canSeeClient(allowed, item.id));
+  const client = visibleClients.find((item) => item.id === wantedId) || (wantedName ? visibleClients.find((item) => item.name.trim().toLowerCase() === wantedName) : undefined);
   const provider = await resolveAiProvider(env, row.owner_id);
   if (!aiConfigured(env, provider)) return respond({ error: "Connect an AI provider in Settings → API Keys to use AI suggestions." }, 503);
   // Ad-group clustering for keyword research: returns tight, single-intent Google Ads ad groups.
