@@ -12,6 +12,7 @@ import {
   saveCalendar, saveStaffSettings, staffFeedToken, updateBooking, getStaffProfiles, saveStaffProfile, reviewLinkToken,
 } from "@/lib/scheduling/server";
 import { deleteGroup, getGroup, listGroups, saveGroup } from "@/lib/scheduling/groups";
+import { listGhlAppointments, isGhlBookingId, ghlBookingClient, updateGhlAppointmentStatus } from "@/lib/scheduling/ghl-appointments";
 import { getPayroll, savePayrollEmployer, savePayrollPerson, issuePayslip, deletePayslip, getPayslip, markPayslipEmailed } from "@/lib/scheduling/payroll-store";
 
 export const dynamic = "force-dynamic";
@@ -95,7 +96,9 @@ export async function GET(request: Request) {
     }
     const from = Date.parse(url.searchParams.get("from") || "") || Date.now() - 7 * 86_400_000;
     const to = Math.min(Date.parse(url.searchParams.get("to") || "") || Date.now() + 35 * 86_400_000, from + 120 * 86_400_000);
-    const [calendars, allBookings, groups] = await Promise.all([listCalendars(db, ctx.ws.ownerId, ctx.scope), listBookings(db, ctx.ws.ownerId, ctx.scope, new Date(from).toISOString(), new Date(to).toISOString()), listGroups(db, ctx.ws.ownerId, ctx.scope).catch(() => [])]);
+    const [calendars, ownBookings, groups, ghl] = await Promise.all([listCalendars(db, ctx.ws.ownerId, ctx.scope), listBookings(db, ctx.ws.ownerId, ctx.scope, new Date(from).toISOString(), new Date(to).toISOString()), listGroups(db, ctx.ws.ownerId, ctx.scope).catch(() => []), listGhlAppointments(ctx.ws.ownerId, ctx.scope, new Date(from).toISOString(), new Date(to).toISOString())]);
+    // GoHighLevel appointments have no app staff attached, so "own appointments only" people don't see them.
+    const allBookings = [...ownBookings, ...(ctx.ownOnly ? [] : ghl.bookings)].sort((a, b) => a.start.localeCompare(b.start));
     const bookings = ctx.ownOnly ? allBookings.filter((b) => b.staffIds.includes(ctx.me?.id || "")) : allBookings;
     const deps = schedulingDeps(request);
     const staffIds = ctx.staff.map((s) => s.id);
@@ -106,7 +109,7 @@ export async function GET(request: Request) {
       return { ...s, timezone: av?.timezone, weekly: av?.weekly, blocked: av?.blocked, dailyLimit: av?.dailyLimit || 0, google: google[s.id] || "", profile: profiles[s.id] || null, feedUrl: mine(s.id) && av?.icsToken ? `${deps.baseUrl}/api/marketing-public/scheduling?ics=${av.icsToken}` : "", canEdit: mine(s.id) };
     });
     const clients = (ctx.scope === null ? ctx.ws.clients : ctx.ws.clients.filter((c) => c.id === ctx.scope)).map((c) => ({ id: c.id, name: c.name, logo: c.logo || "" }));
-    return json({ calendars, groups, bookings, staff, clients, scope: ctx.scope, canManage: ctx.canManage, ownOnly: ctx.ownOnly, isAdmin: ctx.admin, ownTeamIds: (ctx as { ownTeamIds?: string[] }).ownTeamIds || [], meId: ctx.me?.id || "", googleAvailable: googleSchedulingAvailable(), emailReady: Boolean(deps.sendEmail), publicBase: `${deps.baseUrl}/f/book/` });
+    return json({ calendars, ghlCalendars: ghl.calendars, groups, bookings, staff, clients, scope: ctx.scope, canManage: ctx.canManage, ownOnly: ctx.ownOnly, isAdmin: ctx.admin, ownTeamIds: (ctx as { ownTeamIds?: string[] }).ownTeamIds || [], meId: ctx.me?.id || "", googleAvailable: googleSchedulingAvailable(), emailReady: Boolean(deps.sendEmail), publicBase: `${deps.baseUrl}/f/book/` });
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Scheduling could not load.", error instanceof SchedulingError ? error.status : 500);
   }
@@ -253,6 +256,15 @@ export async function POST(request: Request) {
         return json({ booking: result.booking });
       }
       case "updateBooking": {
+        const bid = str(body.id, 120);
+        if (isGhlBookingId(bid)) {
+          if (ctx.ownOnly) return fail("You can only change your own appointments.", 403);
+          const clientId = ctx.scope ?? ghlBookingClient(ownerId, bid);
+          if (!clientId || !inScope(ctx, clientId)) return fail("Appointment not found. Refresh and try again.", 404);
+          if (!str(body.status, 20) || body.start || body.staffIds || typeof body.notes === "string" || body.addPhotos || body.removePhoto) return fail("This appointment is from GoHighLevel. Reschedule or edit it in GoHighLevel; here you can mark it showed, no-show or cancelled.");
+          await updateGhlAppointmentStatus(ownerId, clientId, bid, str(body.status, 20));
+          return json({ ok: true });
+        }
         const row = await getBooking(db, ownerId, str(body.id, 80));
         if (!row || !inScope(ctx, row.client_id)) return fail("Appointment not found.", 404);
         if (ctx.ownOnly && !(JSON.parse(row.staff_ids || "[]") as string[]).includes(ctx.me?.id || "")) return fail("You can only change your own appointments.", 403);

@@ -25,7 +25,7 @@ type StaffReview = { id: string; author: string; rating: number; text: string; s
 type StaffProfile = { showReviews: boolean; showPhotos: boolean; title: string; bio: string; reviews: StaffReview[]; photos: Array<{ url: string; caption: string }>; payType?: "none" | "hourly" | "commission" | "salary"; payRate?: number };
 type Staff = { id: string; name: string; email?: string; role?: string; avatar?: string; profile?: StaffProfile | null; timezone?: string; weekly?: Partial<Record<DayKey, Window[]>>; blocked?: string[]; dailyLimit: number; google: string; feedUrl: string; canEdit: boolean };
 type Booking = { id: string; clientId: string; calendarId: string; start: string; end: string; status: "booked" | "cancelled" | "completed" | "no_show"; staffIds: string[]; contactId: string | null; name: string; email: string; phone: string; answers: Array<{ label: string; value: string }>; notes: string; source: string; channel: string; meetLink: string; createdBy: string; createdAt: string };
-type Data = { calendars: Calendar[]; groups?: BookingGroup[]; bookings: Booking[]; staff: Staff[]; clients: Array<{ id: string; name: string; logo: string }>; scope: string | null; canManage: boolean; isAdmin: boolean; ownTeamIds?: string[]; meId: string; googleAvailable: boolean; emailReady: boolean; publicBase: string };
+type Data = { calendars: Calendar[]; ghlCalendars?: Array<{ id: string; name: string; color: string }>; groups?: BookingGroup[]; bookings: Booking[]; staff: Staff[]; clients: Array<{ id: string; name: string; logo: string }>; scope: string | null; canManage: boolean; isAdmin: boolean; ownTeamIds?: string[]; meId: string; googleAvailable: boolean; emailReady: boolean; publicBase: string };
 type Slot = { start: string; end: string; staffIds: string[] };
 
 const DAY_LIST: Array<[DayKey, string]> = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
@@ -162,7 +162,7 @@ export function SchedulingView({ scopeClientId, onAddStaff, onEditStaff, content
     finally { setBusy(false); }
   };
 
-  const calById = useMemo(() => new Map((data?.calendars || []).map((c) => [c.id, c])), [data]);
+  const calById = useMemo(() => new Map<string, { name: string; color: string; price?: number }>([...(data?.ghlCalendars || []), ...(data?.calendars || [])].map((c) => [c.id, c])), [data]);
   const staffById = useMemo(() => new Map((data?.staff || []).map((s) => [s.id, s])), [data]);
   const personOf = (id: string) => { const p = staffById.get(id); return p ? { name: p.name.split("|")[0].trim(), avatar: p.avatar } : { name: "?" }; };
   const clientName = (id: string) => (id ? data?.clients.find((c) => c.id === id)?.name || "Client" : "Agency");
@@ -734,7 +734,7 @@ export function SchedulingDashboardCard({ scopeClientId, onOpen }: { scopeClient
     const from = new Date(), to = addDays(from, 14);
     api<Data>(scopeClientId, undefined, `&from=${from.toISOString()}&to=${to.toISOString()}`).then((d) => {
       if (!live) return;
-      const cals = new Map(d.calendars.map((c) => [c.id, c.name])), staff = new Map(d.staff.map((s) => [s.id, s.name]));
+      const cals = new Map([...(d.ghlCalendars || []), ...d.calendars].map((c) => [c.id, c.name])), staff = new Map(d.staff.map((s) => [s.id, s.name]));
       setRows(d.bookings.filter((b) => b.status === "booked" && Date.parse(b.end) >= Date.now()).slice(0, 5).map((b) => ({ ...b, calName: cals.get(b.calendarId) || "", staffNames: b.staffIds.map((id) => staff.get(id)?.split(" ")[0]).filter(Boolean).join(", ") })));
     }).catch(() => { if (live) setRows([]); });
     return () => { live = false; };
@@ -1013,7 +1013,7 @@ export function AppointmentsDashboard({ scopeClientId, onOpen, sample = false, c
   const setMode = (m: "day" | "week" | "month") => { setView(m); try { localStorage.setItem("f2b-dash-appt-view", m); } catch { /* optional */ } };
   const bookings = (data?.bookings || []).filter((b) => b.status !== "cancelled" && (!staffId || b.staffIds.includes(staffId)));
   const staff = (data?.staff || []).filter((p) => !staffId || p.id === staffId);
-  const calById = new Map((data?.calendars || []).map((c) => [c.id, c]));
+  const calById = new Map<string, { name: string; color: string; price?: number }>([...(data?.ghlCalendars || []), ...(data?.calendars || [])].map((c) => [c.id, c]));
   const nameOf = (id: string) => data?.staff.find((p) => p.id === id)?.name.split("|")[0].trim().split(" ")[0] || "";
   const personOf = (id: string) => { const p = data?.staff.find((x) => x.id === id); return p ? { name: p.name.split("|")[0].trim(), avatar: (p as { avatar?: string }).avatar } : { name: "?" }; };
   const key = ymd(day); const isToday = key === ymd(new Date());
