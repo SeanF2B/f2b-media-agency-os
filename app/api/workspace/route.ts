@@ -5,6 +5,7 @@ import { env } from "cloudflare:workers";
 import { enforceOwnerOnlyOverview, fullTeamPermissions, getMemberPermissions, isSubAccountRole, type TeamPermissions } from "@/lib/access-permissions";
 import { canViewAiAssignedTask, isAiAssignedTask } from "@/lib/ai-task-access";
 import { applyPendingReason } from "@/lib/task-pending-reason";
+import { isSubAccountMember, normalizeStaffClientAccess } from "@/lib/client-scope.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -90,14 +91,17 @@ export async function GET() {
       const aiModes = ["Google Ads", "SEO", "Audit", "Research", "Setup", "Sites"];
       let visible = normalized;
       if (!manager) {
-        const restrictedClients = Array.isArray(profile?.clientAccessIds);
-        const allowedClientIds = new Set(restrictedClients ? profile!.clientAccessIds! : normalized.clients.map((client: any) => client.id));
-        const isAllowedClient = (clientId: string | undefined) => !clientId || allowedClientIds.has(clientId);
+        // Sub-account people are always limited to their own client list; a missing list means no clients (fail closed).
+        const restrictedClients = Array.isArray(profile?.clientAccessIds) || isSubAccountMember(profile as never);
+        const allowedClientIds = new Set(restrictedClients ? (Array.isArray(profile?.clientAccessIds) ? profile!.clientAccessIds! : []) : normalized.clients.map((client: any) => client.id));
+        // Items with no client are agency-level: people limited to certain accounts never see them.
+        const isAllowedClient = (clientId: string | undefined) => clientId ? allowedClientIds.has(clientId) : !restrictedClients;
+        const ownsItem = (item: any) => Boolean(profile?.id) && (item?.assigneeId === profile!.id || item?.reviewApproverId === profile!.id || item?.staffId === profile!.id);
         const allowedAiModes = Array.isArray(profile?.aiModeAccess) ? profile!.aiModeAccess! : ["Google Ads", "SEO", "Audit", "Research", "Setup", "Sites"];
         const visibleTasks = normalized.tasks.filter((task: any) => isAiAssignedTask(task)
           ? canViewAiAssignedTask(task, permissions, allowedAiModes)
           : permissions.tasks && (permissions.allTasks || task.assigneeId === profile?.id || task.reviewApproverId === profile?.id))
-          .filter((task: any) => isAllowedClient(task.clientId));
+          .filter((task: any) => isAllowedClient(task.clientId) || (!task.clientId && ownsItem(task)));
         const assignedClientIds = new Set(visibleTasks.map((task: any) => task.clientId).filter(Boolean));
         const assignedProjectIds = new Set(visibleTasks.map((task: any) => task.projectId).filter(Boolean));
         const visibleClientIds = permissions.clients
@@ -137,8 +141,8 @@ export async function GET() {
           clients: safeClients,
           projects: visibleProjects,
           tasks: visibleTasks,
-          entries: permissions.timesheets ? (permissions.allTimesheets ? normalized.entries : normalized.entries.filter((entry: any) => entry.staffId === profile?.id)).filter((entry: any) => isAllowedClient(entry.clientId)) : [],
-          activeTimer: permissions.timesheets && (permissions.allTimesheets || normalized.activeTimer?.staffId === profile?.id) && isAllowedClient(normalized.tasks.find((task: any) => task.id === normalized.activeTimer?.taskId)?.clientId) ? normalized.activeTimer : null,
+          entries: permissions.timesheets ? (permissions.allTimesheets ? normalized.entries : normalized.entries.filter((entry: any) => entry.staffId === profile?.id)).filter((entry: any) => isAllowedClient(entry.clientId) || (!entry.clientId && ownsItem(entry))) : [],
+          activeTimer: permissions.timesheets && normalized.activeTimer && (permissions.allTimesheets || normalized.activeTimer?.staffId === profile?.id) && (normalized.activeTimer?.staffId === profile?.id || isAllowedClient(normalized.tasks.find((task: any) => task.id === normalized.activeTimer?.taskId)?.clientId)) ? normalized.activeTimer : null,
           financeRecords: permissions.finance ? normalized.financeRecords.filter((record: any) => restrictedClients ? Boolean(record.clientId) && allowedClientIds.has(record.clientId) : isAllowedClient(record.clientId)) : [], // agency money never reaches account-limited people
           activity: visibleActivity,
           reportTemplates: permissions.reports ? normalized.reportTemplates || [] : [],
@@ -236,8 +240,9 @@ export async function PUT(request: Request) {
           aiLandingPageRecommendations: preserveFeedback(task.aiLandingPageRecommendations || [], prior.aiLandingPageRecommendations || []),
         } : task;
       }),
+      // Every sub-account person always carries a client list (missing → none), so no reader can fall back to "all clients".
       staff: enforceOwnerOnlyOverview(
-        next.staff as Array<{ id?: string; permissions?: Partial<TeamPermissions> | null }>,
+        normalizeStaffClientAccess(next.staff) as Array<{ id?: string; permissions?: Partial<TeamPermissions> | null }>,
         current.ownerId,
         current.staff?.find((member: Staff) => member.id === current.ownerId),
       ),

@@ -31,7 +31,9 @@ export async function POST(request: Request) {
   if (!started) return json({ clockedInAt: "" });
   const startMs = Date.parse(started);
   const seconds = Math.max(60, Math.min(24 * 3600, Math.round((now.getTime() - (Number.isFinite(startMs) ? startMs : now.getTime())) / 1000)));
-  const clientId = typeof body.clientId === "string" && ws.clients.some((c) => c.id === body.clientId) ? body.clientId : "";
+  // A shift can only be tagged to a client this person is allowed to work on.
+  const limitedTo = Array.isArray((me as { clientAccessIds?: unknown }).clientAccessIds) ? ((me as { clientAccessIds: string[] }).clientAccessIds) : null;
+  const clientId = typeof body.clientId === "string" && ws.clients.some((c) => c.id === body.clientId) && (!limitedTo || limitedTo.includes(body.clientId)) ? body.clientId : "";
   const entry = { id: `clock-${me.id}-${Number.isFinite(startMs) ? startMs : now.getTime()}`, taskId: "clock", clientId, staffId: me.id, startAt: started, endAt: now.toISOString(), seconds, note: "Clocked in", billable: false };
   await db.prepare("UPDATE workspace_documents SET data = json_set(json_set(data, '$.clockIns', json_remove(COALESCE(json_extract(data, '$.clockIns'), '{}'), ?1)), '$.entries', json_insert(COALESCE(json_extract(data, '$.entries'), '[]'), '$[#]', json(?2))), updated_at = ?3 WHERE id = 'f2b-agency'").bind(path, JSON.stringify(entry), `workspace-${crypto.randomUUID()}`).run();
   return json({ clockedInAt: "", entry });

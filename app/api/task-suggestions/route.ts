@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
+import { allowedClientIds, canSeeClient } from "@/lib/client-scope.mjs";
 import { aiConfigured, aiEndpoint, aiHeaders, aiModel, resolveAiProvider } from "@/lib/ai-provider";
 
 // Tasks → "Suggest tasks": looks at what's waiting (approvals, AI runs needing attention, unread / handed-off
@@ -25,10 +26,13 @@ export async function GET(request: Request) {
   const member = data.ownerId === user.userId || row.owner_id === user.userId || (data.staff || []).some((item) => !item.isBot && (item.id === user.userId || item.email?.toLowerCase() === user.email.toLowerCase()));
   if (!member) return respond({ error: "Only workspace members can see suggestions." }, 403);
   const ownerId = String(data.ownerId || row.owner_id);
+  // Only clients this person may see. Sub-account staff never get other clients' tasks, chats or leads.
+  const allowed = allowedClientIds(data as never, user, row.owner_id);
   const scope = (new URL(request.url).searchParams.get("clientId") || "").slice(0, 80);
-  const clients = (data.clients || []).filter((client) => !/^(inactive|archived)$/i.test(client.status || ""));
+  if (scope && !canSeeClient(allowed, scope)) return respond({ suggestions: [], facts: 0, source: "rules" });
+  const clients = (data.clients || []).filter((client) => !/^(inactive|archived)$/i.test(client.status || "") && canSeeClient(allowed, client.id));
   const clientName = new Map(clients.map((client) => [client.id, client.name]));
-  const inScope = (clientId: string) => !scope || clientId === scope;
+  const inScope = (clientId: string) => canSeeClient(allowed, clientId) && (!scope || clientId === scope);
   const today = new Date().toISOString().slice(0, 10);
   const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
   const open = (data.tasks || []).filter((task) => task.status !== "Done" && task.status !== "Cancelled" && inScope(task.clientId));

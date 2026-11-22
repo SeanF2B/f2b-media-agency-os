@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
+import { allowedClientIds, canSeeClient } from "@/lib/client-scope.mjs";
 import { postWithCreditRetry } from "@/lib/ai-credit";
 import { aiConfigured, aiEndpoint, aiHeaders, aiModel, resolveAiProvider } from "@/lib/ai-provider";
 
@@ -31,8 +32,11 @@ export async function POST(request: Request) {
   if (!member) return respond({ error: "Only workspace members can use the AI bar." }, 403);
   const provider = await resolveAiProvider(env as never, String(data.ownerId || row.owner_id));
   if (!aiConfigured(env as never, provider)) return respond({ error: "Connect an AI provider in Settings → API Keys to use the AI bar." }, 503);
-  const clients = (data.clients || []).filter((client) => !/^(inactive|archived)$/i.test(client.status || "")).map((client) => ({ id: client.id, name: client.name }));
-  const staff = (data.staff || []).filter((item) => item.id && item.name).map((item) => ({ id: item.id, name: item.name, ai: Boolean(item.isBot) }));
+  // Only the clients and people this person may see go to the AI, so its answer can't reveal other sub-accounts.
+  const allowed = allowedClientIds(data as never, user, row.owner_id);
+  const clients = (data.clients || []).filter((client) => !/^(inactive|archived)$/i.test(client.status || "") && canSeeClient(allowed, client.id)).map((client) => ({ id: client.id, name: client.name }));
+  const visibleIds = new Set(clients.map((client) => client.id));
+  const staff = (data.staff || []).filter((item: any) => item.id && item.name && (allowed === null || item.email?.toLowerCase() === user.email.toLowerCase() || (item.isBot && item.botLevel !== "admin") || (Array.isArray(item.clientAccessIds) && item.clientAccessIds.some((id: string) => visibleIds.has(id))))).map((item) => ({ id: item.id, name: item.name, ai: Boolean(item.isBot) }));
   const today = new Date().toISOString().slice(0, 10);
   const instructions = [
     "You turn one request from an agency owner into exactly one action inside their agency software. Reply with JSON only:",

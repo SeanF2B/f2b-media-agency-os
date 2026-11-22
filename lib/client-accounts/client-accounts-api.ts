@@ -2,6 +2,7 @@
 // F2B Agency OS · /api/client-accounts handler (framework-free; used by app/api/client-accounts/route.ts and the local harness).
 // Auth mirrors the app: user from Cloudflare Access / oai headers; owner + Owner/Admin staff manage, other staff see only clientAccessIds.
 import { listAccounts, archiveClient, restoreClient, saveSettings, saveWebsite, AccountError, WS_ID } from './client-accounts-core';
+import { isSubAccountMember } from '../client-scope.mjs';
 import { listClientUsers, addClientUser, setClientUserStatus, removeClientUser, pendingApprovalCounts, ClientUserError } from './client-users-core';
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -10,7 +11,7 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { 'C
 export async function resolveAccess(db, user) {
   if (!user) throw new AccountError(401, 'Sign in first.');
   const row = await db.prepare(`SELECT json_object('ownerId', owner_id, 'staff', json(COALESCE((SELECT json_group_array(json_object(
-      'id', json_extract(value,'$.id'), 'email', json_extract(value,'$.email'), 'role', json_extract(value,'$.role'), 'isBot', json_extract(value,'$.isBot'),
+      'id', json_extract(value,'$.id'), 'email', json_extract(value,'$.email'), 'role', json_extract(value,'$.role'), 'staffType', json_extract(value,'$.staffType'), 'isBot', json_extract(value,'$.isBot'),
       'permissions', json_extract(value,'$.permissions'), 'clientAccessIds', json_extract(value,'$.clientAccessIds'))) FROM json_each(data,'$.staff')), '[]')),
       'tasks', json(COALESCE((SELECT json_group_array(json_object('clientId', json_extract(value,'$.clientId'), 'assigneeId', json_extract(value,'$.assigneeId')))
         FROM json_each(data,'$.tasks')), '[]'))) AS d FROM workspace_documents WHERE id = ?1`).bind(WS_ID).first();
@@ -26,6 +27,7 @@ export async function resolveAccess(db, user) {
   const access = typeof me.clientAccessIds === 'string' ? JSON.parse(me.clientAccessIds) : me.clientAccessIds;
   let allowedIds;
   if (Array.isArray(access)) allowedIds = access;                         // explicit list wins (same rule as /api/workspace)
+  else if (isSubAccountMember(me)) allowedIds = [];                       // sub-account person without a list: no clients (fail closed)
   else if (perms.clients) allowedIds = null;                              // "Clients" permission: all clients
   else allowedIds = [...new Set((ws.tasks || []).filter(t => t.assigneeId === me.id && t.clientId).map(t => t.clientId))];
   return { ownerId, admin: false, allowedIds, actor: email };

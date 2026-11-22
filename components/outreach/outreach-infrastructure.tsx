@@ -268,7 +268,7 @@ function MailboxTable({ state, act, reload }: { state: OutreachState; act: Act; 
         })}
       </section>)}
     </div>
-    {liveFor && (() => { const mailbox = state.mailboxes.find((item) => item.id === liveFor); const job = mailbox && jobFor(mailbox); return mailbox ? <SetupLiveDrawer mailbox={mailbox} job={job} domain={state.domains.find((item) => item.domain === mailbox.domain) || null} act={act} reload={reload} onClose={() => setLiveFor(null)} /> : null; })()}
+    {liveFor && (() => { const mailbox = state.mailboxes.find((item) => item.id === liveFor); const job = mailbox ? jobFor(mailbox) : null; return mailbox ? <SetupLiveDrawer mailbox={mailbox} job={job} domain={state.domains.find((item) => item.domain === mailbox.domain) || null} act={act} reload={reload} onClose={() => setLiveFor(null)} /> : null; })()}
     {editing && <SenderDrawer mailbox={editing} act={act} onClose={() => setEditing(null)} />}
     {reportFor && <ReportDrawer mailbox={reportFor} onClose={() => setReportFor(null)} />}
     {warmResults && <WarmupResults results={warmResults} act={act} onClose={() => setWarmResults(null)} />}

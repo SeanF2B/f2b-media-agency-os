@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS outreach_domains (
   client_id TEXT,
   zone_id TEXT,
   mail_host TEXT NOT NULL DEFAULT '',           -- microsoft | google | smtp
+  registrar TEXT NOT NULL DEFAULT '',
   protected INTEGER NOT NULL DEFAULT 0,
   dmarc_stage TEXT NOT NULL DEFAULT 'none',
   registered_at TEXT,

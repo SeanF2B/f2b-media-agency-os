@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { readConnectToken } from "@/lib/client-connect";
+import { allowedClientIds, canSeeClient, findProfile, isAgencyAdmin } from "@/lib/client-scope.mjs";
 
 // Support tickets: a client (signed in, or through their login-free client link) raises a ticket and it lands
 // in the agency's Tasks for that client, marked as a support ticket, with an activity entry so the team sees it.
@@ -18,13 +19,16 @@ export async function POST(request: Request) {
   const priority = ["Normal", "High", "Urgent"].includes(String(body.priority)) ? String(body.priority) : "Normal";
   // Who is asking: a signed-in workspace user, or a client using their signed link.
   let clientId = clean(body.clientId, 100), requester = "";
+  let signedIn: { userId: string; email: string } | null = null;
   const secret = String((env as unknown as Record<string, string>).GOOGLE_ADS_TOKEN_ENCRYPTION_KEY || "");
   if (body.token) { clientId = secret ? await readConnectToken(secret, String(body.token)) : ""; if (!clientId) return respond({ error: "This link isn’t valid any more. Ask your agency for a new one." }, 403); requester = clean(body.name, 80) || "Client"; }
-  else { const user = await getChatGPTUser(); if (!user) return respond({ error: "Sign in first." }, 401); requester = user.fullName || user.displayName || user.email; }
+  else { const user = await getChatGPTUser(); if (!user) return respond({ error: "Sign in first." }, 401); requester = user.fullName || user.displayName || user.email; signedIn = user; }
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const row = await env.DB.prepare("SELECT data, updated_at FROM workspace_documents WHERE id = ?1").bind("f2b-agency").first<{ data: string; updated_at: string }>();
     if (!row) return respond({ error: "The workspace is unavailable." }, 503);
     const data = JSON.parse(row.data) as { clients?: Array<{ id: string; name: string }>; tasks?: unknown[]; activity?: unknown[] };
+    // Signed-in tickets: only team members, and only for a client they can see (blank = agency, admins only).
+    if (signedIn && !isAgencyAdmin(data as never, signedIn) && (!findProfile(data as never, signedIn) || !canSeeClient(allowedClientIds(data as never, signedIn), clientId))) return respond({ error: "You can only raise tickets for your own account." }, 403);
     const client = (data.clients || []).find((item) => item.id === clientId);
     if (clientId && !client) return respond({ error: "Choose a client for this ticket." }, 400);
     const now = new Date().toISOString();

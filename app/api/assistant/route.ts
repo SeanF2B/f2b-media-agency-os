@@ -1,4 +1,5 @@
 import { getChatGPTUser } from "../../chatgpt-auth";
+import { isSubAccountMember } from "@/lib/client-scope.mjs";
 import { aiConfigured, aiEndpoint, aiHeaders, aiModel, aiProviderName, resolveAiProvider } from "@/lib/ai-provider";
 import { getAiCampaignFeedbackMemory } from "@/lib/ai-feedback-memory";
 import { env } from "cloudflare:workers";
@@ -292,6 +293,8 @@ function canUseClient(data: any, clientId: string, profile: Staff | undefined, a
   if (!(data.clients || []).some((client: any) => client.id === clientId)) return false;
   if (admin) return true;
   if (Array.isArray(profile?.clientAccessIds)) return profile!.clientAccessIds!.includes(clientId);
+  // Sub-account people without a client list get no clients (never "all clients").
+  if (isSubAccountMember(profile as never)) return false;
   if (permissions.clients) return true;
   return permissions.tasks && (data.tasks || []).some((task: any) => task.clientId === clientId && task.assigneeId === profile?.id);
 }

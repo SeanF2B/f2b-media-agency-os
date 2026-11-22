@@ -42,6 +42,14 @@ test("hash + verify, wrong password rejected, salt differs", async () => {
 test("public path list keeps the OS private", () => {
   for (const p of ["/login", "/set-password", "/api/auth/login", "/f2b-media-mark.png", "/f/connect/abc"]) assert.equal(auth.isPublicPath(p), true, p);
   for (const p of ["/", "/api/workspace", "/client-portal", "/api/system-emails", "/f/start", "/api/marketing-public/site"]) assert.equal(auth.isPublicPath(p), false, p);
+  // Customer links the OS emails out and signed webhooks must work without signing in.
+  for (const p of ["/f/book/smile-dental", "/f/book/manage", "/f/proposal/abc", "/f/report/abc", "/f/review/abc", "/f/bio/lea", "/f/start/abc", "/f/start/site/abc", "/f/spring-offer",
+    "/api/marketing-public", "/api/marketing-public/invoice", "/api/marketing-public/scheduling", "/api/marketing-public/stripe", "/api/marketing-public/revolut",
+    "/api/marketing-public/twilio", "/api/marketing-public/twilio/status", "/api/marketing-public/voice/incoming", "/api/marketing-public/meta",
+    "/api/marketing-public/email-unsubscribe", "/api/marketing-public/outreach-unsubscribe", "/api/marketing-public/lead-photo", "/api/gohighlevel/webhook", "/sitemap.xml"]) assert.equal(auth.isPublicPath(p), true, p);
+  // Private paths stay private however they're spelled.
+  for (const p of ["/api/marketing-public/site/", "/api/marketing-public//site", "/api/marketing-public/%73ite", "/f/start/", "//f/start", "/api/marketing-public/site-import",
+    "/api/marketing-public/../workspace", "/f/..%2Fapi/workspace", "/f/%2e%2e/api/workspace", "/f/x%2F..%2F..%2Fapi%2Fworkspace", "/api/gohighlevel/connect", "/api/gohighlevel/webhookx", "/api/marketing-publicx", "/fx/book", "/api/oauth/callback"]) assert.equal(auth.isPublicPath(p), false, p);
   assert.equal(auth.safeNext("//evil.com"), "/");
   assert.equal(auth.safeNext("/login"), "/");
   assert.equal(auth.safeNext("/?client=x"), "/?client=x");
