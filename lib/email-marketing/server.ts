@@ -168,6 +168,10 @@ export async function processEmailCampaigns(env: MailEnv, now = new Date()) {
     rows.forEach((r) => flagged.add(r.ref_id));
   }
   const secret = String(env.GOOGLE_ADS_TOKEN_ENCRYPTION_KEY || "");
+  // Sub-accounts with a verified marketing sending domain (Settings → Email & domains) send from it.
+  const clientMail = await import("@/lib/client-email/server").catch(() => null);
+  const marketingFrom = async (o: string, c: string, fallback: string, name: string) => clientMail ? clientMail.marketingFrom(o, c, fallback, name).catch(() => fallback) : fallback;
+  const marketingReplyTo = async (o: string, c: string) => clientMail ? clientMail.marketingReplyTo(o, c).catch(() => "") : "";
   const updates: Stmt[] = [];
   const sendList: Array<{ row: DueRow; payload: Record<string, unknown>; subject: string; text: string }> = [];
   for (const row of due) {
@@ -181,7 +185,7 @@ export async function processEmailCampaigns(env: MailEnv, now = new Date()) {
     const doc = { subject: step.subject, preheader: step.preheader, blocks: step.blocks, style: campaign.style };
     const subject = renderEmailText({ ...doc, blocks: [{ id: "s", type: "text", text: step.subject }] }, vars).trim();
     const text = renderEmailText(doc, vars, unsubscribeUrl);
-    sendList.push({ row, subject, text, payload: { from: fromHeader(env, campaign.fromName), to: [row.email], subject, html: renderEmailHtml(doc, vars, { sender: campaign.footer, unsubscribeUrl }), text, ...(campaign.replyTo ? { reply_to: campaign.replyTo } : {}), ...(unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}) } });
+    sendList.push({ row, subject, text, payload: { from: await marketingFrom(row.owner_id, campaign.clientId, fromHeader(env, campaign.fromName), campaign.fromName), to: [row.email], subject, html: renderEmailHtml(doc, vars, { sender: campaign.footer, unsubscribeUrl }), text, ...(campaign.replyTo ? { reply_to: campaign.replyTo } : await marketingReplyTo(row.owner_id, campaign.clientId).then((r) => r ? { reply_to: r } : {})), ...(unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}) } });
   }
   const sentByCampaign = new Map<string, { sent: number; failed: number }>();
   if (sendList.length) {

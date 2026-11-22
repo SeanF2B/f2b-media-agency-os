@@ -182,11 +182,12 @@ async function unitCost(db: Db, owner: string, kind: ServiceKey) {
 }
 
 /** Log a unit-priced event (WhatsApp/SMS message, call minutes, phone number, email). Pass `id` to make it idempotent (e.g. one row per call). */
-export async function logUsageEvent(db: Db, e: { clientId?: string; kind: ServiceKey; units: number; provider: string; feature?: string; endpoint?: string; route?: string; actor?: string; id?: string }) {
+export async function logUsageEvent(db: Db, e: { clientId?: string; kind: ServiceKey; units: number; provider: string; feature?: string; endpoint?: string; route?: string; actor?: string; id?: string; costUsd?: number }) {
   await ensureUsageTables(db);
   const owner = await ownerId(db);
   const units = Math.max(0, Math.round(e.units * 100) / 100);
-  const cost = Math.round(units * await unitCost(db, owner, e.kind) * 1e6) / 1e6;
+  // costUsd: the real price when it varies per item (e.g. each domain), otherwise units × the unit cost.
+  const cost = Math.round((e.costUsd !== undefined ? Math.max(0, e.costUsd) : units * await unitCost(db, owner, e.kind)) * 1e6) / 1e6;
   const feature = String(e.feature || serviceOf(e.kind)?.label || e.kind).slice(0, 80);
   await db.prepare("INSERT INTO usage_log (id, owner_id, client_id, kind, provider, feature, route, endpoint, model, input_tokens, output_tokens, cost_usd, cost_source, actor, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,'',?9,0,?10,'unit-price',?11,?12) ON CONFLICT(id) DO UPDATE SET input_tokens=excluded.input_tokens, cost_usd=excluded.cost_usd WHERE usage_log.invoice_id = ''")
     .bind(e.id || crypto.randomUUID(), owner, String(e.clientId || ""), e.kind, e.provider, feature, String(e.route || "").slice(0, 120), String(e.endpoint || "").slice(0, 120), units, cost, String(e.actor || "system").slice(0, 160), new Date().toISOString()).run();

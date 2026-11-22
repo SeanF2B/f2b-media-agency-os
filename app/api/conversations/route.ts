@@ -11,6 +11,7 @@ const mediaFrom = (raw: unknown, origin: string): Media[] => (Array.isArray(raw)
 const mediaLines = (media: Media[]) => media.map((m) => (m.mime.startsWith("image/") ? `📷 ${m.url}` : `📎 ${m.name} ${m.url}`));
 import { metaSendMode } from "@/lib/conversations/meta-rules";
 import { ensureConvMessageHtml, emailHtmlResponse } from "@/lib/email-log";
+import { activeInbox, lastInboundMessageId, sendFromInbox } from "@/lib/client-email/server";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,10 @@ async function replyRoutes(ownerId: string, t: { channel: string; contact: strin
   if (t.channel === "messenger" || t.channel === "instagram") out.push({ channel: t.channel, to: "", ok: true });
   out.push({ channel: "whatsapp", to: phone, ok: Boolean(phone && twilio && num("whatsapp")), why: !phone ? "No phone number on file" : !num("whatsapp") ? "No WhatsApp number for this account" : undefined });
   out.push({ channel: "sms", to: phone, ok: Boolean(phone && twilio && num("sms")), why: !phone ? "No phone number on file" : !num("sms") ? "No SMS number for this account" : undefined });
-  out.push({ channel: "email", to: email, ok: Boolean(email && env.RESEND_API_KEY && env.TASK_NOTIFICATION_FROM), why: !email ? "No email on file" : !env.RESEND_API_KEY ? "Email sending isn't set up" : undefined });
+  // The sub-account's own professional inbox (Settings → Email & domains) counts as email being set up.
+  const inbox = t.client_id ? await activeInbox(ownerId, t.client_id).catch(() => null) : null;
+  const canEmail = Boolean(inbox || (env.RESEND_API_KEY && env.TASK_NOTIFICATION_FROM));
+  out.push({ channel: "email", to: email, ok: Boolean(email && canEmail), why: !email ? "No email on file" : !canEmail ? "Email sending isn't set up" : undefined });
   return out;
 }
 
@@ -137,6 +141,19 @@ export async function POST(request: Request) {
       const subject = String(b.subject || "").trim().slice(0, 200) || "Re: your enquiry";
       const media = mediaFrom(b.media, new URL(request.url).origin);
       if (!text && !media.length) return respond({ error: "Write your email first." }, 400);
+      // Sub-accounts with their own professional inbox reply from it, so the customer's answer comes back to this chat.
+      const inbox = thread.client_id ? await activeInbox(auth.ownerId, String(thread.client_id)).catch(() => null) : null;
+      if (inbox) {
+        const senderId = auth.staffId || String(b.staffId || "").slice(0, 100);
+        const who = senderId ? (await getStaffMessaging(auth.ownerId, [senderId]))[senderId] : undefined;
+        const signed = [who?.signature ? `${text}\n\n${who.signature}` : text, ...mediaLines(media)].filter(Boolean).join("\n\n");
+        let error = "", sid = "";
+        try { sid = (await sendFromInbox(auth.ownerId, inbox, { to: thread.contact, subject, text: signed, inReplyTo: await lastInboundMessageId(auth.ownerId, id) })).messageId; }
+        catch (e) { error = e instanceof Error ? e.message : "Could not send."; }
+        const m = await addMessage(auth.ownerId, id, { direction: "out", sender: "staff", body: `Subject: ${subject}\n\n${signed}`, sid, error });
+        if (error) return respond({ error, messageId: m.id }, 502);
+        return respond({ ok: true, messageId: m.id, from: inbox.address });
+      }
       if (!env.RESEND_API_KEY || !env.TASK_NOTIFICATION_FROM) return respond({ error: "Email sending isn't set up on the server yet." }, 503);
       // The person replying: their own name, reply-to address and signature (Team → Messaging), sent from the verified system address.
       const senderId = auth.staffId || String(b.staffId || "").slice(0, 100);

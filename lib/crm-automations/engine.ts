@@ -23,7 +23,7 @@ export type Stmt = {
   run(): Promise<{ meta: { changes?: number } }>;
 };
 export type Db = { prepare(sql: string): Stmt; batch(statements: Stmt[]): Promise<unknown[]> };
-export type EmailMessage = { to: string; subject: string; text: string; html: string; idempotencyKey: string };
+export type EmailMessage = { to: string; subject: string; text: string; html: string; idempotencyKey: string; clientId?: string; ownerId?: string };
 export type AiCallRequest = { ownerId: string; scopeId: string; contactId: string; phone: string; name: string; purpose: string; channel: "phone" | "whatsapp"; dedupeKey: string };
 export type Effects = { appUrl?: string; sendEmail?: (message: EmailMessage) => Promise<void>; aiCall?: (request: AiCallRequest) => Promise<{ queued: boolean; reason?: string }> };
 
@@ -174,7 +174,7 @@ async function executeStep(ctx: StepContext): Promise<StepResult> {
       if (dryRun) return { status: "done", detail: `Would email ${recipients.join(", ")}\nSubject: ${subject}\n\n${body.slice(0, 600)}${body.length > 600 ? "…" : ""}` };
       if (!effects.sendEmail) throw new Error("Email isn't set up yet. Add RESEND_API_KEY and TASK_NOTIFICATION_FROM to the Worker.");
       for (const [i, to] of recipients.entries()) {
-        await effects.sendEmail({ to, subject, text: body, html: htmlEmail(body), idempotencyKey: i ? `${key}-${i}` : key });
+        await effects.sendEmail({ to, subject, text: body, html: htmlEmail(body), idempotencyKey: i ? `${key}-${i}` : key, ...(custom ? {} : { clientId: run.scope_id || contact.client_id || "", ownerId: run.owner_id }) });
         await logSentEmail(db, run.owner_id, run.scope_id || contact.client_id || "", to, custom ? "" : contactName(contact), subject, body);
       }
       return { status: "done", detail: `Emailed ${recipients.join(", ")} · "${subject}"` };
