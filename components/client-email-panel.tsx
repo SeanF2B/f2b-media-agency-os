@@ -45,7 +45,7 @@ export function ClientEmailPanel({ clientId, clientName }: { clientId: string; c
   const [editing, setEditing] = useState<Item | null>(null);
 
   const load = useCallback(async () => {
-    try { const r = await fetch(`/api/client-email?clientId=${encodeURIComponent(clientId)}`, { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn’t load."); setState(j); setErr(""); }
+    try { const r = await fetch(`/api/client-email?clientId=${encodeURIComponent(clientId)}`, { cache: "no-store" }); const j: any = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn’t load."); setState(j); setErr(""); }
     catch (e) { setErr(e instanceof Error ? e.message : "Couldn’t load."); }
   }, [clientId]);
   useEffect(() => { void load(); }, [load]);
@@ -56,7 +56,7 @@ export function ClientEmailPanel({ clientId, clientName }: { clientId: string; c
   const post = async (body: Record<string, unknown>) => {
     setMsg("");
     const r = await fetch("/api/client-email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId, ...body }) });
-    const j = await r.json().catch(() => ({}));
+    const j: any = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "Something went wrong.");
     if (j.items && state) setState({ ...state, items: j.items });
     return j;
@@ -133,7 +133,7 @@ function Wizard({ kind, clientId, clientName, state, onClose, onDone }: { kind: 
 
   const search = useCallback(async (q: string) => {
     setBusy(true); setError("");
-    try { const r = await fetch(`/api/client-email?view=search&clientId=${encodeURIComponent(clientId)}&q=${encodeURIComponent(q)}`, { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw new Error(j.error || "Search failed."); setOffers(j.offers); }
+    try { const r = await fetch(`/api/client-email?view=search&clientId=${encodeURIComponent(clientId)}&q=${encodeURIComponent(q)}`, { cache: "no-store" }); const j: any = await r.json(); if (!r.ok) throw new Error(j.error || "Search failed."); setOffers(j.offers); }
     catch (e) { setError(e instanceof Error ? e.message : "Search failed."); }
     finally { setBusy(false); }
   }, [clientId]);
@@ -147,7 +147,7 @@ function Wizard({ kind, clientId, clientName, state, onClose, onDone }: { kind: 
     setBusy(true); setError("");
     try {
       const r = await fetch("/api/client-email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId, action: "start", kind, domain: chosen, buy: mode === "buy", local, name, subdomain: sub, confirm: true }) });
-      const j = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn’t start.");
+      const j: any = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn’t start.");
       onDone(j.items);
     } catch (e) { setError(e instanceof Error ? e.message : "Couldn’t start."); setBusy(false); }
   };
@@ -209,8 +209,8 @@ function EditInbox({ item, clientId, onClose, onSaved }: { item: Item; clientId:
     setBusy(true); setError("");
     try {
       let items: Item[] | null = null;
-      if (name.trim() !== item.displayName) { const r = await fetch("/api/client-email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId, action: "rename", id: item.id, name }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn’t save the name."); items = j.items; }
-      if (file) { const f = new FormData(); f.set("clientId", clientId); f.set("id", item.id); f.set("photo", file); const r = await fetch("/api/client-email", { method: "POST", body: f }); const j = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn’t save the photo."); items = j.items; }
+      if (name.trim() !== item.displayName) { const r = await fetch("/api/client-email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId, action: "rename", id: item.id, name }) }); const j: any = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn’t save the name."); items = j.items; }
+      if (file) { const f = new FormData(); f.set("clientId", clientId); f.set("id", item.id); f.set("photo", file); const r = await fetch("/api/client-email", { method: "POST", body: f }); const j: any = await r.json(); if (!r.ok) throw new Error(j.error || "Couldn’t save the photo."); items = j.items; }
       if (items) onSaved(items); else onClose();
     } catch (e) { setError(e instanceof Error ? e.message : "Couldn’t save."); setBusy(false); }
   };
