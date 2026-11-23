@@ -201,18 +201,29 @@ export async function GET(request: Request) {
         for (const row of events as Array<Record<string, unknown>>) {
           const page = norm(row.pagePath); if (!page) continue;
           const name = String(row.eventName || ""), n = Number(row.eventCount) || 0, k = kind(row.sessionDefaultChannelGroup);
-          if (!/^(phone_click|click_to_call|generate_lead|form_submit|whatsapp_click|email_click|cta_click)$/.test(name)) continue;
+          if (!/^(phone_click|click_to_call|click_call|generate_lead|form_submit|whatsapp_click|click_whatsapp|email_click|click_email|cta_click)$/.test(name)) continue;
           const r = get(page);
-          if (name === "phone_click" || name === "click_to_call") { r.calls += n; if (k !== "other") r[k].calls += n; }
+          if (name === "phone_click" || name === "click_to_call" || name === "click_call") { r.calls += n; if (k !== "other") r[k].calls += n; }
           else if (name === "generate_lead" || name === "form_submit") { r.leads += n; if (k !== "other") r[k].leads += n; }
-          else if (name === "whatsapp_click") r.whatsapp += n; else if (name === "email_click") r.emails += n; else r.ctaClicks += n;
+          else if (name === "whatsapp_click" || name === "click_whatsapp") r.whatsapp += n; else if (name === "email_click" || name === "click_email") r.emails += n; else r.ctaClicks += n;
         }
         const site = (() => { const c = (workspace.clients || []).find((x) => x.id === clientId); try { return new URL(/^https?:/.test(c?.website || "") ? c!.website! : `https://${c?.website || c?.wordpressSiteUrl || ""}`).origin; } catch { return ""; } })();
         const pages = [...map.values()].sort((a, b) => b.sessions - a.sessions || b.calls + b.leads - (a.calls + a.leads)).slice(0, 80).map((r) => ({ ...r, url: site ? site + r.page : r.page }));
         return { pages, error: "" };
       } catch (error) { return { pages: [], error: error instanceof Error ? error.message : "GA4 page data couldn’t be read." }; }
     })() : null;
+    // WhatsApp / call taps on the client's website, by first-touch source (logged by the site worker into site_click_log).
+    const siteClicks = await (async () => {
+      try {
+        const rows = (await db.prepare("SELECT kind, channel, COUNT(*) AS n FROM site_click_log WHERE owner_id = ?1 AND client_id = ?2 AND created_at >= ?3 AND created_at <= ?4 GROUP BY kind, channel").bind(ownerId, clientId, `${period.start}T00:00:00.000Z`, `${period.end}T23:59:59.999Z`).all<{ kind: string; channel: string; n: number }>()).results || [];
+        if (!rows.length) return null;
+        const out = { whatsapp: { ads: 0, website: 0 }, call: { ads: 0, website: 0 } };
+        for (const r of rows) { const k = r.kind === "call" ? "call" : r.kind === "whatsapp" ? "whatsapp" : ""; if (k) out[k][r.channel === "google_ads" ? "ads" : "website"] += Number(r.n) || 0; }
+        return out;
+      } catch { return null; } // table only exists once a site has logged its first tap
+    })();
     const split = {
+      siteClicks,
       organic: { clicks: traffic && /click/i.test(traffic.metric) ? traffic.current : null, visits: traffic && !/click/i.test(traffic.metric) ? traffic.current : null, calls: biz?.calls ?? null, leads: channels ? Number(channels.seo || 0) : null },
       paid: { clicks: adsData ? adsData.current.clicks : null, calls: adCalls ? (adCalls.calls ?? null) : null, callConversions: adCalls?.callConversions ?? null, leads: channels ? Number(channels.google_ads || 0) : null, conversions: adsData ? adsData.current.conversions : null },
       otherLeads: channels ? Number(channels.other || 0) + Number(channels.unknown || 0) : null,
