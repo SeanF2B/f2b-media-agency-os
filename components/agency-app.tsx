@@ -89,7 +89,7 @@ import { CURRENCIES, getDisplayCurrency, setDisplayCurrency } from "@/lib/displa
 import { estimatePersonalTax, estimateCompanyTax, taxCountry, TAX_COUNTRIES, type TaxSettings } from "@/lib/tax-rules";
 import { BusinessSettings } from "@/components/business-settings";
 import { BookkeepingConnections } from "@/components/bookkeeping-connections";
-import { BarLogo, CleanLogo, DarkLogoFixer } from "@/components/clean-logo";
+import { BarLogo, ClientBarLogo, CleanLogo, DarkLogoFixer } from "@/components/clean-logo";
 import { useSampleData } from "@/hooks/use-sample-data";
 import { Building2 as Building2Icon, Sparkles as SparklesIcon, ShieldCheck as ShieldCheckIcon, KeyRound as KeyRoundIcon, CreditCard as CreditCardIcon, Rocket as RocketIcon, CalendarDays as CalendarDaysIcon, Image as ImageNavIcon, Ban as BanLucide, Briefcase as BriefcaseIcon, Info as InfoLucide, MapPin as MapPinLucide, Search as SearchLucide, Target as TargetLucide, CircleCheck as CircleCheckIcon, Lightbulb as LightbulbIcon, Copy as CopyLucide, Paperclip, Factory as FactoryIcon, Send as SendIcon, Pencil as PencilLucide, Trash2 as Trash2Lucide, MessageSquareText as MessageSquareTextIcon, SquareKanban as SquareKanbanIcon, Users as UsersIcon, FileText as FileTextNavIcon, BookOpen as BookOpenNavIcon, Wallet as WalletNavIcon, Settings as SettingsNavIcon } from "lucide-react";
 import { applyBranding, extractLogoColours, useBranding, type Branding } from "@/lib/branding";
@@ -1063,12 +1063,19 @@ export function AgencyApp() {
       const detail = (event as CustomEvent<{ source?: string }>).detail;
       if (detail?.source) setGlobalErrors((current) => current.filter((item) => item.source !== detail.source));
     };
+    // Browser noise that isn't a real failure: resize-observer loop warnings, cross-origin "Script error.",
+    // errors thrown by extensions / third-party scripts, and cancelled (aborted) requests. Log them, never banner them.
+    const benignMessage = /resizeobserver loop|^script error\.?$|aborterror|the user aborted|the operation was aborted|cancell?ed|non-error promise rejection/i;
+    const isOwnScript = (file?: string) => !file || file.startsWith(window.location.origin);
     const onUnexpectedError = (event: ErrorEvent) => {
       console.error("Unhandled application error", event.error || event.message);
+      if (benignMessage.test(String(event.message || "").trim()) || (!event.error && !event.filename) || !isOwnScript(event.filename)) return;
       publishAppError("The app hit an unexpected error. Try that action again; if it repeats, refresh the page and note what you were doing.", "Unexpected error");
     };
     const onUnhandledRejection = (event: PromiseRejectionEvent) => {
       console.error("Unhandled application promise rejection", event.reason);
+      const reason = event.reason as { name?: string; message?: string } | undefined;
+      if (!reason || reason.name === "AbortError" || benignMessage.test(String(reason.message || reason || ""))) return;
       publishAppError("A background action failed unexpectedly. Try again; if it repeats, refresh the page and note what you were doing.", "Background action");
     };
     window.addEventListener("f2b:app-error", onAppError);
@@ -2841,7 +2848,7 @@ ${senderName}`, staffType: member.staffType || (isSubAccountRole(member.role) ? 
     <DarkLogoFixer dark={darkMode} /><main className="main-area">
       <header className="tn-bar">
         <div className="tn-left">
-          <div className="tn-brand">{activeScopeId && scopedClient?.logo ? <div className="tn-logo tn-logo-client"><CleanLogo className="sidebar-client-logo" src={scopedClient.logo} alt={scopedClient.name} /></div> : <><div className="tn-logo"><BrandLogo className="sidebar-logo" bar dark={darkMode} /></div><button type="button" className="tn-bot-logo" aria-label="Open AI Assistant" onClick={() => setAiAssistantPopupOpen(true)}><AiEyesIcon /></button></>}</div>
+          <div className="tn-brand">{activeScopeId && scopedClient?.logo ? <div className="tn-logo tn-logo-client" data-keep-logo><ClientBarLogo className="sidebar-client-logo" src={scopedClient.logo} alt={scopedClient.name} dark={darkMode} /></div> : <><div className="tn-logo"><BrandLogo className="sidebar-logo" bar dark={darkMode} /></div><button type="button" className="tn-bot-logo" aria-label="Open AI Assistant" onClick={() => setAiAssistantPopupOpen(true)}><AiEyesIcon /></button></>}</div>
           {viewWorkspace.clients.length > 0 || activeScopeId ? <ClientScopePicker value={activeScopeId} allowAgency={!(scopeLocked || (previewMember && viewHasClientScope))} clients={workspace.clients.filter((item) => (previewMember ? baseViewWorkspace.clients.some((allowed) => allowed.id === item.id) : true))} onChange={setClientScope} /> : null}
           {!activeScopeId && viewWorkspace.clients.length > 0 && <ClientFocusPicker clients={viewWorkspace.clients.filter((client) => !/^(inactive|archived)$/i.test(client.status || ""))} />}
           <button type="button" className="icon-button tn-layout-toggle" onClick={toggleNavSide} aria-label={navSide ? "Switch to top menu" : "Switch to side menu"} title={navSide ? "Top menu (A/D or ←/→)" : "Side menu (W/S or ↑/↓)"}>{navSide ? <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M3 9h18" /></svg> : <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></svg>}</button>

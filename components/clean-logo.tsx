@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const cache = new Map<string, string>();
 
@@ -181,8 +181,8 @@ export function DarkLogoFixer({ dark }: { dark: boolean }) {
 // Removes a baked-in card of ANY flat colour (e.g. a navy rounded rectangle), not just white, then crops to the artwork.
 // On a light bar, light/white lettering is turned dark so it stays readable; brand colours (the blue icon) are kept.
 const barCache = new Map<string, Promise<string>>();
-export function barReadyLogo(src: string, dark: boolean): Promise<string> {
-  const key = `${dark ? "d" : "l"}|${src}`;
+export function barReadyLogo(src: string, dark: boolean, inkAlways = false): Promise<string> {
+  const key = `${dark ? "d" : "l"}${inkAlways ? "i" : ""}|${src}`;
   const hit = barCache.get(key); if (hit) return hit;
   const job = (async () => {
     const img = await loadImage(src);
@@ -218,7 +218,7 @@ export function barReadyLogo(src: string, dark: boolean): Promise<string> {
       }
     }
     const pixels = removed ? data : ctx.getImageData(0, 0, w, h); const q = pixels.data;
-    if (!dark && removed) {
+    if (!dark && (removed || inkAlways)) {
       // Light bar: white / pale grey lettering (made for the dark card) becomes dark ink. Light shapes enclosed by colour
       // (e.g. white bars inside the blue icon) are left alone; only light shapes that sit on the now-transparent area change.
       const isLight = (i: number) => { if (q[i + 3] < 24) return false; const r = q[i], g = q[i + 1], b = q[i + 2]; return Math.max(r, g, b) - Math.min(r, g, b) < 60 && 0.2126 * r + 0.7152 * g + 0.0722 * b > 150; };
@@ -257,4 +257,19 @@ export function BarLogo({ src, dark, alt, className }: { src: string; dark: bool
   useEffect(() => { let live = true; setOut(""); void barReadyLogo(src, dark).then((r) => { if (live) setOut(r); }); return () => { live = false; }; }, [src, dark]);
   // Nothing until the cleaned copy is ready, so the boxed version never flashes.
   return out ? <img className={className} src={out} alt={alt} /> : <span className={className} aria-label={alt} />;
+}
+
+/** Client logo on a sub-account top bar: any baked-in card (white, navy, any flat colour) removed, no box, and
+ *  light lettering darkened only when the bar it actually sits on is light. Bar colour is read live, so it follows
+ *  each client's branding rather than light/dark mode. */
+export function ClientBarLogo({ src, alt, className, dark }: { src: string; alt: string; className?: string; dark: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [out, setOut] = useState("");
+  useEffect(() => {
+    let live = true;
+    const run = () => { const el = ref.current; const onDark = el ? sitsOnDarkSurface(el) : dark; void barReadyLogo(src, onDark, true).then((r) => { if (live) setOut(r); }); };
+    const raf = window.requestAnimationFrame(run); // bar colour is painted by then
+    return () => { live = false; window.cancelAnimationFrame(raf); };
+  }, [src, dark]);
+  return <span ref={ref} className="tn-client-logo-wrap" style={{ display: "contents" }}>{out ? <img className={className} src={out} alt={alt} data-keep-logo /> : <span className={className} aria-label={alt} />}</span>;
 }

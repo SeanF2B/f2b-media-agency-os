@@ -100,7 +100,7 @@ export function SchedulingView({ scopeClientId, onAddStaff, onEditStaff, content
     const fit = () => { const el = weekRef.current; if (!el) return; const top = el.getBoundingClientRect().top + window.scrollY; const room = window.innerHeight - top - 52 - (isPhone ? 92 : 24); setPpm(Math.round(Math.max(0.42, Math.min(2.2, room / ((HOURS_TO - HOURS_FROM) * 60))) * 100) / 100); };
     // Re-fit whenever the page layout changes (appointments finishing loading, banners appearing, window resizing).
     fit(); const t = window.setTimeout(fit, 250); window.addEventListener("resize", fit);
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => fit()) : null; ro?.observe(document.body);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => window.requestAnimationFrame(fit)) : null; ro?.observe(document.body);
     return () => { window.clearTimeout(t); window.removeEventListener("resize", fit); ro?.disconnect(); };
   }, [tab, isPhone, phoneView]); // eslint-disable-line react-hooks/exhaustive-deps
   const [dashDate, setDashDate] = useState(() => new Date());

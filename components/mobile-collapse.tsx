@@ -31,7 +31,7 @@ export function MobileCollapse() {
     const trackBar = () => {
       const bar = document.querySelector<HTMLElement>(".tn-bar");
       if (!bar || barObserver) return;
-      barObserver = new ResizeObserver(() => { document.documentElement.style.setProperty("--tn-bar-h", `${Math.ceil(bar.getBoundingClientRect().height)}px`); });
+      barObserver = new ResizeObserver(() => { window.requestAnimationFrame(() => document.documentElement.style.setProperty("--tn-bar-h", `${Math.ceil(bar.getBoundingClientRect().height)}px`)); });
       barObserver.observe(bar);
     };
     // Desktop: re-apply remembered folds as sections render (they load lazily).
