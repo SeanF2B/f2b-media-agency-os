@@ -104,13 +104,26 @@ async function publicNameServers(domain: string): Promise<string[] | null> {
   } catch { return null; }
 }
 
+const GUARD_UA = "Mozilla/5.0 (compatible; F2B-DomainGuard/1.0)";
+// Some hosts (e.g. SiteGround's anti-bot) drop connections from monitoring bots, which Cloudflare reports as 520/52x
+// even though real visitors load the site fine. A failure is only reported if a normal-browser retry fails too.
+const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
 /** Loads the homepage like a visitor would, following redirects by hand so every hop is recorded. */
 async function checkSite(domain: string): Promise<GuardSite> {
+  const first = await checkSiteOnce(domain, GUARD_UA);
+  if (first.ok || (first.status !== undefined && first.status < 500)) return first;
+  await new Promise((resolve) => setTimeout(resolve, 2_500));
+  const retry = await checkSiteOnce(domain, BROWSER_UA, true);
+  return retry.ok ? retry : first;
+}
+
+async function checkSiteOnce(domain: string, userAgent: string, browserLike = false): Promise<GuardSite> {
   let url = `https://${domain}/`;
   const hops: string[] = [normaliseHost(url)];
   try {
     for (let i = 0; i < 4; i++) {
-      const response = await fetch(url, { redirect: "manual", headers: { "User-Agent": "Mozilla/5.0 (compatible; F2B-DomainGuard/1.0)", Accept: "text/html" }, signal: AbortSignal.timeout(10_000) });
+      const response = await fetch(url, { redirect: "manual", headers: browserLike ? { "User-Agent": userAgent, Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "en-IE,en;q=0.9" } : { "User-Agent": userAgent, Accept: "text/html" }, signal: AbortSignal.timeout(10_000) });
       const location = response.headers.get("location");
       if (response.status >= 300 && response.status < 400 && location) {
         const next = new URL(location, url).toString();
