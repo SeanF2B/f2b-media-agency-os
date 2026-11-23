@@ -4068,3 +4068,20 @@ html body .app-shell .books-staff-hours-bar:focus-visible { box-shadow: 0 0 0 2p
   html body:has(.app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) .ai-chat-dock:not(#_a) .ai-chat-toast { bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 190px) !important; }
   html body .app-shell:not(#_a):has(.page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)).topnav-layout .page-content { padding-bottom: 200px !important; }
 }
+
+/* ===== Mobile pop-ups (23 Nov): Save button full width on its own row, fields never overflow ===== */
+@media (max-width: 640px) {
+  html body .modal-actions:not(#_a):not(#_b) { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important; align-items: stretch !important; }
+  html body .modal-actions:not(#_a):not(#_b) > .primary-button { grid-column: 1 / -1 !important; grid-row: 1 !important; order: -1; width: 100% !important; min-height: 52px !important; height: 52px !important; white-space: nowrap !important; justify-content: center !important; padding: 0 18px !important; font-size: 16px !important; transform: none !important; }
+  html body .modal-actions:not(#_a):not(#_b) > .primary-button > span { margin-left: 8px; }
+  html body .modal-actions:not(#_a):not(#_b) > :is(.secondary-button, .modal-delete-button) { width: 100% !important; min-height: 48px !important; height: 48px !important; white-space: nowrap !important; justify-content: center !important; margin: 0 !important; }
+  html body .modal-actions:not(#_a):not(#_b) > .secondary-button:only-of-type:not(:has(~ .modal-delete-button)):first-child { grid-column: 1 / -1 !important; }
+  /* Fields inside pop-ups stay inside the screen (iOS time/date inputs were spilling past the edge) */
+  html body :is(.modal, .modal-card, [role="dialog"]) :is(input, select, textarea) { max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; }
+  html body :is(.modal, .modal-card, [role="dialog"]) input:is([type="time"], [type="date"], [type="datetime-local"]) { width: 100% !important; -webkit-appearance: none; appearance: none; display: block; }
+  /* Task date: only the "23 Nov 2026" label shows; the native date input sits invisibly on top to open the picker */
+  html body .task-date-editor-trigger { position: relative !important; }
+  html body .task-date-editor-trigger .task-date-editor-input { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; opacity: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+  /* Space between the +5m/+10m chips and the next label */
+  html body .task-estimate-quick-add { margin-bottom: 16px !important; }
+}

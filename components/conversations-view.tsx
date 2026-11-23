@@ -90,6 +90,9 @@ export function ConversationsView({ scopeClientId, clients, staff = [], currentS
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [replyVia, setReplyVia] = useState("");
+  // "＋ New conversation" in the Leads header: start a WhatsApp chat, or set WhatsApp up first if there's no number yet.
+  const waCountRef = useRef(0); waCountRef.current = waNumbers.length;
+  useEffect(() => { const start = () => { if (waCountRef.current > 0) setNewChat(true); else { setNotice("Set up WhatsApp to start new conversations."); setWaSetupOpen(true); } }; window.addEventListener("f2b-new-conversation", start); return () => window.removeEventListener("f2b-new-conversation", start); }, []);
   useEffect(() => { const open = () => setSettingsOpen(true); window.addEventListener("f2b-open-conv-settings", open); return () => window.removeEventListener("f2b-open-conv-settings", open); }, []);
   const [booking, setBooking] = useState<null | { name: string; phone: string; email: string; images: string[]; notes: string }>(null);
   const [zoom, setZoom] = useState("");
