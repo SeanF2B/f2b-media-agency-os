@@ -4031,3 +4031,40 @@ html body .app-shell .books-staff-hours-bar:focus-visible { box-shadow: 0 0 0 2p
   html body .app-shell:not(#_a):not(#_b).topnav-layout .tn-bar .tn-brand .tn-logo-client { height: 44px !important; max-width: 128px !important; overflow: visible !important; padding: 0 2px !important; display: flex !important; align-items: center !important; flex: 0 0 auto !important; }
   html body .app-shell:not(#_a):not(#_b).topnav-layout .tn-bar .tn-brand .tn-logo-client img { height: 40px !important; max-height: 40px !important; width: auto !important; max-width: 124px !important; object-fit: contain !important; object-position: left center !important; }
 }
+
+/* ===== Mobile (23 Nov, part 2): every page's section tabs sit at the bottom, just above the bottom bar =====
+   Stack from the bottom: bottom bar → page tabs → action button (left) + AI bot (right). */
+@media (max-width: 860px) {
+  html body .app-shell:not(#_a):not(#_b) .page-content .crm-tabs,
+  html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs,
+  html body .app-shell:not(#_a):not(#_b) .page-content .ops-tabs,
+  html body .app-shell:not(#_a):not(#_b) .page-content .content-page:not(.sch .content-page) .cv-seg {
+    position: fixed !important; left: 8px !important; right: 8px !important; top: auto !important; width: auto !important; max-width: none !important;
+    bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 72px) !important; z-index: 134 !important;
+    display: flex !important; flex-wrap: nowrap !important; gap: 4px !important; margin: 0 !important; padding: 4px !important;
+    overflow-x: auto !important; scrollbar-width: none; border-radius: 16px !important;
+    background: rgba(255,255,255,.9) !important; -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%);
+    border: 1px solid rgba(255,255,255,.95) !important; box-shadow: 0 8px 24px rgba(30,40,70,.16) !important;
+  }
+  html body .app-shell:not(#_a):not(#_b) .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .cv-seg)::-webkit-scrollbar { display: none; }
+  html body .app-shell.dark-mode:not(#_a):not(#_b) .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg) { background: rgba(30,32,38,.92) !important; border-color: rgba(255,255,255,.12) !important; }
+  html body .app-shell:not(#_a):not(#_b) .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg) > :is(button, a) {
+    flex: 1 0 auto !important; min-height: 40px !important; height: 40px !important; padding: 0 12px !important; margin: 0 !important;
+    font-size: 13px !important; white-space: nowrap !important; border-radius: 12px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 6px !important;
+  }
+
+  /* Scheduling's main "Book" button joins the other page actions at the bottom */
+  html body .app-shell:not(#_a):not(#_b) .sch .iv-head .iv-head-actions .primary-button {
+    position: fixed !important; left: 12px !important; right: auto !important; top: auto !important; z-index: 135 !important;
+    margin: 0 !important; min-height: 50px !important; height: 50px !important; padding: 0 20px !important; border-radius: 999px !important; width: auto !important;
+    box-shadow: 0 10px 26px rgba(20,24,40,.28) !important;
+  }
+
+  /* Action buttons + AI bot sit above the tabs when the page has them */
+  html body .app-shell:not(#_a):not(#_b):has(.page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) :is(.page-heading > :last-child:not(:first-child) .primary-button:first-of-type, .page-heading > .primary-button:last-child, .crm-heading .crm-actions .primary-button:first-of-type, .sch .iv-head .iv-head-actions .primary-button) {
+    bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 128px) !important;
+  }
+  html body:has(.app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) .ai-chat-dock:not(#_a) .ai-chat-launcher { bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 124px) !important; }
+  html body:has(.app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) .ai-chat-dock:not(#_a) .ai-chat-toast { bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 190px) !important; }
+  html body .app-shell:not(#_a):has(.page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)).topnav-layout .page-content { padding-bottom: 200px !important; }
+}
