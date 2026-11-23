@@ -4085,3 +4085,17 @@ html body .app-shell .books-staff-hours-bar:focus-visible { box-shadow: 0 0 0 2p
   /* Space between the +5m/+10m chips and the next label */
   html body .task-estimate-quick-add { margin-bottom: 16px !important; }
 }
+
+/* Phone Scheduling (23 Nov): appointment updates as a small status icon in the calendar bar; calendar moved up */
+.appt-mini { display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 10px; border-radius: 999px; border: 0; font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; color: #fff; margin-left: auto; flex: 0 0 auto; }
+.appt-mini.clear { background: #16a34a; }
+.appt-mini.waiting { background: #f59e0b; }
+.appt-mini.overload { background: #dc2626; animation: apptMiniPulse 1.8s ease-in-out infinite; }
+.appt-mini.open { box-shadow: 0 0 0 3px rgba(0,0,0,.12); }
+@keyframes apptMiniPulse { 50% { box-shadow: 0 0 0 5px rgba(220,38,38,.25); } }
+@media (max-width: 860px) {
+  html body .app-shell:not(#_a) .sch.is-phone .sch-week-nav .appt-mini + .iv-btn { margin-left: 6px !important; }
+  html body .app-shell:not(#_a) .sch.is-phone .iv-head { margin-bottom: 8px !important; padding-bottom: 0 !important; min-height: 0 !important; }
+  html body .app-shell:not(#_a) .sch.is-phone .iv-head > div:first-child p { display: none !important; }
+  html body .app-shell:not(#_a) .sch.is-phone .sch-filters { margin: 0 0 8px !important; }
+}

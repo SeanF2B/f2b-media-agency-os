@@ -54,8 +54,13 @@ export function useAppointmentUpdates({ scopeClientId, sample, enabled, onOpenSc
     } catch (e) { setApptErr(e instanceof Error ? e.message : "Couldn’t update that appointment."); }
     finally { setApptBusy(""); }
   };
-  const card = (onToggle?: () => void) => {
+  const card = (onToggle?: () => void, compact = false) => {
     if (!enabled || !apptUpdates) return null;
+    if (compact) {
+      // Small version for the phone calendar bar: just the icon in the status colour and the count.
+      const t = !apptUpdates.n ? "clear" : apptUpdates.n >= 5 || apptUpdates.oldestHours >= 48 ? "overload" : "waiting";
+      return <button type="button" className={`appt-mini ${t} ${apptOpen ? "open" : ""}`} aria-expanded={apptOpen} aria-label={`Appointment updates: ${apptUpdates.n ? `${apptUpdates.n} to mark` : "all marked"}`} title="Appointment updates" onClick={() => { setApptOpen(!apptOpen); setApptTab("todo"); onToggle?.(); }}><CalendarCheck size={17} /><b>{apptUpdates.n || "✓"}</b></button>;
+    }
 
         // amber as they build up, red when there are 5+ or one has waited over 2 days
         const t = !apptUpdates.n ? "clear" : apptUpdates.n >= 5 || apptUpdates.oldestHours >= 48 ? "overload" : "waiting";
