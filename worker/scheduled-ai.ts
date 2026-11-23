@@ -921,7 +921,7 @@ async function deliverGroupedTaskEmail(env: SchedulerEnv, client: any, recipient
     const body = await response.json().catch(() => null) as { id?: string; message?: string } | null;
     if (!response.ok || !body?.id) throw new Error(`Resend returned HTTP ${response.status}: ${body?.message || "email was not accepted"}`);
     await finishGroupedEmail(env, key, true, `Resend accepted ${body.id}`, now);
-    await logSystemEmail(env.DB as never, { clientId: String(client.id || ""), to: String(recipient.email), name: String(recipient.name || ""), subject, text: plain, html });
+    await logSystemEmail(env.DB as never, { clientId: String(client.id || ""), to: String(recipient.email), name: String(recipient.name || ""), subject, text: plain, html, kind: "Tasks" });
     return true;
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Email provider request failed";

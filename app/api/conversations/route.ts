@@ -10,7 +10,7 @@ type Media = { url: string; mime: string; name: string };
 const mediaFrom = (raw: unknown, origin: string): Media[] => (Array.isArray(raw) ? raw : []).slice(0, 5).map((m: any) => ({ url: String(m?.url || ""), mime: String(m?.mime || "").slice(0, 80), name: String(m?.name || "File").replace(/[\r\n]/g, " ").slice(0, 80) })).filter((m) => /^\/api\/marketing-public\/media\?f=[A-Za-z0-9._%\/-]+$/.test(m.url)).map((m) => ({ ...m, url: origin + m.url }));
 const mediaLines = (media: Media[]) => media.map((m) => (m.mime.startsWith("image/") ? `📷 ${m.url}` : `📎 ${m.name} ${m.url}`));
 import { metaSendMode } from "@/lib/conversations/meta-rules";
-import { ensureConvMessageHtml, emailHtmlResponse } from "@/lib/email-log";
+import { ensureConvMessageHtml, emailHtmlResponse, AGENCY_CLIENT_ID } from "@/lib/email-log";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +54,7 @@ export async function GET(request: Request) {
     if (view === "held") {
       // AI approvals: bot replies held back (e.g. they contained a booking link), for the Dashboard and the inbox.
       const rows = (await env.DB!.prepare("SELECT m.id, m.thread_id, m.body, m.error, m.created_at, t.client_id, t.contact_name, t.contact, t.channel FROM conv_messages m JOIN conv_threads t ON t.id = m.thread_id WHERE m.owner_id=?1 AND m.status='held' ORDER BY m.created_at DESC LIMIT 100").bind(auth.ownerId).all<any>().catch(() => ({ results: [] }))).results || [];
-      const inView = rows.filter((r: any) => (!allowed || allowed.includes(String(r.client_id || ""))) && (scope === "agency" || r.client_id === scope));
+      const inView = rows.filter((r: any) => (!allowed || allowed.includes(String(r.client_id || ""))) && (scope === "agency" || scope === AGENCY_CLIENT_ID ? ["", AGENCY_CLIENT_ID].includes(String(r.client_id || "")) : r.client_id === scope));
       return respond({ held: inView.map((r: any) => ({ id: r.id, threadId: r.thread_id, body: r.body, reason: r.error, at: r.created_at, clientId: r.client_id, name: r.contact_name || r.contact, channel: r.channel })) });
     }
     if (view === "email-html") {
@@ -73,9 +73,11 @@ export async function GET(request: Request) {
       await env.DB!.prepare("UPDATE conv_threads SET unread=0 WHERE id=?1").bind(id).run();
       return respond({ thread: { ...thread, unread: 0 }, messages, routes: await replyRoutes(auth.ownerId, thread as any, settings) });
     }
-    const where = scope === "agency" ? "owner_id=?1" : "owner_id=?1 AND client_id=?2";
+    // Agency inbox = the agency's own conversations only (no client id, or the F2B Media account). Never sub-accounts'.
+    const agencyScope = scope === "agency" || scope === AGENCY_CLIENT_ID;
+    const where = agencyScope ? `owner_id=?1 AND client_id IN ('', '${AGENCY_CLIENT_ID}')` : "owner_id=?1 AND client_id=?2";
     const stmt = env.DB!.prepare(`SELECT * FROM conv_threads WHERE ${where} ORDER BY last_at DESC LIMIT 200`);
-    let threads = (await (scope === "agency" ? stmt.bind(auth.ownerId) : stmt.bind(auth.ownerId, scope)).all()).results || [];
+    let threads = (await (agencyScope ? stmt.bind(auth.ownerId) : stmt.bind(auth.ownerId, scope)).all()).results || [];
     // Sub-account staff only see the channels switched on for them (Team → Messaging). Admins see everything.
     if (allowed && auth.staffId) { const mine = (await getStaffMessaging(auth.ownerId, [auth.staffId]))[auth.staffId]; if (mine) threads = threads.filter((t: any) => t.channel === "email" || (mine.channels as Record<string, boolean>)[String(t.channel)] !== false); }
     // WhatsApp numbers this person may start chats from (for the "New chat" button), limited to their own sub-accounts.
@@ -205,7 +207,7 @@ export async function POST(request: Request) {
       if (want === thread.channel) return respond({ id: thread.id });
       if (want === "email") {
         const db = env.DB!, now = new Date().toISOString();
-        let t2 = await db.prepare("SELECT id FROM conv_threads WHERE owner_id=?1 AND channel='email' AND our_number='email' AND contact=?2").bind(auth.ownerId, route.to.toLowerCase()).first<{ id: string }>();
+        let t2 = await db.prepare("SELECT id FROM conv_threads WHERE owner_id=?1 AND client_id=?3 AND channel='email' AND our_number='email' AND contact=?2").bind(auth.ownerId, route.to.toLowerCase(), thread.client_id || "").first<{ id: string }>();
         if (!t2) { const nid = crypto.randomUUID(); await db.prepare("INSERT INTO conv_threads (id, owner_id, client_id, channel, our_number, contact, contact_name, bot_on, status, unread, last_at, last_preview, created_at) VALUES (?1,?2,?3,'email','email',?4,?5,0,'open',0,?6,'',?6)").bind(nid, auth.ownerId, thread.client_id || "", route.to.toLowerCase(), String(thread.contact_name || "").slice(0, 80), now).run(); t2 = { id: nid }; }
         return respond({ id: t2.id });
       }

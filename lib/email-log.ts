@@ -32,6 +32,16 @@ export function ensureConvMessageHtml(db: LogDb) {
 /** Email HTML is capped so one row stays small (D1 rows max out around 1 MB). */
 const capHtml = (html?: string) => (html && html.length <= 200_000 ? html : "");
 
+/** The F2B Media agency's own client record: its inbox is the agency inbox. */
+export const AGENCY_CLIENT_ID = "15c4cc63-074b-4fa0-9094-1f646cedbdc3";
+/** Emails that are for the agency team (task approvals, digests, security alerts, staff invites, chess) live only in the
+ *  agency Conversations, never in a client's sub-account, even when they are about that client. */
+export function isAgencyOnlyEmail(kind: string | undefined, subject: string) {
+  const k = (kind || "").toLowerCase();
+  if (/task|approval|security|domain|invite|chess|digest/.test(k)) return true;
+  return ["Tasks", "Team invites", "Chess"].includes(systemEmailKind(subject));
+}
+
 export async function logSystemEmail(db: LogDb | undefined, m: { ownerId?: string; clientId?: string | null; to: string; name?: string; subject: string; text: string; html?: string; kind?: string; conversation?: boolean }) {
   if (!db || !m.to) return;
   // Every system email also lands in Operations → Email → System emails (one indexed insert).
@@ -49,12 +59,13 @@ export async function logSystemEmail(db: LogDb | undefined, m: { ownerId?: strin
     let ownerId = m.ownerId || "";
     if (!ownerId) ownerId = (await db.prepare("SELECT owner_id FROM workspace_documents WHERE id='f2b-agency'").bind().first<{ owner_id: string }>())?.owner_id || "";
     if (!ownerId) return;
-    const to = m.to.trim().toLowerCase(), clientId = m.clientId || "", now = new Date().toISOString();
+    const to = m.to.trim().toLowerCase(), clientId = isAgencyOnlyEmail(m.kind, m.subject) ? "" : (m.clientId || ""), now = new Date().toISOString();
     const preview = `${m.subject} — ${m.text}`.replace(/\s+/g, " ").slice(0, 120);
     await db.prepare("CREATE TABLE IF NOT EXISTS conv_threads (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, client_id TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL, our_number TEXT NOT NULL, contact TEXT NOT NULL, contact_name TEXT NOT NULL DEFAULT '', bot_on INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'open', unread INTEGER NOT NULL DEFAULT 0, last_at TEXT NOT NULL, last_preview TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)").run();
     await db.prepare("CREATE TABLE IF NOT EXISTS conv_messages (id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, owner_id TEXT NOT NULL, direction TEXT NOT NULL, sender TEXT NOT NULL, body TEXT NOT NULL, twilio_sid TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)").run();
     await ensureConvMessageHtml(db);
-    let thread = await db.prepare("SELECT id FROM conv_threads WHERE owner_id=?1 AND channel='email' AND our_number='email' AND contact=?2").bind(ownerId, to).first<{ id: string }>();
+    // One email thread per account + recipient, so the same address (e.g. sean@) never mixes two accounts' emails.
+    let thread = await db.prepare("SELECT id FROM conv_threads WHERE owner_id=?1 AND client_id=?3 AND channel='email' AND our_number='email' AND contact=?2").bind(ownerId, to, clientId).first<{ id: string }>();
     if (!thread) {
       thread = { id: crypto.randomUUID() };
       await db.prepare("INSERT INTO conv_threads (id, owner_id, client_id, channel, our_number, contact, contact_name, bot_on, status, unread, last_at, last_preview, created_at) VALUES (?1,?2,?3,'email','email',?4,?5,0,'open',0,?6,?7,?6)").bind(thread.id, ownerId, clientId, to, String(m.name || "").slice(0, 80), now, preview).run();

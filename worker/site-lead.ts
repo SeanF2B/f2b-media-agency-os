@@ -38,6 +38,23 @@ const SITES: Record<string, SiteConfig> = {
   },
 };
 
+// Brand colours per client (header, accent bar, buttons), taken from each client's logo/site.
+// Clients not listed use the branding saved on the client in the OS (Settings → Branding).
+const BRANDS: Record<string, { brandColor: string; dark: string }> = {
+  "10d2bfc5-b0e4-49af-9aac-ad5479f83883": { brandColor: "#f06a00", dark: "#011a33" }, // Heatwise
+  "1560822c-81b3-4fa1-96e5-b1a87d341ea9": { brandColor: "#b9806a", dark: "#3b2a23" }, // Lea MUA
+  "24e59da5-e0c9-4620-9424-db227dc5c4d0": { brandColor: "#9e917e", dark: "#2b2824" }, // Red Island
+  "988256c4-aab8-4dda-92e8-ddcbeacddbcd": { brandColor: "#00839b", dark: "#16204a" }, // ProClean
+  "3181dfde-1c89-4b86-b77f-9d7ae0d1f70d": { brandColor: "#7a3f7a", dark: "#2a0a2a" }, // M Project
+  "13d946b6-1312-4668-9662-eeac976b7b65": { brandColor: "#3f3f46", dark: "#000000" }, // Apex Ink
+  "991f03c6-0584-4b75-8c2d-f88ac6e86b51": { brandColor: "#262626", dark: "#000000" }, // The Black Poppy
+  "6947e86d-c9da-44d4-8116-350242af9ac6": { brandColor: "#c03078", dark: "#120008" }, // Beauty Bible
+  "77d225b6-88db-4966-b5c3-24a5076d6418": { brandColor: "#e89f00", dark: "#0b2a7a" }, // Renew Electrical
+  "18f4d686-369b-4f1f-9d49-a5d7657bafc5": { brandColor: "#5f7a48", dark: "#183018" }, // BM Property Maintenance
+  "15c4cc63-074b-4fa0-9094-1f646cedbdc3": { brandColor: "#1878d8", dark: "#0b1220" }, // F2B Media
+};
+const logoFor = (clientId: string) => `${APP_URL}/api/marketing-public/brand-logo?id=${encodeURIComponent(clientId)}`;
+
 // Any other client site (and every future one) can relay with ?client=<client id> or ?site=<client slug>.
 // Name, phone and colours come from the client's record; who gets the email comes from Operations → Forms
 // (notify list), then the client's own email, then the agency inbox so a lead is never sent nowhere.
@@ -59,9 +76,9 @@ async function resolveSite(env: Env, url: URL): Promise<SiteConfig | null> {
     clientId: acct.client_id,
     siteKeyId: `site-${acct.slug}`,
     name: client?.name || acct.slug,
-    brandColor: hex(client?.branding?.accent) || hex(client?.branding?.primary) || "#2563eb",
-    dark: hex(client?.branding?.secondary) || "#0f172a",
-    logoUrl: "",
+    brandColor: BRANDS[acct.client_id]?.brandColor || hex(client?.branding?.accent) || hex(client?.branding?.primary) || "#334155",
+    dark: BRANDS[acct.client_id]?.dark || hex(client?.branding?.secondary) || "#0f172a",
+    logoUrl: logoFor(acct.client_id),
     phone: client?.phone || "",
     website: client?.website || "",
     notify: client?.email && /@/.test(client.email) ? [client.email] : [],
@@ -255,6 +272,7 @@ function leadEmail(site: SiteConfig, m: MailIn) {
   const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
 <div style="max-width:560px;margin:0 auto;padding:24px 14px">
 <div style="background:${site.dark};border-radius:18px 18px 0 0;padding:20px 24px;color:#fff;border-bottom:4px solid ${site.brandColor}">
+${site.logoUrl ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 14px"><tr><td style="background:#fff;border-radius:14px;padding:6px;line-height:0"><img src="${esc(site.logoUrl)}" alt="${esc(site.name)}" height="44" style="display:block;height:44px;max-width:180px;width:auto;border:0;border-radius:8px"></td></tr></table>` : ""}
 <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.75">${esc(site.name)} · Website</div>
 <div style="font-size:22px;font-weight:800;margin-top:6px">${/leaking/i.test(m.urgency) ? "🚨 " : urgent ? "⚡ " : ""}New ${m.kind === "contact" ? "enquiry" : "quote request"}</div>
 <div style="font-size:14px;opacity:.85;margin-top:4px">${esc(when)}</div></div>
