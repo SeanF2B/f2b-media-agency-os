@@ -4006,3 +4006,28 @@ html body .app-shell .cv-channel-bar .cv-settings-btn svg { width: 16px; height:
 html body .app-shell .books-staff-hours-bar { margin: 0; padding: 16px 20px; box-sizing: border-box; outline: none; }
 html body .app-shell .books-staff-hours-bar .eyebrow { margin: 0; }
 html body .app-shell .books-staff-hours-bar:focus-visible { box-shadow: 0 0 0 2px var(--brand-primary, #1479b8); }
+
+/* ===== Mobile (23 Nov): bottom bar hugs the bottom edge, page actions sit at the bottom by your thumb, tidy logo ===== */
+@media (max-width: 860px) {
+  /* Bottom bar: only the home-indicator space, no extra gap underneath */
+  html body .app-shell:not(#_a):not(#_b).topnav-layout:not(.nav-side) .tn-bar .tn-nav { bottom: max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) !important; }
+  html body .ai-chat-dock:not(#_a) .ai-chat-launcher, html body .ai-chat-dock.is-moved:not(#_a) .ai-chat-launcher { bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 74px) !important; }
+  html body .ai-chat-dock:not(#_a) .ai-chat-toast, html body .ai-chat-dock.is-moved:not(#_a) .ai-chat-toast { bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 140px) !important; }
+
+  /* Page action buttons (＋ New task, ＋ New opportunity, ＋ Add contact…) move from the page header to the bottom,
+     just above the bottom bar, on the left so they never cover the AI bot. */
+  html body .app-shell:not(#_a):not(#_b) .page-heading > :last-child:not(:first-child) .primary-button:first-of-type,
+  html body .app-shell:not(#_a):not(#_b) .page-heading > .primary-button:last-child,
+  html body .app-shell:not(#_a):not(#_b) .crm-heading .crm-actions .primary-button:first-of-type {
+    position: fixed !important; left: 12px !important; right: auto !important; top: auto !important; z-index: 135 !important;
+    bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 80px) !important;
+    margin: 0 !important; min-height: 50px !important; padding: 0 20px !important; border-radius: 999px !important; width: auto !important;
+    max-width: calc(100vw - 104px) !important; white-space: nowrap; box-shadow: 0 10px 26px rgba(20,24,40,.28) !important;
+  }
+  /* Keep room so the last rows aren't hidden behind the floating button + bar */
+  html body .app-shell:not(#_a).topnav-layout .page-content { padding-bottom: 156px !important; }
+
+  /* Client logo in the top bar: fixed height, never cropped or crowding the account picker */
+  html body .app-shell:not(#_a):not(#_b).topnav-layout .tn-bar .tn-brand .tn-logo-client { height: 44px !important; max-width: 128px !important; overflow: visible !important; padding: 0 2px !important; display: flex !important; align-items: center !important; flex: 0 0 auto !important; }
+  html body .app-shell:not(#_a):not(#_b).topnav-layout .tn-bar .tn-brand .tn-logo-client img { height: 40px !important; max-height: 40px !important; width: auto !important; max-width: 124px !important; object-fit: contain !important; object-position: left center !important; }
+}
