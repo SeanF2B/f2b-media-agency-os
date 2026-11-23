@@ -200,7 +200,7 @@ export function SchedulingView({ scopeClientId, onAddStaff, onEditStaff, content
       </div>}
     </div>
     {tab === "content" && contentTab && <div className="sch-content-tab">{contentTab}</div>}
-    {appt.list}
+    {isPhone ? (appt.list && <div className="appt-sheet-backdrop" role="presentation" onClick={() => appt.setOpen(false)}><div className="appt-sheet" role="dialog" aria-modal="true" aria-label="Appointment updates" onClick={(e) => e.stopPropagation()}>{appt.list}</div></div>) : appt.list}
     {tab === "dashboard" && <div className="iv-stats sch-stats-under"><div><small>Next 7 days</small><b>{stats.upcoming}</b></div><div><small>Booked this month</small><b>{stats.month}</b></div><div><small>Show-up rate</small><b>{stats.showRate === null ? "—" : `${stats.showRate}%`}</b></div><div className={stats.noShow ? "bad" : ""}><small>No-shows</small><b>{stats.noShow}</b></div>
       <div className="sch-perstaff"><small>This month by person</small>{stats.perStaff.length ? stats.perStaff.map(({ s, n }) => <span key={s.id}><Avatar person={s} size={20} /> {s.name.split(" ")[0]} <b>{n}</b></span>) : <span className="iv-small">No bookings yet</span>}</div></div>}
 
