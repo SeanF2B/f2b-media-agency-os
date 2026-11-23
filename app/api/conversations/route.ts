@@ -207,8 +207,8 @@ export async function POST(request: Request) {
       if (want === thread.channel) return respond({ id: thread.id });
       if (want === "email") {
         const db = env.DB!, now = new Date().toISOString();
-        let t2 = await db.prepare("SELECT id FROM conv_threads WHERE owner_id=?1 AND client_id=?3 AND channel='email' AND our_number='email' AND contact=?2").bind(auth.ownerId, route.to.toLowerCase(), thread.client_id || "").first<{ id: string }>();
-        if (!t2) { const nid = crypto.randomUUID(); await db.prepare("INSERT INTO conv_threads (id, owner_id, client_id, channel, our_number, contact, contact_name, bot_on, status, unread, last_at, last_preview, created_at) VALUES (?1,?2,?3,'email','email',?4,?5,0,'open',0,?6,'',?6)").bind(nid, auth.ownerId, thread.client_id || "", route.to.toLowerCase(), String(thread.contact_name || "").slice(0, 80), now).run(); t2 = { id: nid }; }
+        let t2 = await db.prepare("SELECT id FROM conv_threads WHERE owner_id=?1 AND client_id=?3 AND channel='email' AND contact=?2").bind(auth.ownerId, route.to.toLowerCase(), thread.client_id || "").first<{ id: string }>();
+        if (!t2) { const nid = crypto.randomUUID(); await db.prepare("INSERT INTO conv_threads (id, owner_id, client_id, channel, our_number, contact, contact_name, bot_on, status, unread, last_at, last_preview, created_at) VALUES (?1,?2,?3,'email','email:' || CASE WHEN ?3='' THEN 'agency' ELSE ?3 END,?4,?5,0,'open',0,?6,'',?6)").bind(nid, auth.ownerId, thread.client_id || "", route.to.toLowerCase(), String(thread.contact_name || "").slice(0, 80), now).run(); t2 = { id: nid }; }
         return respond({ id: t2.id });
       }
       const from = settings.numbers.find((n) => n.channel === want && n.clientId === (thread.client_id || ""));

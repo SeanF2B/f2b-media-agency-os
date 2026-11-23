@@ -65,10 +65,10 @@ export async function logSystemEmail(db: LogDb | undefined, m: { ownerId?: strin
     await db.prepare("CREATE TABLE IF NOT EXISTS conv_messages (id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, owner_id TEXT NOT NULL, direction TEXT NOT NULL, sender TEXT NOT NULL, body TEXT NOT NULL, twilio_sid TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)").run();
     await ensureConvMessageHtml(db);
     // One email thread per account + recipient, so the same address (e.g. sean@) never mixes two accounts' emails.
-    let thread = await db.prepare("SELECT id FROM conv_threads WHERE owner_id=?1 AND client_id=?3 AND channel='email' AND our_number='email' AND contact=?2").bind(ownerId, to, clientId).first<{ id: string }>();
+    let thread = await db.prepare("SELECT id FROM conv_threads WHERE owner_id=?1 AND client_id=?3 AND channel='email' AND contact=?2").bind(ownerId, to, clientId).first<{ id: string }>();
     if (!thread) {
       thread = { id: crypto.randomUUID() };
-      await db.prepare("INSERT INTO conv_threads (id, owner_id, client_id, channel, our_number, contact, contact_name, bot_on, status, unread, last_at, last_preview, created_at) VALUES (?1,?2,?3,'email','email',?4,?5,0,'open',0,?6,?7,?6)").bind(thread.id, ownerId, clientId, to, String(m.name || "").slice(0, 80), now, preview).run();
+      await db.prepare("INSERT INTO conv_threads (id, owner_id, client_id, channel, our_number, contact, contact_name, bot_on, status, unread, last_at, last_preview, created_at) VALUES (?1,?2,?3,'email','email:' || CASE WHEN ?3='' THEN 'agency' ELSE ?3 END,?4,?5,0,'open',0,?6,?7,?6)").bind(thread.id, ownerId, clientId, to, String(m.name || "").slice(0, 80), now, preview).run();
     }
     await db.batch([
       db.prepare("INSERT INTO conv_messages (id, thread_id, owner_id, direction, sender, body, twilio_sid, error, created_at, html) VALUES (?1,?2,?3,'out','bot',?4,'','',?5,?6)").bind(crypto.randomUUID(), thread.id, ownerId, `Subject: ${m.subject}\n\n${m.text}`.slice(0, 4000), now, capHtml(m.html)),
