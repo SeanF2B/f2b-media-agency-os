@@ -278,7 +278,21 @@ export async function GET(request: Request) {
       const from = new Date(); from.setHours(0, 0, 0, 0);
       const [list, cals] = await Promise.all([listBookings(db as never, ownerId, scope, from.toISOString(), new Date(Date.now() + 32 * 86_400_000).toISOString()), listCalendars(db as never, ownerId, scope).catch(() => [])]);
       const staffName = new Map((workspace.staff || []).map((s) => [s.id, String((s as { name?: string }).name || "")]));
-      return list.filter((b) => !/cancel/i.test(b.status)).slice(0, 80).map((b) => ({ id: b.id, name: b.name, start: b.start, end: b.end, status: b.status, clientId: b.clientId, channel: b.channel, meetLink: b.meetLink, calendar: (cals as Array<{ id: string; name: string }>).find((c) => c.id === b.calendarId)?.name || "", staff: b.staffIds.map((id) => staffName.get(id) || "").filter(Boolean).join(", ") }));
+      const own = list.filter((b) => !/cancel/i.test(b.status)).slice(0, 80).map((b) => ({ id: b.id, name: b.name, start: b.start, end: b.end, status: b.status, clientId: b.clientId, channel: b.channel, meetLink: b.meetLink, calendar: (cals as Array<{ id: string; name: string }>).find((c) => c.id === b.calendarId)?.name || "", staff: b.staffIds.map((id) => staffName.get(id) || "").filter(Boolean).join(", ") }));
+      // The client's own team's Google Calendar appointments too (one client selected only).
+      const google: typeof own = [];
+      if (scope && scope !== "none") {
+        try {
+          const team = (workspace.staff || []).filter((s) => !s.isBot && Array.isArray(s.clientAccessIds) && s.clientAccessIds.includes(scope)).map((s) => s.id).slice(0, 8);
+          if (team.length) {
+            const { createGoogleOps } = await import("@/lib/scheduling/google");
+            const ops = createGoogleOps(); const linked = await ops.connected(ownerId, team);
+            const until = new Date(Date.now() + 32 * 86_400_000).toISOString();
+            await Promise.all(Object.keys(linked).map(async (id) => { for (const g of await ops.events!(ownerId, id, from.toISOString(), until).catch(() => [])) google.push({ id: `g-${id}-${g.id}`, name: g.summary, start: new Date(g.start).toISOString(), end: new Date(g.end).toISOString(), status: "booked", clientId: scope, channel: "google", meetLink: undefined, calendar: "Google Calendar", staff: staffName.get(id) || "" }); }));
+          }
+        } catch { /* Google Calendar optional */ }
+      }
+      return [...own, ...google].sort((a, b) => a.start.localeCompare(b.start)).slice(0, 120);
     } catch { return []; }
   };
   const emails = async () => {
