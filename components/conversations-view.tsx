@@ -198,7 +198,17 @@ export function ConversationsView({ scopeClientId, clients, staff = [], currentS
   const openLinks = async () => {
     setLinksOpen((o) => !o);
     if (links) return;
-    try { const r = await call<NonNullable<typeof links>>(`/api/scheduling?view=links&clientId=${encodeURIComponent(active?.client_id || scopeClientId || "agency")}`); setLinks(r); } catch (e) { setLinks({ pages: [], calendars: [] }); setError(e instanceof Error ? e.message : "Couldn't load booking links."); }
+    try {
+      const scope = active?.client_id || scopeClientId || "agency";
+      const r = await call<NonNullable<typeof links>>(`/api/scheduling?view=links&clientId=${encodeURIComponent(scope)}`);
+      // Sample mode: the business's own people (named on their website, like Scheduling's sample data), or demo names.
+      if ((sample || active?.id.startsWith("sample-")) && !(r.staff || []).length) {
+        const site = scope !== "agency" ? await call<{ team?: string[] }>(`/api/scheduling?view=site&clientId=${encodeURIComponent(scope)}`).catch(() => ({ team: [] as string[] })) : { team: [] as string[] };
+        const names = (site.team || []).length ? (site.team || []).slice(0, 6) : ["Aoife Murphy", "Ciarán Walsh", "Niamh Byrne"];
+        r.staff = names.map((name, i) => ({ id: `sample-staff-${i}`, name })); r.canCreate = true;
+      }
+      setLinks(r);
+    } catch (e) { setLinks({ pages: [], calendars: [] }); setError(e instanceof Error ? e.message : "Couldn't load booking links."); }
   };
   const createCustom = async () => {
     if (!custom || !active) return;
@@ -206,6 +216,13 @@ export function ConversationsView({ scopeClientId, clients, staff = [], currentS
     const staffIds = custom.who === "anyone" ? team : [custom.who];
     if ((Number(custom.deposit) || 0) > 0 && (Number(custom.price) || 0) > 0 && Number(custom.deposit) > Number(custom.price)) { setError("The deposit can't be more than the price."); return; }
     if (!staffIds.length) { setError("This account has no team members who can take bookings yet. Add one in Team (with an email)."); return; }
+    if (sample || active.id.startsWith("sample-") || staffIds.some((id) => id.startsWith("sample-"))) {
+      // Sample data: show what it does without creating a real booking calendar.
+      const url = `${window.location.origin}/f/book/sample-${(custom.name.trim() || "appointment").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}`;
+      insertText(`Book your ${(custom.name.trim() || "appointment").toLowerCase()} here: ${url}${Number(custom.deposit) > 0 ? ` (a ${linkMoney(Number(custom.deposit))} deposit secures your slot)` : ""}`);
+      setCustom(null); setLinksOpen(false); setNotice("Sample: link added to your reply, but nothing was saved. Turn off Sample data to create real booking links.");
+      return;
+    }
     setCustom({ ...custom, busy: true }); setError("");
     try {
       const scope = active.client_id || scopeClientId || "agency";
@@ -302,7 +319,7 @@ export function ConversationsView({ scopeClientId, clients, staff = [], currentS
               {links.canCreate && !custom && <button type="button" role="menuitem" className="cv-links-new" onClick={() => setCustom({ name: active.contact_name ? `Appointment for ${active.contact_name.split(" ")[0]}` : "Appointment", minutes: 30, who: "anyone", price: "", deposit: "", busy: false })}><span className="cv-links-ico new">＋</span><span className="cv-links-name">Create a custom link<small>Pick a length and who it's with</small></span></button>}
               {custom && <div className="cv-links-form">
                 <label>Name<input value={custom.name} maxLength={120} autoFocus onChange={(e) => setCustom({ ...custom, name: e.target.value })} /></label>
-                <div className="cv-links-row"><label>Length<select value={custom.minutes} onChange={(e) => setCustom({ ...custom, minutes: Number(e.target.value) })}>{[15, 20, 30, 45, 60, 90, 120, 180, 240].map((m) => <option key={m} value={m}>{m < 60 ? `${m} min` : `${m / 60} hr${m > 60 ? "s" : ""}`}</option>)}</select></label>
+                <div className="cv-links-row"><label>Length<select value={custom.minutes} onChange={(e) => setCustom({ ...custom, minutes: Number(e.target.value) })}>{[15, 20, 30, 45, ...Array.from({ length: 23 }, (_, i) => 60 + i * 30)].map((m) => <option key={m} value={m}>{m < 60 ? `${m} min` : `${m / 60} hr${m > 60 ? "s" : ""}`}</option>)}</select></label>
                 <label>With<select value={custom.who} onChange={(e) => setCustom({ ...custom, who: e.target.value })}><option value="anyone">Anyone available</option>{(links.staff || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label></div>
                 <div className="cv-links-row"><label>Price ({linkCurrency})<input type="number" inputMode="decimal" min={0} step="0.01" placeholder="Optional" value={custom.price} onChange={(e) => setCustom({ ...custom, price: e.target.value })} /></label>
                 <label>Deposit ({linkCurrency})<input type="number" inputMode="decimal" min={0} step="0.01" placeholder="None" value={custom.deposit} onChange={(e) => setCustom({ ...custom, deposit: e.target.value })} /></label></div>

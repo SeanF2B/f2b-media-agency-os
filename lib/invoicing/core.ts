@@ -13,7 +13,31 @@ export async function ensureTables() {
   await db.prepare(`CREATE TABLE IF NOT EXISTS inv_invoices (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, client_id TEXT NOT NULL DEFAULT '', client_name TEXT NOT NULL DEFAULT '', client_email TEXT NOT NULL DEFAULT '', client_address TEXT NOT NULL DEFAULT '', number TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', issue_date TEXT NOT NULL, due_date TEXT NOT NULL, currency TEXT NOT NULL DEFAULT 'EUR', items TEXT NOT NULL DEFAULT '[]', vat_rate REAL NOT NULL DEFAULT 0, subtotal REAL NOT NULL DEFAULT 0, vat REAL NOT NULL DEFAULT 0, total REAL NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', recurring_id TEXT NOT NULL DEFAULT '', public_token TEXT NOT NULL, sent_at TEXT NOT NULL DEFAULT '', paid_at TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)`).run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS inv_recurring (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, client_id TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', items TEXT NOT NULL DEFAULT '[]', vat_rate REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'EUR', interval TEXT NOT NULL DEFAULT 'monthly', next_date TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, auto_send INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', last_run TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)`).run();
   await db.prepare(`CREATE INDEX IF NOT EXISTS inv_invoices_owner ON inv_invoices (owner_id, issue_date)`).run();
+  await ensureIssuerColumns();
 }
+
+// Who issued an invoice: '' = the agency (F2B billing its clients); a client id = that client sub-account billing
+// its own customers. A sub-account only ever sees its own issued invoices; the agency never sees a client's.
+let issuerReady = false;
+async function ensureIssuerColumns() {
+  if (issuerReady) return;
+  const db = env.DB!;
+  const cols = async (table: string) => ((await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>()).results || []).map((c) => c.name);
+  const inv = await cols("inv_invoices");
+  if (!inv.includes("issuer")) {
+    await db.prepare("ALTER TABLE inv_invoices ADD COLUMN issuer TEXT NOT NULL DEFAULT ''").run();
+    // Booking deposits taken before this column existed belong to the client's own books.
+    await db.prepare("UPDATE inv_invoices SET issuer=client_id, client_id='' WHERE issuer='' AND client_id<>'' AND notes LIKE '%booking:bk_%'").run();
+  }
+  const rec = await cols("inv_recurring");
+  if (!rec.includes("issuer")) await db.prepare("ALTER TABLE inv_recurring ADD COLUMN issuer TEXT NOT NULL DEFAULT ''").run();
+  if (!rec.includes("customer_name")) await db.prepare("ALTER TABLE inv_recurring ADD COLUMN customer_name TEXT NOT NULL DEFAULT ''").run();
+  if (!rec.includes("customer_email")) await db.prepare("ALTER TABLE inv_recurring ADD COLUMN customer_email TEXT NOT NULL DEFAULT ''").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS inv_invoices_issuer ON inv_invoices (owner_id, issuer, issue_date)").run();
+  issuerReady = true;
+}
+/** Settings row key: the agency's own row, or one row per client sub-account (their business details and numbering). */
+const settingsKey = (ownerId: string, issuer = "") => issuer ? `${ownerId}#${issuer}` : ownerId;
 
 const cents = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -35,36 +59,39 @@ export function totals(items: Item[], vatRate: number) {
   return { subtotal, vat, total: cents(subtotal + vat), vatRate: rate };
 }
 
-export async function loadSettings(ownerId: string): Promise<InvSettings> {
+export async function loadSettings(ownerId: string, issuer = "", fallbackName = ""): Promise<InvSettings> {
   await ensureTables();
-  const r = await env.DB!.prepare("SELECT * FROM inv_settings WHERE owner_id=?1").bind(ownerId).first<any>();
-  return { businessName: r?.business_name || "", address: r?.address || "", vatNumber: r?.vat_number || "", bankDetails: r?.bank_details || "", paymentTermsDays: r?.payment_terms_days ?? 14, prefix: r?.prefix ?? "INV-", nextNumber: r?.next_number ?? 1, footerNote: r?.footer_note || "", replyTo: r?.reply_to || "" };
+  const r = await env.DB!.prepare("SELECT * FROM inv_settings WHERE owner_id=?1").bind(settingsKey(ownerId, issuer)).first<any>();
+  return { businessName: r?.business_name || (issuer ? fallbackName : ""), address: r?.address || "", vatNumber: r?.vat_number || "", bankDetails: r?.bank_details || "", paymentTermsDays: r?.payment_terms_days ?? 14, prefix: r?.prefix ?? "INV-", nextNumber: r?.next_number ?? 1, footerNote: r?.footer_note || "", replyTo: r?.reply_to || "" };
 }
-export async function saveSettings(ownerId: string, s: Partial<InvSettings>) {
-  const cur = await loadSettings(ownerId);
+export async function saveSettings(ownerId: string, s: Partial<InvSettings>, issuer = "") {
+  const cur = await loadSettings(ownerId, issuer);
   const m = { ...cur, ...s };
   await env.DB!.prepare(`INSERT INTO inv_settings (owner_id, business_name, address, vat_number, bank_details, payment_terms_days, prefix, next_number, footer_note, reply_to) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
     ON CONFLICT(owner_id) DO UPDATE SET business_name=?2, address=?3, vat_number=?4, bank_details=?5, payment_terms_days=?6, prefix=?7, next_number=?8, footer_note=?9, reply_to=?10`)
-    .bind(ownerId, String(m.businessName).slice(0, 120), String(m.address).slice(0, 400), String(m.vatNumber).slice(0, 40), String(m.bankDetails).slice(0, 600), Math.max(0, Math.min(120, Math.round(Number(m.paymentTermsDays) || 0))), String(m.prefix).slice(0, 12), Math.max(1, Math.round(Number(m.nextNumber) || 1)), String(m.footerNote).slice(0, 400), String(m.replyTo).slice(0, 200)).run();
+    .bind(settingsKey(ownerId, issuer), String(m.businessName).slice(0, 120), String(m.address).slice(0, 400), String(m.vatNumber).slice(0, 40), String(m.bankDetails).slice(0, 600), Math.max(0, Math.min(120, Math.round(Number(m.paymentTermsDays) || 0))), String(m.prefix).slice(0, 12), Math.max(1, Math.round(Number(m.nextNumber) || 1)), String(m.footerNote).slice(0, 400), String(m.replyTo).slice(0, 200)).run();
 }
-async function takeNumber(ownerId: string) {
-  const s = await loadSettings(ownerId);
-  await saveSettings(ownerId, { nextNumber: s.nextNumber + 1 });
+async function takeNumber(ownerId: string, issuer = "") {
+  const s = await loadSettings(ownerId, issuer);
+  await saveSettings(ownerId, { nextNumber: s.nextNumber + 1 }, issuer);
   return `${s.prefix}${String(s.nextNumber).padStart(4, "0")}`;
 }
 
-export async function createInvoice(ownerId: string, p: { clientId: string; clientName: string; clientEmail: string; clientAddress?: string; issueDate: string; dueDate: string; currency: string; items: Item[]; vatRate: number; notes?: string; recurringId?: string }) {
+export async function createInvoice(ownerId: string, p: { clientId: string; clientName: string; clientEmail: string; clientAddress?: string; issueDate: string; dueDate: string; currency: string; items: Item[]; vatRate: number; notes?: string; recurringId?: string; issuer?: string }) {
+  await ensureTables();
   const t = totals(p.items, p.vatRate), id = crypto.randomUUID(), token = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, ""), now = new Date().toISOString();
-  const number = await takeNumber(ownerId);
-  await env.DB!.prepare(`INSERT INTO inv_invoices (id, owner_id, client_id, client_name, client_email, client_address, number, status, issue_date, due_date, currency, items, vat_rate, subtotal, vat, total, notes, recurring_id, public_token, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,'draft',?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)`)
-    .bind(id, ownerId, p.clientId, p.clientName.slice(0, 160), p.clientEmail.slice(0, 200), (p.clientAddress || "").slice(0, 400), number, p.issueDate, p.dueDate, p.currency.slice(0, 3).toUpperCase(), JSON.stringify(p.items), t.vatRate, t.subtotal, t.vat, t.total, (p.notes || "").slice(0, 1000), p.recurringId || "", token, now).run();
+  const issuer = p.issuer || "";
+  const number = await takeNumber(ownerId, issuer);
+  await env.DB!.prepare(`INSERT INTO inv_invoices (id, owner_id, client_id, client_name, client_email, client_address, number, status, issue_date, due_date, currency, items, vat_rate, subtotal, vat, total, notes, recurring_id, public_token, created_at, issuer) VALUES (?1,?2,?3,?4,?5,?6,?7,'draft',?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)`)
+    .bind(id, ownerId, issuer ? "" : p.clientId, p.clientName.slice(0, 160), p.clientEmail.slice(0, 200), (p.clientAddress || "").slice(0, 400), number, p.issueDate, p.dueDate, p.currency.slice(0, 3).toUpperCase(), JSON.stringify(p.items), t.vatRate, t.subtotal, t.vat, t.total, (p.notes || "").slice(0, 1000), p.recurringId || "", token, now, issuer).run();
   return id;
 }
 
 /** Create every invoice that is due from active recurring schedules (catches up missed periods, max 12 per schedule per run). */
 export async function runRecurring(ownerId: string, clients: Array<{ id: string; name: string; email?: string }>) {
   await ensureTables();
-  const db = env.DB!, settings = await loadSettings(ownerId), made: string[] = [];
+  const db = env.DB!, made: string[] = [];
+  const settingsFor = new Map<string, InvSettings>();
   const due = (await db.prepare("SELECT * FROM inv_recurring WHERE owner_id=?1 AND active=1 AND next_date<=?2").bind(ownerId, today()).all<any>()).results || [];
   for (const r of due) {
     let next = r.next_date, guard = 0;
@@ -72,8 +99,11 @@ export async function runRecurring(ownerId: string, clients: Array<{ id: string;
       // optimistic claim so two parallel opens can't both create the same invoice
       const claim = await db.prepare("UPDATE inv_recurring SET next_date=?3, last_run=?4 WHERE id=?1 AND next_date=?2").bind(r.id, next, addInterval(next, r.interval), next).run();
       if (claim.meta.changes !== 1) break;
-      const c = clients.find((x) => x.id === r.client_id);
-      const id = await createInvoice(ownerId, { clientId: r.client_id, clientName: c?.name || "", clientEmail: c?.email || "", issueDate: next, dueDate: addDays(next, settings.paymentTermsDays), currency: r.currency, items: JSON.parse(r.items || "[]"), vatRate: r.vat_rate, notes: r.notes, recurringId: r.id });
+      const issuer = String(r.issuer || "");
+      if (!settingsFor.has(issuer)) settingsFor.set(issuer, await loadSettings(ownerId, issuer));
+      const settings = settingsFor.get(issuer)!;
+      const c = issuer ? null : clients.find((x) => x.id === r.client_id);
+      const id = await createInvoice(ownerId, { issuer, clientId: issuer ? "" : r.client_id, clientName: issuer ? String(r.customer_name || "") : c?.name || "", clientEmail: issuer ? String(r.customer_email || "") : c?.email || "", issueDate: next, dueDate: addDays(next, settings.paymentTermsDays), currency: r.currency, items: JSON.parse(r.items || "[]"), vatRate: r.vat_rate, notes: r.notes, recurringId: r.id });
       made.push(id + (r.auto_send ? ":send" : ""));
       next = addInterval(next, r.interval);
     }
@@ -116,5 +146,6 @@ export async function sendInvoiceEmail(inv: any, s: InvSettings, origin: string,
   const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;color:#1c2330"><h2 style="margin:0 0 8px">Invoice ${esc(inv.number)} from ${esc(biz)}</h2><p>Hi ${esc(inv.client_name)},</p><p>Your invoice for <b>${esc(money(inv.total, inv.currency))}</b> is ready. It's due on <b>${esc(inv.due_date)}</b>.</p><p style="margin:24px 0">${payOnline ? `<a href="${link}&pay=1" style="background:#111;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700;margin-right:8px">Pay ${esc(money(inv.total, inv.currency))} now</a>` : ""}<a href="${link}" style="background:#2f7de1;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">View invoice</a></p>${payOnline ? `<p style="color:#475467;font-size:13px">Pay in seconds with Apple Pay, Google Pay, your bank app or card.</p>` : ""}${s.bankDetails ? `<p style="white-space:pre-line;color:#475467;font-size:14px"><b>${payOnline ? "Or pay by bank transfer" : "How to pay"}</b>\n${esc(s.bankDetails)}\nReference: ${esc(inv.number)}</p>` : ""}<p style="color:#667085;font-size:13px">Thank you,<br>${esc(biz)}</p></div>`;
   const res = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `invoice/${inv.id}/${Date.now()}` }, body: JSON.stringify({ from: env.TASK_NOTIFICATION_FROM, to: [inv.client_email], reply_to: s.replyTo || adminEmail || undefined, subject: `Invoice ${inv.number} from ${biz}`, html }) });
   if (!res.ok) throw new Error(`The email could not be sent (HTTP ${res.status}).`);
-  await logSystemEmail(env.DB as never, { ownerId: inv.owner_id, clientId: inv.client_id, to: inv.client_email, name: inv.client_name, subject: `Invoice ${inv.number} from ${biz}`, text: `Hi ${inv.client_name},\n\nYour invoice ${inv.number} is ready.\n\nView and pay: ${payOnline ? link + "&pay=1" : link}`, html });
+  // Logged in the issuing account's Conversations only (an agency invoice never lands in the client's own inbox).
+  await logSystemEmail(env.DB as never, { ownerId: inv.owner_id, clientId: inv.issuer || null, to: inv.client_email, name: inv.client_name, subject: `Invoice ${inv.number} from ${biz}`, text: `Hi ${inv.client_name},\n\nYour invoice ${inv.number} is ready.\n\nView and pay: ${payOnline ? link + "&pay=1" : link}`, html });
 }

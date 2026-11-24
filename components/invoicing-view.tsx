@@ -2,19 +2,22 @@
 
 import { appAlert, appConfirm, appPrompt } from "./app-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { BooksHeadActions } from "./books-head-actions";
 
 type Item = { description: string; qty: number; unit: number };
 type Invoice = { id: string; clientId: string; clientName: string; clientEmail: string; clientAddress: string; number: string; status: "draft" | "sent" | "paid" | "overdue" | "void"; rawStatus: string; issueDate: string; dueDate: string; currency: string; items: Item[]; vatRate: number; subtotal: number; vat: number; total: number; notes: string; recurringId: string; sentAt: string; paidAt: string; link: string };
-type Recurring = { id: string; clientId: string; title: string; items: Item[]; vatRate: number; currency: string; interval: string; nextDate: string; active: boolean; autoSend: boolean; notes: string };
+type Recurring = { id: string; clientId: string; customerName?: string; customerEmail?: string; title: string; items: Item[]; vatRate: number; currency: string; interval: string; nextDate: string; active: boolean; autoSend: boolean; notes: string };
 type ClientInfo = { id: string; name: string; email: string; currency: string; fee: number; services: Array<{ name: string; fee: number }> };
 type Settings = { businessName: string; address: string; vatNumber: string; bankDetails: string; paymentTermsDays: number; prefix: string; nextNumber: number; footerNote: string; replyTo: string };
 type Payments = { revolut: { connected: boolean; mode: "live" | "sandbox"; webhook: boolean; error: string }; stripe: { ready: boolean }; preferred: "revolut" | "stripe" | "none" };
-type Data = { invoices: Invoice[]; recurring: Recurring[]; settings: Settings; payments?: Payments; clients: ClientInfo[]; currency: string; mailReady: boolean };
+type Data = { invoices: Invoice[]; recurring: Recurring[]; settings: Settings; payments?: Payments | null; clients: ClientInfo[]; currency: string; mailReady: boolean; account?: { id: string; name: string; onlinePay: boolean } | null };
 type Draft = { id?: string; saveEmailToClient?: boolean; clientId: string; clientName: string; clientEmail: string; clientAddress: string; issueDate: string; dueDate: string; items: Item[]; vatRate: number; notes: string; currency: string };
-type RecDraft = { id?: string; clientId: string; title: string; items: Item[]; vatRate: number; interval: string; nextDate: string; autoSend: boolean; notes: string; currency: string };
+type RecDraft = { id?: string; clientId: string; customerName?: string; customerEmail?: string; title: string; items: Item[]; vatRate: number; interval: string; nextDate: string; autoSend: boolean; notes: string; currency: string };
 
+/** The account this Invoicing screen belongs to: "agency" (F2B's own invoices) or a client account (its own invoices). */
+let invoiceScope = "agency";
 async function call<T>(body?: unknown, qs = ""): Promise<T> {
-  const res = await fetch("/api/invoicing" + qs, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" });
+  const res = await fetch("/api/invoicing" + qs, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: invoiceScope, ...(body as object) }) } : { cache: "no-store" });
   const json = await res.json().catch(() => ({})) as T & { error?: string };
   if (!res.ok) throw new Error(json.error || "Something went wrong.");
   return json;
@@ -27,6 +30,7 @@ const LABEL: Record<string, string> = { draft: "Draft", sent: "Sent", paid: "Pai
 const EVERY: Record<string, string> = { weekly: "Every week", monthly: "Every month", quarterly: "Every 3 months", yearly: "Every year" };
 
 export function InvoicingView({ scopeClientId }: { scopeClientId: string }) {
+  invoiceScope = scopeClientId || "agency";
   const [data, setData] = useState<Data | null>(null);
   const [tab, setTab] = useState<"invoices" | "recurring" | "settings">(() => { try { if (sessionStorage.getItem("iv-open-tab") === "settings") { window.setTimeout(() => { try { sessionStorage.removeItem("iv-open-tab"); } catch { /* storage off */ } }, 2500); return "settings"; } } catch { /* storage off */ } return "invoices"; });
   const [filter, setFilter] = useState<"all" | "unpaid" | "paid" | "draft">("all");
@@ -49,14 +53,14 @@ export function InvoicingView({ scopeClientId }: { scopeClientId: string }) {
     return { outstanding: sum((i) => i.status === "sent" || i.status === "overdue"), overdue: sum((i) => i.status === "overdue"), paidMonth: sum((i) => i.status === "paid" && i.paidAt.slice(0, 7) === month), mrr, cur };
   }, [data]);
 
-  const newInvoice = (): Draft => { const c = data?.clients.find((x) => x.id === scopeClientId); const s = data!.settings; return { clientId: c?.id || "", clientName: c?.name || "", clientEmail: c?.email || "", clientAddress: "", issueDate: iso(), dueDate: plus(iso(), s.paymentTermsDays), items: [{ description: "", qty: 1, unit: 0 }], vatRate: 0, notes: "", currency: c?.currency || data!.currency }; };
-  const newRecurring = (): RecDraft => { const c = data?.clients.find((x) => x.id === scopeClientId); return { clientId: c?.id || "", title: "Monthly service", items: c?.services.length ? c.services.map((s) => ({ description: s.name, qty: 1, unit: s.fee })) : [{ description: "", qty: 1, unit: 0 }], vatRate: 0, interval: "monthly", nextDate: iso(), autoSend: false, notes: "", currency: c?.currency || data!.currency }; };
+  const newInvoice = (): Draft => { const c = data?.account ? undefined : data?.clients.find((x) => x.id === scopeClientId); const s = data!.settings; return { clientId: c?.id || "", clientName: c?.name || "", clientEmail: c?.email || "", clientAddress: "", issueDate: iso(), dueDate: plus(iso(), s.paymentTermsDays), items: [{ description: "", qty: 1, unit: 0 }], vatRate: 0, notes: "", currency: c?.currency || data!.currency }; };
+  const newRecurring = (): RecDraft => { const c = data?.account ? undefined : data?.clients.find((x) => x.id === scopeClientId); return { customerName: "", customerEmail: "", clientId: c?.id || "", title: "Monthly service", items: c?.services.length ? c.services.map((s) => ({ description: s.name, qty: 1, unit: s.fee })) : [{ description: "", qty: 1, unit: 0 }], vatRate: 0, interval: "monthly", nextDate: iso(), autoSend: false, notes: "", currency: c?.currency || data!.currency }; };
   const shown = (data?.invoices || []).filter((i) => filter === "all" ? true : filter === "unpaid" ? i.status === "sent" || i.status === "overdue" : filter === "paid" ? i.status === "paid" : i.status === "draft");
 
   if (!data) return <section className="iv"><div className="empty-state" role="status">{error || "Loading invoicing…"}</div></section>;
   return <section className="iv" aria-label="Invoicing">
     <header className="iv-head"><div><p className="eyebrow">💶 INVOICING</p><h1>Invoices &amp; subscriptions</h1><p>Send invoices, set up recurring invoices and subscriptions, and track who has paid.</p></div>
-      <div className="iv-head-actions"><button type="button" className="secondary-button" onClick={() => setRecEditor(newRecurring())}>🔁 New subscription</button><button type="button" className="primary-button" onClick={() => setEditor(newInvoice())}>＋ New invoice</button></div></header>
+      <BooksHeadActions className="iv-head-actions"><button type="button" className="secondary-button" onClick={() => setRecEditor(newRecurring())}>🔁 New subscription</button><button type="button" className="primary-button" onClick={() => setEditor(newInvoice())}>＋ New invoice</button></BooksHeadActions></header>
     {error && <div className="iv-error" role="alert">{error}</div>}{note && <div className="iv-note" role="status">{note}</div>}
     {!data.mailReady && <div className="iv-warn">Email sending isn’t set up on the server yet, so “Send” won’t work. You can still share each invoice’s link or print it as a PDF.</div>}
     <div className="iv-stats"><div><small>Outstanding</small><b>{fmt(stats.outstanding, stats.cur)}</b></div><div className={stats.overdue ? "bad" : ""}><small>Overdue</small><b>{fmt(stats.overdue, stats.cur)}</b></div><div><small>Paid this month</small><b>{fmt(stats.paidMonth, stats.cur)}</b></div><div><small>Recurring / month</small><b>{fmt(stats.mrr, stats.cur)}</b></div></div>
@@ -81,18 +85,19 @@ export function InvoicingView({ scopeClientId }: { scopeClientId: string }) {
     </div>}
 
     {tab === "recurring" && <div className="iv-card">{data.recurring.length === 0 ? <div className="iv-empty"><span>🔁</span><p>No subscriptions yet. Set one up and invoices are created for you on schedule.</p><button type="button" className="primary-button" onClick={() => setRecEditor(newRecurring())}>New subscription</button></div> :
-      <div className="iv-table">{data.recurring.map((r) => { const name = data.clients.find((c) => c.id === r.clientId)?.name || "Client"; return <div className={`iv-row ${r.active ? "" : "off"}`} key={r.id}>
+      <div className="iv-table">{data.recurring.map((r) => { const name = r.customerName || data.clients.find((c) => c.id === r.clientId)?.name || "Client"; return <div className={`iv-row ${r.active ? "" : "off"}`} key={r.id}>
         <div className="iv-main"><b>{r.title || "Subscription"}</b><span>{name}</span></div>
         <div className="iv-dates"><small>{EVERY[r.interval] || r.interval}</small><small>{r.active ? `Next: ${r.nextDate}` : "Paused"}</small></div>
         <div className="iv-amount">{fmt(calc(r.items, r.vatRate).total, r.currency)}</div>
         <span className={`iv-pill ${r.active ? "sent" : "void"}`}>{r.active ? (r.autoSend ? "Auto-sends" : "Creates drafts") : "Paused"}</span>
-        <div className="iv-actions"><button type="button" className="iv-btn" onClick={() => setRecEditor({ id: r.id, clientId: r.clientId, title: r.title, items: r.items, vatRate: r.vatRate, interval: r.interval, nextDate: r.nextDate, autoSend: r.autoSend, notes: r.notes, currency: r.currency })}>Edit</button>
+        <div className="iv-actions"><button type="button" className="iv-btn" onClick={() => setRecEditor({ id: r.id, clientId: r.clientId, customerName: r.customerName || "", customerEmail: r.customerEmail || "", title: r.title, items: r.items, vatRate: r.vatRate, interval: r.interval, nextDate: r.nextDate, autoSend: r.autoSend, notes: r.notes, currency: r.currency })}>Edit</button>
           <button type="button" className="iv-btn" disabled={busy} onClick={() => void act({ action: "toggle-recurring", id: r.id, active: !r.active })}>{r.active ? "Pause" : "Resume"}</button>
           <button type="button" className="iv-btn danger" disabled={busy} onClick={async () => { if ((await appConfirm("Delete this subscription? Invoices already created stay."))) void act({ action: "delete-recurring", id: r.id }); }}>Delete</button></div></div>; })}</div>}
       <p className="iv-hint">Invoices are created automatically on each due date whenever Invoicing is opened, so none are missed. Choose “Auto-sends” to email them straight away, or leave it to create drafts for you to check first.</p></div>}
 
+    {tab === "settings" && data.account && <div className="iv-card iv-settings iv-payments"><div className="iv-pay-head"><div><b>Online payments</b><p>{data.account.onlinePay ? `Invoices from ${data.account.name} have a Pay now button. Payments go straight into ${data.account.name}'s own Stripe.` : `Connect ${data.account.name}'s own Stripe in Launchpad → Stripe to add a Pay now button. Until then customers pay using the details below.`}</p></div></div></div>}
     {tab === "settings" && data.payments && <PaymentsPanel payments={data.payments} onSave={async (body) => { await call({ action: "save-payments", ...body }); await load(); }} />}
-    {tab === "settings" && <SettingsPanel settings={data.settings} onSave={async (s) => { await call({ action: "save-settings", settings: s }); await load(); }} />}
+    {tab === "settings" && <SettingsPanel settings={data.settings} placeholderName={data.account?.name || "F2B Media"} onSave={async (s) => { await call({ action: "save-settings", settings: s }); await load(); }} />}
     {editor && <InvoiceEditor draft={editor} clients={data.clients} terms={data.settings.paymentTermsDays} onClose={() => setEditor(null)} onSave={async (d, send) => { const r = await call<{ id: string }>({ action: "save-invoice", ...d }); let sendErr = ""; if (send) { try { await call({ action: "send", id: d.id || r.id }); } catch (e) { sendErr = e instanceof Error ? e.message : "The email could not be sent."; } } setEditor(null); if (sendErr) { setError(`Saved as a draft, but not sent: ${sendErr} Use Edit on the draft to fix it — no duplicate was created.`); setNote(""); } else setNote(send ? "Invoice saved and sent." : "Invoice saved."); await load(); }} />}
     {preview !== null && <PreviewModal html={preview} onClose={() => setPreview(null)} />}
     {recEditor && <RecurringEditor draft={recEditor} clients={data.clients} onClose={() => setRecEditor(null)} onSave={async (d) => { await call({ action: "save-recurring", ...d }); setRecEditor(null); setNote("Subscription saved."); await load(); }} />}
@@ -128,8 +133,8 @@ function InvoiceEditor({ draft, clients, terms, onClose, onSave, onChatLink }: {
   const showPreview = async () => { setErr(""); try { setPreview((await call<{ html: string }>({ action: "preview", ...d })).html); } catch (e) { setErr(e instanceof Error ? e.message : "Could not load the preview."); } };
   if (preview !== null) return <PreviewModal html={preview} onClose={() => setPreview(null)} closeLabel="Back to editing" extra={<><button type="button" className="secondary-button" disabled={busy} onClick={() => void go(false)}>Save draft</button><button type="button" className="primary-button" disabled={busy} onClick={() => { setPreview(null); void go(true); }}>{busy ? "Working…" : "Save & send"}</button></>} />;
   return <Modal title={d.id ? "Edit invoice" : "New invoice"} onClose={onClose} footer={<><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="button" className="secondary-button" disabled={busy} onClick={() => void showPreview()}>Preview</button><button type="button" className="secondary-button" disabled={busy} onClick={() => void go(false)}>Save draft</button>{onChatLink && <button type="button" className="secondary-button" disabled={busy} onClick={async () => { setBusy(true); setErr(""); try { await onChatLink({ ...d, clientEmail: d.clientEmail.trim() }); } catch (e) { setErr(e instanceof Error ? e.message : "Could not save."); setBusy(false); } }}>Send link in chat</button>}<button type="button" className="primary-button" disabled={busy} onClick={() => void go(true)}>{busy ? "Working…" : onChatLink ? "Save & email" : "Save & send"}</button></>}>
-    <div className="iv-grid"><label>Client<select value={d.clientId} onChange={(e) => pick(e.target.value)}><option value="">Someone else…</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-      <label>Name on invoice<input value={d.clientName} onChange={(e) => setD({ ...d, clientName: e.target.value })} /></label>
+    <div className="iv-grid">{clients.length > 0 && <label>Client<select value={d.clientId} onChange={(e) => pick(e.target.value)}><option value="">Someone else…</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+      <label>{clients.length ? "Name on invoice" : "Customer name"}<input value={d.clientName} onChange={(e) => setD({ ...d, clientName: e.target.value })} /></label>
       <label>Email to send to<input type="email" value={d.clientEmail} onChange={(e) => setD({ ...d, clientEmail: e.target.value })} placeholder="client@example.com" className={missingOnFile && !d.clientEmail.trim() ? "iv-need" : undefined} />
         {missingOnFile && (d.clientEmail.trim() ? <span className="iv-check iv-small"><input type="checkbox" checked={d.saveEmailToClient !== false} onChange={(e) => setD({ ...d, saveEmailToClient: e.target.checked })} /> Save to {client!.name}’s profile</span> : <span className="iv-small iv-need-text">No email on file for {client!.name} — add one here</span>)}</label>
       <label>Issue date<input type="date" value={d.issueDate} onChange={(e) => setD({ ...d, issueDate: e.target.value, dueDate: plus(e.target.value, terms) })} /></label>
@@ -143,7 +148,8 @@ function RecurringEditor({ draft, clients, onClose, onSave }: { draft: RecDraft;
   const c = clients.find((x) => x.id === d.clientId);
   const go = async () => { setBusy(true); setErr(""); try { await onSave(d); } catch (e) { setErr(e instanceof Error ? e.message : "Could not save."); setBusy(false); } };
   return <Modal title={d.id ? "Edit subscription" : "New subscription"} onClose={onClose} footer={<><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="button" className="primary-button" disabled={busy} onClick={() => void go()}>{busy ? "Saving…" : "Save subscription"}</button></>}>
-    <div className="iv-grid"><label>Client<select value={d.clientId} onChange={(e) => { const cl = clients.find((x) => x.id === e.target.value); setD({ ...d, clientId: e.target.value, currency: cl?.currency || d.currency }); }}><option value="">Choose a client…</option>{clients.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+    <div className="iv-grid">{clients.length > 0 ? <label>Client<select value={d.clientId} onChange={(e) => { const cl = clients.find((x) => x.id === e.target.value); setD({ ...d, clientId: e.target.value, currency: cl?.currency || d.currency }); }}><option value="">Choose a client…</option>{clients.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+      : <><label>Customer name<input value={d.customerName || ""} onChange={(e) => setD({ ...d, customerName: e.target.value })} /></label><label>Customer email<input type="email" value={d.customerEmail || ""} onChange={(e) => setD({ ...d, customerEmail: e.target.value })} placeholder="customer@example.com" /></label></>}
       <label>Name<input value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} placeholder="e.g. Monthly marketing retainer" /></label>
       <label>Repeats<select value={d.interval} onChange={(e) => setD({ ...d, interval: e.target.value })}>{Object.entries(EVERY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>First / next invoice date<input type="date" value={d.nextDate} onChange={(e) => setD({ ...d, nextDate: e.target.value })} /></label>
@@ -173,10 +179,10 @@ function PaymentsPanel({ payments, onSave }: { payments: Payments; onSave: (b: R
   </div>;
 }
 
-function SettingsPanel({ settings, onSave }: { settings: Settings; onSave: (s: Settings) => Promise<void> }) {
+function SettingsPanel({ settings, onSave, placeholderName = "F2B Media" }: { settings: Settings; onSave: (s: Settings) => Promise<void>; placeholderName?: string }) {
   const [s, setS] = useState(settings); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState("");
   const set = (p: Partial<Settings>) => { setMsg(""); setS({ ...s, ...p }); };
-  return <div className="iv-card iv-settings"><div className="iv-grid"><label>Your business name<input value={s.businessName} placeholder="F2B Media" onChange={(e) => set({ businessName: e.target.value })} /></label><label>VAT number (optional)<input value={s.vatNumber} onChange={(e) => set({ vatNumber: e.target.value })} /></label>
+  return <div className="iv-card iv-settings"><div className="iv-grid"><label>Your business name<input value={s.businessName} placeholder={placeholderName} onChange={(e) => set({ businessName: e.target.value })} /></label><label>VAT number (optional)<input value={s.vatNumber} onChange={(e) => set({ vatNumber: e.target.value })} /></label>
     <label>Invoice prefix<input value={s.prefix} maxLength={12} onChange={(e) => set({ prefix: e.target.value })} /></label><label>Next invoice number<input type="number" min="1" value={s.nextNumber} onChange={(e) => set({ nextNumber: Number(e.target.value) })} /></label>
     <label>Payment terms (days)<input type="number" min="0" max="120" value={s.paymentTermsDays} onChange={(e) => set({ paymentTermsDays: Number(e.target.value) })} /></label><label>Replies go to (email)<input type="email" value={s.replyTo} placeholder="you@yourbusiness.com" onChange={(e) => set({ replyTo: e.target.value })} /></label></div>
     <label>Business address<textarea rows={3} value={s.address} onChange={(e) => set({ address: e.target.value })} /></label>
@@ -187,12 +193,13 @@ function SettingsPanel({ settings, onSave }: { settings: Settings; onSave: (s: S
 
 /** Send invoice from a conversation: the normal invoice editor, pre-filled with the customer, for that account. */
 export function QuickInvoice({ scopeClientId, name, email, onClose, onLink, onDone }: { scopeClientId: string; name: string; email: string; onClose: () => void; onLink: (text: string) => void; onDone: (note: string) => void }) {
+  invoiceScope = scopeClientId || "agency";
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   useEffect(() => { void call<Data>(undefined, `?clientId=${encodeURIComponent(scopeClientId || "agency")}`).then(setData).catch((e) => setError(e instanceof Error ? e.message : "Could not load invoicing.")); }, [scopeClientId]);
   if (!data) return <Modal title="Send invoice" onClose={onClose}><p className="iv-small">{error || "Loading…"}</p></Modal>;
   const c = data.clients.find((x) => x.id === scopeClientId);
-  const draft: Draft = { clientId: scopeClientId, clientName: name, clientEmail: email, clientAddress: "", issueDate: iso(), dueDate: plus(iso(), data.settings.paymentTermsDays), items: [{ description: "", qty: 1, unit: 0 }], vatRate: 0, notes: "", currency: c?.currency || data.currency };
+  const draft: Draft = { clientId: data.account ? "" : scopeClientId, clientName: name, clientEmail: email, clientAddress: "", issueDate: iso(), dueDate: plus(iso(), data.settings.paymentTermsDays), items: [{ description: "", qty: 1, unit: 0 }], vatRate: 0, notes: "", currency: c?.currency || data.currency };
   const save = async (d: Draft) => (await call<{ id: string }>({ action: "save-invoice", ...d, saveEmailToClient: false })).id;
   return <InvoiceEditor draft={draft} clients={data.clients} terms={data.settings.paymentTermsDays}
     onClose={onClose}

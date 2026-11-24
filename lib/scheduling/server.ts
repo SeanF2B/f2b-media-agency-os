@@ -498,7 +498,7 @@ export async function icsFeed(db: Db, feedToken: string, workspace: WorkspaceLit
 // ---------- staff booking profiles (reviews + photos) ----------
 export type StaffReview = { id: string; author: string; rating: number; text: string; source: string; date: string };
 export type StaffPhoto = { url: string; caption: string };
-export type StaffProfile = { showReviews: boolean; showPhotos: boolean; title: string; bio: string; reviews: StaffReview[]; photos: StaffPhoto[]; payType?: "none" | "hourly" | "commission" | "salary"; payRate?: number };
+export type StaffProfile = { showReviews: boolean; showPhotos: boolean; title: string; bio: string; reviews: StaffReview[]; photos: StaffPhoto[]; payType?: "none" | "hourly" | "commission" | "salary"; payRate?: number; /** Calendar colour for this person's appointments. */ color?: string };
 const EMPTY_PROFILE: StaffProfile = { showReviews: false, showPhotos: false, title: "", bio: "", reviews: [], photos: [] };
 const okImage = (url: string) => /^(https:\/\/|\/media\/|\/api\/marketing-public\/media)/.test(url) && url.length < 1000;
 
@@ -511,7 +511,8 @@ export function sanitizeProfile(input: unknown): StaffProfile {
   const photos = Array.isArray(r.photos) ? (r.photos as unknown[]).slice(0, 16).map((x) => { const v = (x || {}) as Record<string, unknown>; return { url: clean(v.url, 1000), caption: clean(v.caption, 120) }; }).filter((p) => okImage(p.url)) : [];
   const payType = r.payType === "hourly" || r.payType === "commission" || r.payType === "salary" ? r.payType : "none";
   const payRate = Math.max(0, Math.min(10000000, Math.round((Number(r.payRate) || 0) * 100) / 100));
-  return { showReviews: Boolean(r.showReviews), showPhotos: Boolean(r.showPhotos), title: clean(r.title, 60), bio: clean(r.bio, 400), reviews, photos, payType, payRate };
+  const color = /^#[0-9a-fA-F]{6}$/.test(String(r.color || "")) ? String(r.color) : "";
+  return { showReviews: Boolean(r.showReviews), showPhotos: Boolean(r.showPhotos), title: clean(r.title, 60), bio: clean(r.bio, 400), reviews, photos, payType, payRate, ...(color ? { color } : {}) };
 }
 
 export async function getStaffProfiles(db: Db, ownerId: string, staffIds: string[]) {

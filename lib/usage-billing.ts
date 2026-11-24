@@ -57,14 +57,14 @@ export async function draftUsageInvoices(month: string, actor = "system") {
       }
       items.push({ kind: "credit", amount: -fromCredit, cost: 0, calls: 0, item: { description: `Paid from account credit`, qty: 1, unit: -fromCredit } });
     }
-    const draft = await db.prepare("SELECT id, items, vat_rate FROM inv_invoices WHERE owner_id = ?1 AND client_id = ?2 AND status = 'draft' AND notes NOT LIKE '%booking:bk_%' ORDER BY created_at DESC LIMIT 1").bind(ownerId, clientId).first<{ id: string; items: string; vat_rate: number }>();
+    const draft = await db.prepare("SELECT id, items, vat_rate FROM inv_invoices WHERE owner_id = ?1 AND client_id = ?2 AND status = 'draft' AND issuer = '' ORDER BY created_at DESC LIMIT 1").bind(ownerId, clientId).first<{ id: string; items: string; vat_rate: number }>();
     let invoiceId = "";
     if (draft) {
       const next = cleanItems([...JSON.parse(draft.items || "[]"), ...items.map((x) => x.item)]); const t = totals(next, draft.vat_rate);
       await db.prepare("UPDATE inv_invoices SET items = ?3, subtotal = ?4, vat = ?5, total = ?6 WHERE id = ?1 AND owner_id = ?2").bind(draft.id, ownerId, JSON.stringify(next), t.subtotal, t.vat, t.total).run();
       invoiceId = draft.id;
     } else {
-      const last = await db.prepare("SELECT vat_rate FROM inv_invoices WHERE owner_id = ?1 AND client_id = ?2 AND notes NOT LIKE '%booking:bk_%' ORDER BY created_at DESC LIMIT 1").bind(ownerId, clientId).first<{ vat_rate: number }>();
+      const last = await db.prepare("SELECT vat_rate FROM inv_invoices WHERE owner_id = ?1 AND client_id = ?2 AND issuer = '' ORDER BY created_at DESC LIMIT 1").bind(ownerId, clientId).first<{ vat_rate: number }>();
       const s = await loadSettings(ownerId); const issue = today();
       invoiceId = await createInvoice(ownerId, { clientId, clientName: String(client.company || client.name || ""), clientEmail: String(client.email || ""), issueDate: issue, dueDate: addDays(issue, s.paymentTermsDays), currency: String(client.currency || currency || "EUR"), items: items.map((x) => x.item), vatRate: Number(last?.vat_rate) || 0, notes: "Usage (AI, messaging, calls, email and data) is billed at cost plus a service margin. A full usage report is available on request." });
     }

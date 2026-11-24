@@ -70,7 +70,7 @@ export function HeldApprovalCards({ items, scopeClientId, clientLogo, busyId, on
         {p && <BookingPreview p={p} />}
         <p className="ac-reply"><span>AI reply</span>{h.body.replace(/https?:\/\/\S+/g, "🔗 link")}</p>
         <footer onClick={(e) => e.stopPropagation()}>
-          <button type="button" className="ac-ok" disabled={busyId === h.id} onClick={() => onApprove(h, h.body)}>Approve &amp; send</button>
+          <button type="button" className="ac-ok" disabled={busyId === h.id} onClick={() => onApprove(h, h.body)}><span className="lbl-long">Approve &amp; send</span><span className="lbl-short">Approve</span></button>
           <button type="button" className="ac-edit" onClick={() => setOpen(h)}>Edit</button>
           <button type="button" className="ac-no" disabled={busyId === h.id} onClick={() => onDismiss(h)}>Reject</button>
         </footer>

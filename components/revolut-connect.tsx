@@ -14,7 +14,7 @@ export function RevolutConnect({ onConnected }: { onConnected?: () => void }) {
     event.preventDefault();
     setSaving(true); setError("");
     try {
-      const response = await fetch("/api/invoicing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save-payments", revolutKey: key.trim(), revolutMode: mode }) });
+      const response = await fetch("/api/invoicing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save-payments", scope: "agency", revolutKey: key.trim(), revolutMode: mode }) });
       const payload = await response.json().catch(() => ({})) as { payments?: { revolut?: { connected?: boolean } }; error?: string };
       if (!response.ok || !payload.payments?.revolut?.connected) throw new Error(payload.error || "Revolut couldn't be connected.");
       setKey(""); setDone(true); onConnected?.();

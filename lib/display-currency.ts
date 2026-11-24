@@ -18,3 +18,4 @@ export const setDisplayCurrency = (code: string) => {
   try { window.localStorage.setItem("f2b-currency", next); } catch { /* storage unavailable */ }
 };
 export const currencySymbol = (code = current) => { try { return new Intl.NumberFormat("en-IE", { style: "currency", currency: code, maximumFractionDigits: 0 }).formatToParts(0).find((part) => part.type === "currency")?.value || code; } catch { return code; } };
+

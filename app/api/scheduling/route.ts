@@ -172,6 +172,8 @@ export async function POST(request: Request) {
       case "saveAvailability": {
         const staffId = str(body.staffId, 120);
         if (!ctx.staff.some((s) => s.id === staffId) || !(ctx.admin || ctx.canManage || ctx.me?.id === staffId)) return fail("You can only change your own availability.", 403);
+        // Calendar colour lives on the person's booking profile (merged, so reviews/photos/pay are kept).
+        if (typeof body.color === "string") { const cur = (await getStaffProfiles(db, ownerId, [staffId]))[staffId]; await saveStaffProfile(db, ownerId, staffId, { ...(cur || {}), color: body.color }); }
         return json({ availability: await saveStaffSettings(db, ownerId, staffId, body) });
       }
       case "getProfile": {

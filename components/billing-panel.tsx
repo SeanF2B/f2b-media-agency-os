@@ -21,7 +21,7 @@ export function BillingPanel({ clientId, clients }: { clientId?: string; clients
   const load = async () => {
     setLoading(true); setError("");
     try {
-      const response = await fetch(`/api/invoicing${clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""}`, { cache: "no-store" });
+      const response = await fetch(`/api/invoicing?view=billed${clientId ? `&clientId=${encodeURIComponent(clientId)}` : ""}`, { cache: "no-store" });
       const json = await response.json() as { recurring?: Sub[]; invoices?: Invoice[]; error?: string };
       if (!response.ok) throw new Error(json.error || "Billing couldn’t load.");
       setSubs(json.recurring || []); setInvoices((json.invoices || []).slice(0, 12));
@@ -33,7 +33,7 @@ export function BillingPanel({ clientId, clients }: { clientId?: string; clients
     if (sub.active && !(await appConfirm(`Cancel “${sub.title}”?\nNo more invoices will be created for it. Invoices already sent stay as they are, and you can resume it any time.`))) return;
     setBusy(sub.id);
     try {
-      const response = await fetch("/api/invoicing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "toggle-recurring", id: sub.id, active: !sub.active }) });
+      const response = await fetch("/api/invoicing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "toggle-recurring", scope: "agency", id: sub.id, active: !sub.active }) });
       if (!response.ok) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error || "Couldn’t update the subscription.");
       setSubs((current) => current.map((item) => item.id === sub.id ? { ...item, active: !item.active } : item));
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Couldn’t update the subscription."); }

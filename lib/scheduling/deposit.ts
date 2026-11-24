@@ -21,7 +21,7 @@ export async function requestBookingDeposit(cal: CalendarConfig, booking: { id: 
   const number = `DEP-${booking.id.slice(3, 11).toUpperCase()}`;
   const items = [{ description: `Deposit · ${cal.name} · ${when}`.slice(0, 300), qty: 1, unit: cal.deposit }];
   const notes = `Booking deposit${cal.price > cal.deposit ? ` — the remaining ${money(cal.price - cal.deposit, cal.currency)} is paid on the day` : ""}. booking:${booking.id}`;
-  await db.prepare(`INSERT INTO inv_invoices (id, owner_id, client_id, client_name, client_email, client_address, number, status, issue_date, due_date, currency, items, vat_rate, subtotal, vat, total, notes, recurring_id, public_token, sent_at, created_at) VALUES (?1,?2,?3,?4,?5,'',?6,'sent',?7,?7,?8,?9,0,?10,0,?10,?11,'',?12,?13,?13)`)
+  await db.prepare(`INSERT INTO inv_invoices (id, owner_id, client_id, client_name, client_email, client_address, number, status, issue_date, due_date, currency, items, vat_rate, subtotal, vat, total, notes, recurring_id, public_token, sent_at, created_at, issuer) VALUES (?1,?2,'',?4,?5,'',?6,'sent',?7,?7,?8,?9,0,?10,0,?10,?11,'',?12,?13,?13,?3)`)
     .bind(id, cal.ownerId, cal.clientId, booking.name.slice(0, 160), booking.email.slice(0, 200), number, today(), cal.currency.slice(0, 3).toUpperCase(), JSON.stringify(items), cal.deposit, notes, publicToken, now).run();
   const inv = await db.prepare("SELECT * FROM inv_invoices WHERE id=?1").bind(id).first<any>();
   // Note the requested deposit on the booking (label deliberately doesn't start with "Deposit" until it's paid).
@@ -37,18 +37,19 @@ export async function requestBookingDeposit(cal: CalendarConfig, booking: { id: 
   return { amount, invoiceLink: inv ? publicLink(origin, inv) : "", payUrl };
 }
 
-/** True for a deposit invoice that belongs to a client sub-account (paid into that client's own Stripe). */
-export const isClientDeposit = (inv: { notes?: string; client_id?: string }) => Boolean(inv?.client_id) && BOOKING_REF.test(String(inv?.notes || ""));
+/** True for an invoice issued by a client sub-account (their own customers pay into that client's own Stripe). */
+export const isClientDeposit = (inv: { issuer?: string }) => Boolean(inv?.issuer);
+export const isClientInvoice = isClientDeposit;
 
-/** Checkout on the client's own Stripe for a sub-account deposit invoice. Throws if they haven't connected Stripe. */
+/** Checkout on the issuing client's own Stripe. Throws if they haven't connected Stripe. */
 export async function depositPayUrl(inv: any, origin: string) {
   const back = publicLink(origin, inv);
-  const c = await clientCheckout(inv.owner_id, inv.client_id, {
-    amount: Number(inv.total) || 0, currency: String(inv.currency || "EUR"), name: (() => { try { return JSON.parse(inv.items || "[]")[0]?.description || `Deposit ${inv.number}`; } catch { return `Deposit ${inv.number}`; } })(),
+  const c = await clientCheckout(inv.owner_id, inv.issuer, {
+    amount: Number(inv.total) || 0, currency: String(inv.currency || "EUR"), name: /^DEP-/.test(String(inv.number)) ? (() => { try { return JSON.parse(inv.items || "[]")[0]?.description || `Deposit ${inv.number}`; } catch { return `Deposit ${inv.number}`; } })() : `Invoice ${inv.number}`,
     email: inv.client_email, ref: `inv_${inv.id}`, cancelUrl: back,
     successUrl: `${origin}/api/marketing-public/scheduling?depositPaid=${encodeURIComponent(inv.public_token)}&session={CHECKOUT_SESSION_ID}`,
   });
-  if (!c?.url) throw new Error("Online payment isn't set up for this business yet. Please contact them to pay your deposit.");
+  if (!c?.url) throw new Error("Online payment isn't set up for this business yet. Please use the payment details on the invoice or contact them.");
   return c.url;
 }
 
@@ -57,8 +58,8 @@ export async function confirmClientDeposit(publicToken: string, sessionId: strin
   if (!/^[a-f0-9]{40,80}$/.test(publicToken)) return "";
   const inv = await env.DB!.prepare("SELECT * FROM inv_invoices WHERE public_token=?1").bind(publicToken).first<any>();
   if (!inv || !isClientDeposit(inv)) return "";
-  const paid = await clientCheckoutPaid(inv.owner_id, inv.client_id, sessionId, `inv_${inv.id}`);
-  if (paid > 0) { const { markInvoicePaidOnline } = await import("@/lib/invoicing/payments"); await markInvoicePaidOnline(inv.id, inv.owner_id, paid, "card via the business's Stripe"); }
+  const paid = await clientCheckoutPaid(inv.owner_id, inv.issuer, sessionId, `inv_${inv.id}`);
+  if (paid > 0) { const { markInvoicePaidOnline } = await import("@/lib/invoicing/payments"); await markInvoicePaidOnline(inv.id, inv.owner_id, paid, "card via Stripe"); }
   return `${publicLink(origin, inv)}${paid > 0 ? "&paid=1" : ""}`;
 }
 
