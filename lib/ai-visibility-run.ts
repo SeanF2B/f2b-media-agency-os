@@ -39,8 +39,8 @@ export async function runAiVisibilityCheck(o: { db: D1Database; provider: AiProv
   await db.prepare(AI_VIS_TABLE).run(); await db.prepare(AI_VIS_INDEX).run();
   // Through OpenRouter both families are available; with a direct OpenAI key only ChatGPT models.
   const platforms = [
-    { key: "chatgpt", label: "ChatGPT (OpenAI API)", model: provider.name === "OpenRouter" ? String((env as any).AI_VISIBILITY_OPENAI_MODEL || "openai/chatgpt-4o-latest") : provider.model },
-    ...(provider.name === "OpenRouter" ? [{ key: "claude", label: "Claude (Anthropic API)", model: String((env as any).AI_VISIBILITY_CLAUDE_MODEL || "anthropic/claude-sonnet-latest") }] : []),
+    { key: "chatgpt", label: "ChatGPT (OpenAI API)", model: provider.name === "OpenRouter" ? String((env as any).AI_VISIBILITY_OPENAI_MODEL || "openai/gpt-chat-latest") : provider.model },
+    ...(provider.name === "OpenRouter" ? [{ key: "claude", label: "Claude (Anthropic API)", model: String((env as any).AI_VISIBILITY_CLAUDE_MODEL || "anthropic/claude-sonnet-5.5") }] : []),
   ].filter((platform) => !o.platforms?.length || o.platforms.includes(platform.key));
   const clientHost = hostOf(clientWebsite(client));
   const clientNames = [client.name, client.company || "", clientHost].filter(Boolean);
@@ -86,7 +86,7 @@ export async function suggestAiVisibility(db: D1Database, provider: AiProvider |
   if (provider) {
     try {
       // Read the client's own website (web search model) to learn what they do and where.
-      const model = provider.name === "OpenRouter" ? `${String((env as any).AI_VISIBILITY_OPENAI_MODEL || "openai/chatgpt-4o-latest")}:online` : provider.model;
+      const model = provider.name === "OpenRouter" ? `${String((env as any).AI_VISIBILITY_OPENAI_MODEL || "openai/gpt-chat-latest")}:online` : provider.model;
       const res = await fetch(`${provider.baseUrl}/responses`, { method: "POST", headers: aiHeaders(env as never, provider)!, body: JSON.stringify({ model, input: `Look at this business and its website.\nBusiness: ${client.name}${client.company && client.company !== client.name ? ` (${client.company})` : ""}\nWebsite: ${site || "unknown"}${savedArea ? `\nArea: ${savedArea}` : ""}\n\nReply with JSON only: {"area": "main town or city they serve, e.g. Dublin", "questions": ["3 questions a real customer would type into ChatGPT when looking for a business like this, natural phrasing, include the town, never the business name"], "competitors": ["up to 3 real local competitor business names"]}`, max_output_tokens: 1500, store: false }), signal: AbortSignal.timeout(45_000) });
       const payload = await res.json().catch(() => null) as any;
       if (!res.ok) throw new Error(payload?.error?.message || `HTTP ${res.status}`);
