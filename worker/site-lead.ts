@@ -187,10 +187,13 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
   const [first, ...rest] = name.split(/\s+/);
   const formSource = kind === "contact" ? "Website contact form" : "Website quote form";
   const leadTouch = { gclid: t("gclid"), gbraid: t("gbraid"), wbraid: t("wbraid"), msclkid: t("msclkid"), utm_source: t("utm_source"), utm_medium: t("utm_medium"), utm_campaign: t("utm_campaign"), referrer: t("referrer") };
-  // Source on the card = where the visitor came from (Google Ads, Microsoft Ads, ChatGPT, AI search, Google search, Bing), else the form.
-  const source = leadSourceLabel(leadTouch, formSource);
+  // Source on the card: paid ads / ChatGPT / AI search as tracked (those are certain), then what the visitor
+  // picked for "Where did you hear about us?" on the form, then tracked organic search (Google / Bing), else the form.
+  const tracked = leadSourceLabel(leadTouch, formSource);
+  const heard = heardAboutSource(answers.find(([q]) => /hear|heard|find us|found us|source/i.test(q))?.[1] || cut(b.source || b.heardAbout, 80));
+  const source = /^(Google Ads|Microsoft Ads|ChatGPT|AI search)/.test(tracked) ? tracked : heard || tracked;
   const title = `${job}${town ? ` · ${town}` : ""} · ${name}`.slice(0, 200);
-  const channel = source !== formSource ? source : t("utm_source") ? titleCase(t("utm_source")) : t("referrer") ? "Referral" : "Direct";
+  const channel = source !== formSource ? (heard && source === heard && tracked !== formSource && tracked !== heard ? `${heard} (said on the form) · visit from ${tracked}` : source) : t("utm_source") ? titleCase(t("utm_source")) : t("referrer") ? "Referral" : "Direct";
 
   // Neat, scannable note on the opportunity card (same order as the email).
   const lines = [
@@ -296,4 +299,23 @@ Saved to your CRM as a new lead. Reply to this email to answer the customer dire
 </div></body></html>`;
   const text = [subject, "", `${m.name} – ${prettyPhone(m.phone)}${m.email ? ` – ${m.email}` : ""}`, "", ...rows.map(([k, v]) => `${k}: ${v}`), m.details ? `\nDetails:\n${m.details}` : "", m.photos.length ? `\nPhotos:\n${m.photos.map((k, i) => `Photo ${i + 1}: ${photoUrl(k)}`).join("\n")}` : "", "", `Came from: ${m.channel}${m.page ? ` (${m.page})` : ""}`].join("\n");
   return { subject, html, text };
+}
+
+/** Map a "Where did you hear about us?" answer to the CRM source shown on the card and in Leads by source. */
+export function heardAboutSource(answer: string) {
+  const a = String(answer || "").trim().toLowerCase();
+  if (!a || /^(other|not sure|n\/a|-)$/.test(a)) return "";
+  if (/chatgpt|openai/.test(a)) return "ChatGPT";
+  if (/\bai\b|perplexity|copilot|gemini|claude/.test(a)) return "AI search";
+  if (/instagram|\binsta\b|\big\b/.test(a)) return "Instagram";
+  if (/tiktok|tik tok/.test(a)) return "TikTok";
+  if (/facebook|\bfb\b|meta/.test(a)) return "Facebook";
+  if (/google ads|advert|sponsored/.test(a)) return "Google Ads";
+  if (/google business|google maps|maps/.test(a)) return "Google Business";
+  if (/google|search/.test(a)) return "Google search";
+  if (/bing/.test(a)) return "Bing";
+  if (/venue|photographer|hotel|supplier/.test(a)) return "Referral · Venue / photographer";
+  if (/friend|family|word of mouth|referr|recommend/.test(a)) return "Referral · Friend / family";
+  if (/whatsapp/.test(a)) return "WhatsApp";
+  return answer.trim().slice(0, 60);
 }
