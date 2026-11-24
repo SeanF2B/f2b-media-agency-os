@@ -251,8 +251,8 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   const pipelineGraphic = () => osPair(["Overview", "Opportunity value"], ["Overview", "Opportunity value"]);
   /** Marketing: overall, organic, Google Ads (and email). */
   const marketingGraphic = () => osPair(["Overview", "Marketing"], ["Overview", "Marketing"]);
-  /** Books: staff hours & earnings on the desktop, Invoicing on the phone. */
-  const booksGraphic = () => osPair(["Overview", "Staff hours"], ["Bookkeeping", "", "Invoicing"]);
+  /** Books: income, expenses & tax estimate on the desktop, Payslips on the phone. */
+  const booksGraphic = () => osPair(["Bookkeeping", "", "Books"], ["Bookkeeping", "", "Payslips"]);
   const dashboardGraphic = (slide: Slide) => `<div class="dash a d2">
     <div class="dash-tile">${desktop(`<div class="kpi"><small>Leads</small><strong class="count" data-to="${attr(String(slide.data.leadCount || "75").replace(/\D/g, "") || "75")}">${esc(slide.data.leadCount || "75")}</strong><div class="spark">${[30, 45, 38, 60, 52, 74, 88].map((h) => `<i style="height:${h}%"></i>`).join("")}</div></div>`)}<span class="pill">${esc((slide.data.labels || [])[0] || "Lead Count")}</span></div>
     <div class="dash-tile">${desktop(`<div class="kpi"><small>Ad spend</small><strong>${esc(slide.data.spend || "€788")}</strong><div class="kpi-row"><span>CPL <b>${esc(slide.data.cpl || "€23")}</b></span><span>CTR <b>7.4%</b></span></div></div>`)}<span class="pill">${esc((slide.data.labels || [])[1] || "Ad Spend")}</span></div>
