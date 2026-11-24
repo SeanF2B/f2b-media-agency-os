@@ -5,10 +5,10 @@
 // sessionStorage and cookies for in-memory copies so the demo never changes the viewer's real app settings.
 export const DEMO_SHIM_JS = `(function(){
 if(window.__F2B_DEMO__)return;
-var q=new URLSearchParams(location.search);
+var q=new URLSearchParams(location.search);new URLSearchParams(location.hash.slice(1)).forEach(function(v,k){q.set(k,v)});
 var hex=function(v,f){return /^#[0-9a-f]{6}$/i.test(v||"")?v.toLowerCase():f};
 var clip=function(v,n){return String(v||"").slice(0,n)};
-var logo=clip(q.get("l"),2000);if(!/^(\\/(?!\\/)|https:\\/\\/)/.test(logo))logo="";
+var logo=String(q.get("l")||"");if(!(logo.length<2000&&/^(\\/(?!\\/)|https:\\/\\/)/.test(logo))&&!(logo.length<80000&&/^data:image\\/(png|jpe?g|webp|gif|svg\\+xml);base64,[a-z0-9+\\/=]+$/i.test(logo)))logo="";
 var cur=/^(EUR|GBP|USD)$/.test(q.get("c")||"")?q.get("c"):"EUR";
 var name=clip(q.get("n"),60)||"Your business";
 var services=clip(q.get("sv"),300).split(",").map(function(s){return s.trim()}).filter(Boolean).slice(0,6);

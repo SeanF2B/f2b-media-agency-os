@@ -239,8 +239,9 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     const lum = (c: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
     const primary = (brand.colours || []).find((c) => { if (!/^#[0-9a-f]{6}$/i.test(c)) return false; const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(r, g, b) - Math.min(r, g, b) > 40 && Math.max(r, g, b) < 245 && !/^#25d366$/i.test(c); }) || accent;
     const secondary = colours.filter((c) => lum(c) < 70).sort((a, b) => lum(a) - lum(b))[0] || "#111111";
-    const query = new URLSearchParams({ n: name, l: logo, p: primary, s: secondary, sv: services.slice(0, 6).join(","), a: area || "", c: deckCurrency, page, sec: section, tab });
-    return `<iframe class="osf osf-${kind}" src="/f/demo?${attr(query.toString())}" loading="${edit ? "lazy" : "eager"}" tabindex="-1" aria-hidden="true" title="${attr(name)} CRM"></iframe>`;
+    const inline = logo.startsWith("data:"); // big data: logos ride in the #hash (never sent to the server)
+    const query = new URLSearchParams({ n: name, l: inline ? "" : logo, p: primary, s: secondary, sv: services.slice(0, 6).join(","), a: area || "", c: deckCurrency, page, sec: section, tab });
+    return `<iframe class="osf osf-${kind}" src="/f/demo?${attr(query.toString())}${inline ? `#${attr(new URLSearchParams({ l: logo }).toString())}` : ""}" loading="${edit ? "lazy" : "eager"}" tabindex="-1" aria-hidden="true" title="${attr(name)} CRM"></iframe>`;
   };
   const osPair = (desk: [string, string, string?], mob: [string, string, string?]) => `<div class="crmwrap a d2">${desktop(osFrame(desk[0], desk[1], "d", desk[2]), "crm-mac")}${phone(osFrame(mob[0], mob[1], "m", mob[2]), "bot-phone")}</div>`;
   /** Dashboard top: greeting, AI approvals / Team approvals / Appointment updates, quick actions, appointments. */
