@@ -2938,6 +2938,9 @@ html body .app-shell .dh-approvals:has(.dh-appt-updates) { grid-template-columns
   html body .app-shell .dh-approvals:has(.dh-appt-updates) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   html body .app-shell .dh-approvals .dh-appt-updates { grid-column: 1 / -1; }
 }
+/* Client sub-accounts: no AI approvals card, so Team approvals + Appointment updates share the row */
+html body .app-shell .dh-approvals.no-ai:has(.dh-appt-updates) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+html body .app-shell .dh-approvals.no-ai .dh-appt-updates { grid-column: auto !important; }
 
 /* ===== Side menu: Team + Settings pinned to the bottom of the sidebar ===== */
 html body .app-shell .tn-side-foot { display: none; }

@@ -53,9 +53,9 @@ export async function GET(request: Request) {
     const { settings } = await loadSettings(auth.ownerId);
     if (view === "settings") return respond({ settings, secureStorageReady: aiCredentialStorageReady(), webhookUrl: `${url.origin}/api/marketing-public/twilio` });
     if (view === "held") {
-      // AI approvals: bot replies held back (e.g. they contained a booking link), for the Dashboard and the inbox.
+      // AI approvals: bot replies held back (e.g. they contained a booking link). The agency view gets every account's (AI approvals are agency-only).
       const rows = (await env.DB!.prepare("SELECT m.id, m.thread_id, m.body, m.error, m.created_at, t.client_id, t.contact_name, t.contact, t.channel FROM conv_messages m JOIN conv_threads t ON t.id = m.thread_id WHERE m.owner_id=?1 AND m.status='held' ORDER BY m.created_at DESC LIMIT 100").bind(auth.ownerId).all<any>().catch(() => ({ results: [] }))).results || [];
-      const inView = rows.filter((r: any) => (!allowed || allowed.includes(String(r.client_id || ""))) && (scope === "agency" || scope === AGENCY_CLIENT_ID ? ["", AGENCY_CLIENT_ID].includes(String(r.client_id || "")) : r.client_id === scope));
+      const inView = rows.filter((r: any) => (!allowed || allowed.includes(String(r.client_id || ""))) && (scope === "agency" || scope === AGENCY_CLIENT_ID ? (!allowed || ["", AGENCY_CLIENT_ID].includes(String(r.client_id || ""))) : r.client_id === scope));
       return respond({ held: inView.map((r: any) => ({ id: r.id, threadId: r.thread_id, body: r.body, reason: r.error, at: r.created_at, clientId: r.client_id, name: r.contact_name || r.contact, channel: r.channel })) });
     }
     if (view === "email-html") {

@@ -149,6 +149,8 @@ export function DashboardHub({ isAdmin = false, ownerView = false, salesStats = 
     return () => { live = false; };
   }, [clientId, periodStart, periodEnd]);
 
+  // AI approvals are agency-level only: inside a client sub-account the card, its list and its count never show.
+  const subAccount = Boolean(scopeClientId);
   const bots = useMemo(() => new Set(staff.filter((s) => s.isBot).map((s) => s.id)), [staff]);
   // All accounts selected: Marketing is per client, so it waits for a client pick (never shows a random one).
   const marketingPicked = Boolean(scopeClientId) || sample || clients.some((c) => c.id === focusClientId);
@@ -160,15 +162,15 @@ export function DashboardHub({ isAdmin = false, ownerView = false, salesStats = 
   const isBotTask = (t: HubTask) => Boolean(staff.find((p) => p.id === t.assigneeId)?.isBot);
   // Task-flow approval requests go to the owner/admins, so they count as "yours" for admins.
   const mineFor = (t: HubTask, approver?: string) => (awaitingOwner(t) && isAdmin) || !currentStaffId || approver === currentStaffId || (!approver && t.assigneeId === currentStaffId);
-  const aiList = tasks.filter((t) => inScope(t) && ((t.aiApprovals || []).some((a) => a.status === "pending") || t.aiRunState === "needs_review" || (awaitingOwner(t) && isBotTask(t))));
+  const aiList = subAccount ? [] : tasks.filter((t) => inScope(t) && ((t.aiApprovals || []).some((a) => a.status === "pending") || t.aiRunState === "needs_review" || (awaitingOwner(t) && isBotTask(t))));
   const humanList = tasks.filter((t) => inScope(t) && (t.reviewStatus === "submitted" || (awaitingOwner(t) && !isBotTask(t))));
   // Chat replies the AI held back for approval (it never sends booking links itself) count as AI approvals too.
   type Held = { id: string; threadId: string; body: string; name: string; channel: string; clientId: string; reason?: string; ask?: string; demo?: boolean };
   const [realHeld, setRealHeld] = useState<Held[]>([]);
-  useEffect(() => { let live = true; fetch(`/api/conversations?view=held&clientId=${encodeURIComponent(scopeClientId || "agency")}`, { cache: "no-store" }).then((r) => r.ok ? r.json() : { held: [] }).then((j: { held?: Held[] }) => { if (live) setRealHeld(j.held || []); }).catch(() => undefined); return () => { live = false; }; }, [scopeClientId]);
+  useEffect(() => { if (subAccount) { setRealHeld([]); return; } let live = true; fetch(`/api/conversations?view=held&clientId=${encodeURIComponent(scopeClientId || "agency")}`, { cache: "no-store" }).then((r) => r.ok ? r.json() : { held: [] }).then((j: { held?: Held[] }) => { if (live) setRealHeld(j.held || []); }).catch(() => undefined); return () => { live = false; }; }, [scopeClientId]);
   // With Sample data on, the account shows demo scheduling-link requests (same ones as its sample inbox).
   const heldDone = useSampleHeldDone();
-  const heldReplies: Held[] = sample ? sampleHeldReplies(scopeClientId, clients.find((c) => c.id === scopeClientId)?.name || clients[0]?.name || "").filter((h) => !heldDone.get(scopeClientId, h.id)).map((h) => ({ ...h, demo: true })) : realHeld;
+  const heldReplies: Held[] = subAccount ? [] : sample ? sampleHeldReplies(scopeClientId, clients.find((c) => c.id === scopeClientId)?.name || clients[0]?.name || "").filter((h) => !heldDone.get(scopeClientId, h.id)).map((h) => ({ ...h, demo: true })) : realHeld;
   const [heldBusy, setHeldBusy] = useState("");
   const [heldError, setHeldError] = useState("");
   const resolveHeld = async (h: Held, approve: boolean, text = h.body) => {
@@ -241,8 +243,8 @@ export function DashboardHub({ isAdmin = false, ownerView = false, salesStats = 
   return <div className="dh">
     {sample && <div className="dh-sample-banner">Showing sample figures for demos — turn off “Sample” in the top bar for your real numbers.</div>}
 
-    <section className="dh-approvals" aria-label="Pending approvals">
-      {[{ key: "ai" as const, label: "AI approvals", n: aiPending, mine: aiMine.length, icon: <Sparkles size={18} />, hint: "Changes the AI wants you to approve" }, { key: "human" as const, label: "Team approvals", n: humanPending, mine: humanMine.length, icon: <Users size={18} />, hint: "Work your team submitted for review" }].map((a) => { const t = tone(a.n, oldestHours(a.key === "ai" ? aiList : humanList)); return <button type="button" key={a.key} className={`dh-approval ${t} ${apprOpen === a.key ? "open" : ""}`} aria-expanded={apprOpen === a.key} onClick={() => { setApprOpen(apprOpen === a.key ? "" : a.key); appt.setOpen(false); }}><span className="dh-approval-icon">{a.icon}</span><span className="dh-approval-text"><b>{a.label}</b><small>{t === "overload" ? `${a.n} waiting — catch up` : a.mine ? `${a.mine} waiting on you` : a.n ? `${a.n} waiting with others` : "All done"}</small></span><span className="dh-approval-n">{a.n || "✓"}</span></button>; })}
+    <section className={`dh-approvals${subAccount ? " no-ai" : ""}`} aria-label="Pending approvals">
+      {[...(subAccount ? [] : [{ key: "ai" as const, label: "AI approvals", n: aiPending, mine: aiMine.length, icon: <Sparkles size={18} />, hint: "Changes the AI wants you to approve" }]), { key: "human" as const, label: "Team approvals", n: humanPending, mine: humanMine.length, icon: <Users size={18} />, hint: "Work your team submitted for review" }].map((a) => { const t = tone(a.n, oldestHours(a.key === "ai" ? aiList : humanList)); return <button type="button" key={a.key} className={`dh-approval ${t} ${apprOpen === a.key ? "open" : ""}`} aria-expanded={apprOpen === a.key} onClick={() => { setApprOpen(apprOpen === a.key ? "" : a.key); appt.setOpen(false); }}><span className="dh-approval-icon">{a.icon}</span><span className="dh-approval-text"><b>{a.label}</b><small>{t === "overload" ? `${a.n} waiting — catch up` : a.mine ? `${a.mine} waiting on you` : a.n ? `${a.n} waiting with others` : "All done"}</small></span><span className="dh-approval-n">{a.n || "✓"}</span></button>; })}
       {appt.card(() => setApprOpen(""))}
     </section>
     {apprOpen && (() => { const list = apprOpen === "ai" ? aiList : humanList; const who = (id?: string) => staff.find((p) => p.id === id)?.name || ""; const n = apprOpen === "ai" ? aiPending : humanPending; return <ApprovalsModal title={apprOpen === "ai" ? "AI approvals" : "Team approvals"} icon={apprOpen === "ai" ? <Sparkles size={18} /> : <Users size={18} />} count={n} tone={tone(n, oldestHours(list)) as "clear" | "waiting" | "overload"} onClose={() => setApprOpen("")}><section className="dh-appr-list" aria-label="Approvals">

@@ -101,7 +101,9 @@ export async function GET() {
         const visibleTasks = normalized.tasks.filter((task: any) => isAiAssignedTask(task)
           ? canViewAiAssignedTask(task, permissions, allowedAiModes)
           : permissions.tasks && (permissions.allTasks || task.assigneeId === profile?.id || task.reviewApproverId === profile?.id))
-          .filter((task: any) => isAllowedClient(task.clientId) || (!task.clientId && ownsItem(task)));
+          .filter((task: any) => isAllowedClient(task.clientId) || (!task.clientId && ownsItem(task)))
+          // AI approvals are agency-only: sub-account people never receive what an AI task is waiting on.
+          .map((task: any) => isSubAccountMember(profile as never) && isAiAssignedTask(task) ? { ...task, aiApprovals: [], approvalRequest: null, aiRunState: task.aiRunState === "needs_review" ? "paused" : task.aiRunState } : task);
         const assignedClientIds = new Set(visibleTasks.map((task: any) => task.clientId).filter(Boolean));
         const assignedProjectIds = new Set(visibleTasks.map((task: any) => task.projectId).filter(Boolean));
         const visibleClientIds = permissions.clients
