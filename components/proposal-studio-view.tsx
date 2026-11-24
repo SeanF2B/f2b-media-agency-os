@@ -274,7 +274,7 @@ function ProposalWorkspace({ id, catalogue, clients, onOnboard, onBack }: { id: 
     {notice && <p className="ps-notice" role="status">{notice}</p>}
     {busy === "generate" ? <ReportGeneratingAnimation steps={GEN_STEPS} title={`Designing ${proposal.businessName}'s proposal`} /> : tab === "brief"
       ? <Brief proposal={proposal} catalogue={catalogue} clients={clients} onOnboard={onOnboard ? async (input) => { await flush(); const clientId = await onOnboard(input); if (clientId && clientId !== proposal.clientId) { try { const { proposal: next } = await api<{ proposal: Proposal }>({ action: "update", id, patch: { clientId } }); setProposal(next); } catch { /* link is a nice-to-have */ } } return clientId; } : undefined} sources={sources} busy={busy} change={change} onExtract={extract} onUpload={upload} onImport={(ref) => run("import", async () => { const { proposal: next } = await api<{ proposal: Proposal }>({ action: "import", id, ref }); setProposal(next); })} onGenerate={generate} />
-      : proposal.deck && <Editor proposal={proposal} change={change} flush={flush} setProposal={setProposal} onUpload={upload} uploadOne={uploadOne} onRegenerate={() => { if (window.confirm("Rewrite the whole proposal from the brief? Your text edits will be replaced.")) void generate(); }} />}
+      : proposal.deck && <Editor proposal={proposal} catalogue={catalogue} change={change} flush={flush} setProposal={setProposal} onUpload={upload} uploadOne={uploadOne} onRegenerate={() => { if (window.confirm("Rewrite the whole proposal from the brief? Your text edits will be replaced.")) void generate(); }} />}
   </section>;
 }
 
@@ -409,7 +409,7 @@ function Brief({ proposal, catalogue, clients, onOnboard, sources, busy, change,
   </div>;
 }
 
-function Editor({ proposal, change, flush, setProposal, onUpload, uploadOne, onRegenerate }: { proposal: Proposal; change: (next: Partial<Proposal>) => void; flush: () => Promise<void>; setProposal: (p: Proposal) => void; onUpload: (files: FileList | File[] | null) => void; uploadOne: (file: File) => Promise<{ proposal: Proposal; asset: string }>; onRegenerate: () => void }) {
+function Editor({ proposal, catalogue = SERVICE_CATALOGUE, change, flush, setProposal, onUpload, uploadOne, onRegenerate }: { proposal: Proposal; catalogue?: CatalogueService[]; change: (next: Partial<Proposal>) => void; flush: () => Promise<void>; setProposal: (p: Proposal) => void; onUpload: (files: FileList | File[] | null) => void; uploadOne: (file: File) => Promise<{ proposal: Proposal; asset: string }>; onRegenerate: () => void }) {
   const deck = proposal.deck!;
   const [selectedId, setSelectedId] = useState(deck.slides[0]?.id || "");
   const [visibleId, setVisibleId] = useState("");
@@ -511,6 +511,20 @@ function Editor({ proposal, change, flush, setProposal, onUpload, uploadOne, onR
           <button type="button" className="ps-slide-btn" onClick={() => scrollTo(slide.id)}><span className="ps-slide-n">{index + 1}</span><span><b>{slideTitle(slide)}</b><small>{kindLabel(slide.kind)}{slide.hidden ? " · hidden" : ""}</small></span></button>
           <span className="ps-slide-tools"><button type="button" title="Move up" disabled={!index} onClick={() => move(index, -1)}>↑</button><button type="button" title="Move down" disabled={index === deck.slides.length - 1} onClick={() => move(index, 1)}>↓</button><button type="button" title={slide.hidden ? "Show slide" : "Hide slide"} onClick={() => setDeck({ ...deck, slides: deck.slides.map((item) => item.id === slide.id ? { ...item, hidden: !item.hidden } : item) })}>{slide.hidden ? "◌" : "◉"}</button><button type="button" title="Delete slide" onClick={() => { if (window.confirm(`Delete the "${slideTitle(slide)}" slide?`)) setDeck({ ...deck, slides: deck.slides.filter((item) => item.id !== slide.id) }); }}>×</button></span>
         </li>)}</ol>
+        <label className="ps-add"><span>+ Add an optional add-on</span><select value="" onChange={(event) => {
+          const def = catalogue.find((item) => item.key === event.target.value); if (!def) return;
+          const symbol = proposal.inputs.currency === "GBP" ? "£" : proposal.inputs.currency === "USD" ? "$" : "€";
+          const price = def.usage && !def.monthlyFee ? "Usage credits" : `${symbol}${def.monthlyFee.toLocaleString("en-IE")}/month`;
+          change({ services: [...proposal.services.filter((item) => item.key !== def.key), { key: def.key, setupFee: def.setupFee, monthlyFee: def.monthlyFee, addon: true }] });
+          const slides = [...deckRef.current.slides];
+          const item = { serviceKey: def.key, title: def.name, text: def.tagline, price };
+          const at = slides.findIndex((slide) => slide.kind === "addons");
+          if (at >= 0) slides[at] = { ...slides[at], hidden: false, data: { ...slides[at].data, items: [...(Array.isArray(slides[at].data.items) ? slides[at].data.items : []).filter((x: { serviceKey?: string }) => x?.serviceKey !== def.key), item] } };
+          else { const closing = slides.findIndex((slide) => slide.kind === "closing"); slides.splice(closing >= 0 ? closing : slides.length, 0, { id: `addons-${Date.now().toString(36)}`, kind: "addons", hidden: false, data: { heading: "Optional Add-ons", eyebrow: "(Not included)", items: [item] } }); }
+          const inv = slides.findIndex((slide) => slide.kind === "investment");
+          if (inv >= 0) { const d = slides[inv].data; slides[inv] = { ...slides[inv], data: { ...d, addonsLabel: d.addonsLabel || "Optional add-ons (see below)", addonItems: [...(Array.isArray(d.addonItems) ? d.addonItems : []), `${def.name} — ${price.replace("Usage credits", "usage credits")}`] } }; }
+          setDeck({ ...deckRef.current, slides });
+        }}><option value="">Choose…</option>{catalogue.filter((item) => !proposal.services.some((picked) => picked.key === item.key)).map((item) => <option key={item.key} value={item.key}>{item.name}</option>)}</select></label>
         <label className="ps-add"><span>+ Add slide</span><select value="" onChange={(event) => { const kind = event.target.value as SlideKind; if (!kind) return; const slide = blankSlide(kind, proposal.brand, proposal.inputs.currency); const at = Math.max(0, deck.slides.findIndex((item) => item.id === selected?.id)) + 1; const slides = [...deck.slides]; slides.splice(at, 0, slide); setDeck({ ...deck, slides }); setSelectedId(slide.id); }}><option value="">Choose…</option>{SLIDE_KINDS.map((item) => <option key={item.kind} value={item.kind}>{item.label} — {item.hint}</option>)}</select></label>
       </aside>
       <div className="ps-stage"><iframe ref={frame} title="Proposal live preview" srcDoc={html} sandbox="allow-scripts allow-same-origin allow-modals" /></div>
