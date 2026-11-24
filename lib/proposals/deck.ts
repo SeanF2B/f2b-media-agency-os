@@ -238,11 +238,14 @@ export function buildDeck(input: {
     terms: first(inputs.terms, "3-month minimum. Onboarding begins once the setup fee is received. Monthly fee billed every 30 days thereafter."),
     note: "Additional website pages, SEO or larger development work are scoped separately.",
   });
-  if (addons.length) {
-    add("addons", { heading: "Optional Add-ons", eyebrow: "(Not included)", items: addons.map((item) => ({ serviceKey: item.key, title: item.def.name, text: item.def.tagline, price: item.def.usage && !item.monthlyFee ? "Usage credits" : `${money(item.monthlyFee, currency)}/month` })) });
-  }
-  // Services they didn't pick still get a page after the add-ons ("Also available"), so the client can see what else we do.
+  // Optional Add-ons page: the add-ons picked, then every service not picked (each also gets its full page at the end).
   const upsell = [...catalogue.values()].filter((def) => !picked.some((item) => item.key === def.key) && !["setup", "aeo", "landing"].includes(def.key));
+  const addonRows = [
+    ...addons.map((item) => ({ serviceKey: item.key, title: item.def.name, text: item.def.tagline, price: item.def.usage && !item.monthlyFee ? "Usage credits" : `${money(item.monthlyFee, currency)}/month` })),
+    ...upsell.map((def) => ({ serviceKey: def.key, title: def.name, text: def.tagline, price: def.usage && !def.monthlyFee ? "Usage credits" : `${money(def.monthlyFee, currency)}/month` })),
+  ];
+  if (addonRows.length) add("addons", { heading: "Optional Add-ons", eyebrow: "(Not included)", items: addonRows });
+  // Services they didn't pick still get a page after the add-ons ("Also available"), so the client can see what else we do.
   upsell.forEach((def) => add("service", {
     serviceKey: def.key, upsell: true, eyebrow: "Also available", heading: def.name,
     cardTitle: def.name, cardBody: shortCopy(modelCopy(def.key, model)?.summary || def.summary),

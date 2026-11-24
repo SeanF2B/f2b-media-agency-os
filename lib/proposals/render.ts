@@ -428,7 +428,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
           ${agencyLogo ? `<img class="agency sm" src="${attr(agencyLogo)}" alt="F2B Media">` : ""}</div>${n}</div></section>`;
       }
       case "addons": return `<section class="slide addons" id="s-${attr(slide.id)}"><div class="in"><div class="add-head a">${t(slide, "eyebrow", "p", "muted")}${t(slide, "heading", "h2", "title")}</div>
-        <div class="add"><span class="bigplus a d1">${icon("plus")}</span><div class="add-list">${(d.items || []).map((_: unknown, i: number) => `<div class="add-item a" style="--d:${i + 1}"><span class="add-ico">${icon(visualIcon[serviceVisual(String(d.items[i]?.serviceKey || ""))] || "spark")}</span><div>${t(slide, `items.${i}.title`, "b")}${t(slide, `items.${i}.text`, "p")}</div>${t(slide, `items.${i}.price`, "em")}</div>`).join("")}</div></div>${n}</div></section>`;
+        <div class="add${(d.items || []).length > 6 ? " many" : ""}"><span class="bigplus a d1">${icon("plus")}</span><div class="add-list">${(d.items || []).map((_: unknown, i: number) => `<div class="add-item a" style="--d:${i + 1}"><span class="add-ico">${icon(visualIcon[serviceVisual(String(d.items[i]?.serviceKey || ""))] || "spark")}</span><div>${t(slide, `items.${i}.title`, "b")}${t(slide, `items.${i}.text`, "p")}</div>${t(slide, `items.${i}.price`, "em")}</div>`).join("")}</div></div>${n}</div></section>`;
       case "closing": return `<section class="slide closing" id="s-${attr(slide.id)}"><div class="in">${swoosh("tl")}<div class="close a">${logo ? `<img class="client-logo" src="${attr(logo)}" alt="">` : ""}${t(slide, "heading", "h2")}${t(slide, "body", "p")}${opts.approveUrl ? `<a class="cta" href="${attr(opts.approveUrl)}">${esc(d.cta || "Approve proposal")}</a>` : t(slide, "cta", "span", "cta")}${t(slide, "contact", "small")}</div>${agencyLogo ? `<img class="agency" src="${attr(agencyLogo)}" alt="F2B Media">` : ""}${swoosh("br")}</div></section>`;
       default: return "";
     }
@@ -706,6 +706,7 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .of-cta{display:flex;justify-content:space-between;align-items:center;padding:9u 12u;background:#f0f2f5;font-size:11u;color:#65676b}.of-cta i{font-style:normal;background:var(--brand);color:var(--brand-ink);font-weight:800;padding:7u 12u;border-radius:6u}
 .of-foot{display:flex;align-items:center;gap:30u;margin-top:34u;max-width:1100u}.of-foot p{font-size:24u;line-height:1.4;color:#374151;margin:0}
 .of-ltd{display:flex;flex-direction:column;transform:rotate(-8deg);background:#111;color:#fff;padding:10u 20u;border-radius:10u;text-transform:uppercase;font-weight:900;line-height:1;flex:none;box-shadow:6u 6u 0 #1463ff}.of-ltd b{font-size:26u}.of-ltd b+b{color:#60a5fa}
+.add.many .bigplus{display:none}.add.many{grid-template-columns:1fr!important}.add.many .add-list{display:grid;grid-template-columns:1fr 1fr;gap:12u 18u}.add.many .add-item{padding:14u 18u}.add.many .add-item p{font-size:14u;line-height:1.35}.add.many .add-item b{font-size:18u}
 .slot{position:relative;overflow:hidden;display:block;background:#eef1f5}
 .slot>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:1}
 .site-slot{position:absolute;inset:0}.site-slot>img.shotimg{object-position:top;z-index:3}
