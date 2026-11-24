@@ -1182,7 +1182,9 @@ export function AgencyApp() {
       setAccess(permissions);
       setAllowedAiModes(Array.isArray(j.aiModes) ? j.aiModes.filter((mode: string): mode is AiMode => aiModes.some((item) => item.name === mode)) : j.canManage ? aiModes.map((item) => item.name) : []);
       setActivityTimeTab(permissions.overview || permissions.clientActivity || permissions.allActivity ? "Activity" : "Timesheets");
-      const demoPage = String((window as unknown as { __F2B_DEMO__?: { page?: string } }).__F2B_DEMO__?.page || ""); // proposal demo (/f/demo) opens a set page
+      const demo = (window as unknown as { __F2B_DEMO__?: { page?: string; ops?: string } }).__F2B_DEMO__; // proposal demo (/f/demo) opens a set page
+      const demoPage = String(demo?.page || "");
+      if (demo?.ops) setOpsTab(demo.ops);
       if (demoPage) setPage(demoPage); else setPage(permissions.overview ? "Overview" : permissions.tasks ? "Tasks" : permissions.clients ? "Clients" : permissions.timesheets ? "Activity" : permissions.aiAssistant ? "AI Assistant" : permissions.reports ? "Reports" : permissions.team ? "Team" : "Overview");
       setReady(true);
     }).catch(async (e) => {
