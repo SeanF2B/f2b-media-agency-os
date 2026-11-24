@@ -164,7 +164,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     const kw = (index: number) => kwField ? t(slide, `keywords.${index}`) : esc(keywords[index] || "");
     return `<div class="serp"><div class="serp-glow"></div><div class="serp-box">
       <div class="serp-q">${icon("search")}<b>${kw(0)}</b></div>
-      <div class="gad a d2">${photoAt(1) ? `<span class="gad-imgasset">${photo(slide, "images.adImage", photoAt(1), "gad-thumb")}</span>` : ""}<small class="gad-sp">Sponsored</small><div class="gad-top"><i>${logoMark()}</i><span><b>${esc(name)}</b><small>https://${esc(domain)}</small></span></div>
+      <div class="gad a d2">${photoAt(1) ? `<span class="gad-imgasset">${photo(slide, "images.adImage", photoAt(1), "gad-thumb")}</span>` : ""}<small class="gad-sp">Sponsored</small><div class="gad-top"><i>${logoMark()}</i><span><b>${esc(name)}</b><small${edit ? ` data-e="${attr(slide.id)}|adUrl" contenteditable="plaintext-only" spellcheck="false"` : ""}>${esc(typeof d.adUrl === "string" && d.adUrl.trim() ? d.adUrl : `https://${domain}`)}</small></span></div>
         ${d.adHeadline !== undefined ? t(slide, "adHeadline", "b", "gad-h") : `<b class="gad-h">${esc(`${name} | ${tc(services[0] || "Local Experts")}`)}</b>`}
         ${d.adDescription !== undefined ? t(slide, "adDescription", "p") : `<p>${esc(String(brand.description || "").slice(0, 150))}</p>`}
         <p class="gad-call">${esc((model === "appointments" ? ["Walk-ins welcome", "Book online", "Friendly team", "Local to " + (area || "you")] : ["Free quotes", "Fully insured", "Local team", "Serving " + (area || "your area")]).join(" · "))}</p>
