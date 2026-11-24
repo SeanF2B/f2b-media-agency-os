@@ -288,7 +288,7 @@ export async function GET(request: Request) {
             const { createGoogleOps } = await import("@/lib/scheduling/google");
             const ops = createGoogleOps(); const linked = await ops.connected(ownerId, team);
             const until = new Date(Date.now() + 32 * 86_400_000).toISOString();
-            await Promise.all(Object.keys(linked).map(async (id) => { for (const g of await ops.events!(ownerId, id, from.toISOString(), until).catch(() => [])) google.push({ id: `g-${id}-${g.id}`, name: g.summary, start: new Date(g.start).toISOString(), end: new Date(g.end).toISOString(), status: "booked", clientId: scope, channel: "google", meetLink: undefined, calendar: "Google Calendar", staff: staffName.get(id) || "" }); }));
+            await Promise.all(Object.keys(linked).map(async (id) => { for (const g of await ops.events!(ownerId, id, from.toISOString(), until).catch((e) => { console.error("Dashboard Google Calendar events failed", id, e instanceof Error ? e.message : e); return []; })) google.push({ id: `g-${id}-${g.id}`, name: g.summary, start: new Date(g.start).toISOString(), end: new Date(g.end).toISOString(), status: "booked", clientId: scope, channel: "google", meetLink: undefined, calendar: "Google Calendar", staff: staffName.get(id) || "" }); }));
           }
         } catch { /* Google Calendar optional */ }
       }

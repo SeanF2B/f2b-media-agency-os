@@ -119,7 +119,7 @@ export async function GET(request: Request) {
     if (deps.google?.events) {
       const who = staffIds.filter((id) => google[id] && (!ctx.ownOnly || id === ctx.me?.id)).slice(0, 12);
       const evTo = new Date(Math.min(to, from + 62 * 86_400_000)).toISOString();
-      await Promise.all(who.map(async (id) => { try { for (const e of await deps.google!.events!(ctx.ws.ownerId, id, new Date(from).toISOString(), evTo)) googleEvents.push({ ...e, staffId: id }); } catch (e) { googleErrors[id] = e instanceof Error ? e.message : "Google Calendar couldn't be read."; } }));
+      await Promise.all(who.map(async (id) => { try { for (const e of await deps.google!.events!(ctx.ws.ownerId, id, new Date(from).toISOString(), evTo)) googleEvents.push({ ...e, staffId: id }); } catch (e) { googleErrors[id] = e instanceof Error ? e.message : "Google Calendar couldn't be read."; console.error("Google Calendar events failed", id, googleErrors[id]); } }));
     }
     const { needsCalendarReconnect } = await import("@/lib/scheduling/google");
     const googleReconnect = staffIds.filter((id) => needsCalendarReconnect.has(id) && google[id]).map((id) => ({ staffId: id, name: (ctx.staff.find((s) => s.id === id)?.name || "").split("|")[0].trim(), canFix: ctx.admin || ctx.me?.id === id }));

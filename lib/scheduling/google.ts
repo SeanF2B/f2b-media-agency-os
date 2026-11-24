@@ -125,7 +125,11 @@ export function createGoogleOps(): GoogleOps {
         const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events`);
         url.search = new URLSearchParams({ timeMin: fromIso, timeMax: toIso, singleEvents: "true", orderBy: "startTime", maxResults: "250", fields: "nextPageToken,items(id,status,summary,location,htmlLink,start,end,extendedProperties/private/f2bBooking)", ...(pageToken ? { pageToken } : {}) }).toString();
         const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12_000) });
-        if (!res.ok) { if (cal !== "primary") break; throw new Error(`Google Calendar returned HTTP ${res.status}`); }
+        if (!res.ok) {
+          const why = String(((await res.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message || "").slice(0, 160);
+          if (cal !== "primary") { console.error("Google Calendar secondary calendar failed", staffId, res.status, why); break; }
+          throw new Error(res.status === 403 ? `Google didn't give permission to read the calendar — reconnect and tick "See and edit events on all your calendars"${why ? ` (${why})` : ""}` : `Google Calendar returned HTTP ${res.status}${why ? `: ${why}` : ""}`);
+        }
         const data = await res.json() as { nextPageToken?: string; items?: Array<{ id?: string; status?: string; summary?: string; location?: string; htmlLink?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string }; extendedProperties?: { private?: { f2bBooking?: string } } }> };
         for (const item of data.items || []) {
           if (!item.id || item.status === "cancelled" || item.extendedProperties?.private?.f2bBooking) continue; // OS bookings already show

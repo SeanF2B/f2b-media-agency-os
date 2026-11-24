@@ -87,7 +87,8 @@ export function SchedulingView({ scopeClientId, onAddStaff, onEditStaff, content
     if (!sample || !realData) return realData;
     if (!site.loaded) return null; // wait for the client's own team instead of flashing placeholder names
     const demo = sampleSchedule(realData, mondayOf(new Date()), sampleClientName, site);
-    return { ...demo, canManage: realData.canManage, isAdmin: realData.isAdmin, meId: realData.meId, googleAvailable: realData.googleAvailable, bookings: demo.bookings.map((b) => sampleMoves[b.id] ? { ...b, start: sampleMoves[b.id], end: new Date(Date.parse(sampleMoves[b.id]) + Date.parse(b.end) - Date.parse(b.start)).toISOString() } : b) };
+    // Real Google Calendar appointments still show with Sample on (they're the person's real diary, not demo data).
+    return { ...demo, googleEvents: realData.googleEvents, googleErrors: realData.googleErrors, googleReconnect: realData.googleReconnect, canManage: realData.canManage, isAdmin: realData.isAdmin, meId: realData.meId, googleAvailable: realData.googleAvailable, bookings: demo.bookings.map((b) => sampleMoves[b.id] ? { ...b, start: sampleMoves[b.id], end: new Date(Date.parse(sampleMoves[b.id]) + Date.parse(b.end) - Date.parse(b.start)).toISOString() } : b) };
   }, [sample, realData, sampleClientName, site, sampleMoves]);
   const [tab, setTab] = useState<"dashboard" | "calendar" | "appointments" | "calendars" | "availability" | "content">(initialTab === "content" && contentTab ? "content" : "calendar"); // Scheduling opens on the calendar
   // Phones: booking only — one day at a time, no drag-to-create or drag-to-move (it fights with scrolling).
@@ -251,7 +252,7 @@ export function SchedulingView({ scopeClientId, onAddStaff, onEditStaff, content
         </div>
       </div>;
     })()}
-    {tab === "calendar" && !sample && <GoogleReconnectNote data={data} scope={scopeClientId} />}
+    {tab === "calendar" && <GoogleReconnectNote data={data} scope={scopeClientId} />}
     {tab === "calendar" && <div className="iv-card sch-week-card">
       <div className="sch-week-nav"><button type="button" className="iv-btn" aria-label={isPhone ? `Previous ${phoneView}` : "Previous week"} onClick={() => isPhone ? setPhoneDay(phoneView === "month" ? new Date(phoneDay.getFullYear(), phoneDay.getMonth() - 1, 1) : addDays(phoneDay, phoneView === "week" ? -7 : -1)) : setWeek(addDays(week, -7))}><ChevronLeft size={15} /></button><button type="button" className="iv-btn" onClick={() => isPhone ? setPhoneDay(new Date()) : setWeek(mondayOf(new Date()))}>Today</button><button type="button" className="iv-btn" aria-label={isPhone ? `Next ${phoneView}` : "Next week"} onClick={() => isPhone ? setPhoneDay(phoneView === "month" ? new Date(phoneDay.getFullYear(), phoneDay.getMonth() + 1, 1) : addDays(phoneDay, phoneView === "week" ? 7 : 1)) : setWeek(addDays(week, 7))}><ChevronRight size={15} /></button>
         <b>{isPhone ? (phoneView === "month" ? phoneDay.toLocaleDateString("en-IE", { month: "long", year: "numeric" }) : phoneView === "week" ? `${mondayOf(phoneDay).toLocaleDateString("en-IE", { day: "numeric", month: "short" })} – ${addDays(mondayOf(phoneDay), 6).toLocaleDateString("en-IE", { day: "numeric", month: "short" })}` : phoneDay.toLocaleDateString("en-IE", { weekday: "short", day: "numeric", month: "short" })) : <>{week.toLocaleDateString("en-IE", { day: "numeric", month: "short" })} – {addDays(week, 6).toLocaleDateString("en-IE", { day: "numeric", month: "short", year: "numeric" })}</>}</b>
@@ -1013,8 +1014,12 @@ export function StaffSchedulingPanel({ staffId, staffName = "", scope = "" }: { 
 /** Shown when a linked Google Calendar can only share its main calendar (connected before 24 Nov). */
 function GoogleReconnectNote({ data, scope }: { data: Data | null; scope: string }) {
   const list = data?.googleReconnect || [];
-  if (!list.length) return null;
-  return <div className="sch-greconnect" role="status">{list.map((r) => <span key={r.staffId}><b>{r.name}</b>’s Google Calendar is only sharing its main calendar, so appointments on her other calendars aren’t showing. {r.canFix ? <a href={`/api/scheduling?connect=${encodeURIComponent(r.staffId)}${scope ? `&clientId=${encodeURIComponent(scope)}` : ""}`}>Reconnect Google Calendar →</a> : "Ask them to reconnect Google Calendar in Launchpad."}</span>)}</div>;
+  // A linked calendar that couldn't be read at all: say so (with the reason) instead of looking empty.
+  const errors = Object.entries(data?.googleErrors || {}).filter(([id]) => !list.some((r) => r.staffId === id));
+  if (!list.length && !errors.length) return null;
+  const nameOf = (id: string) => (data?.staff.find((p) => p.id === id)?.name || "A teammate").split("|")[0].trim();
+  const canFix = (id: string) => Boolean(data?.isAdmin || data?.meId === id);
+  return <div className="sch-greconnect" role="status">{errors.map(([id, why]) => <span key={`e-${id}`}><b>{nameOf(id)}</b>’s Google Calendar couldn’t be read, so its appointments aren’t showing ({why.replace(/\.$/, "")}). {canFix(id) ? <a href={`/api/scheduling?connect=${encodeURIComponent(id)}${scope ? `&clientId=${encodeURIComponent(scope)}` : ""}`}>Reconnect Google Calendar →</a> : "Ask them to reconnect Google Calendar in Launchpad."}</span>)}{list.map((r) => <span key={r.staffId}><b>{r.name}</b>’s Google Calendar is only sharing its main calendar, so appointments on her other calendars aren’t showing. {r.canFix ? <a href={`/api/scheduling?connect=${encodeURIComponent(r.staffId)}${scope ? `&clientId=${encodeURIComponent(scope)}` : ""}`}>Reconnect Google Calendar →</a> : "Ask them to reconnect Google Calendar in Launchpad."}</span>)}</div>;
 }
 
 export function AppointmentsDashboard({ scopeClientId, onOpen, sample = false, clientName = "", periodStart = "", periodEnd = "", periodLabel = "", showStaffHours = false }: { scopeClientId: string; onOpen: () => void; sample?: boolean; clientName?: string; periodStart?: string; periodEnd?: string; periodLabel?: string; /** Staff hours & earnings only on the main Dashboard, never inside the Scheduling tab. */ showStaffHours?: boolean }) {
@@ -1035,11 +1040,11 @@ export function AppointmentsDashboard({ scopeClientId, onOpen, sample = false, c
   }, [scopeClientId, ymd(week), ymd(gridStart), refresh]); // eslint-disable-line react-hooks/exhaustive-deps
   const [detail, setDetail] = useState<Booking | null>(null);
   const site = useSiteSample(scopeClientId, sample);
-  const data = useMemo(() => sample ? (!site.loaded ? null : sampleSchedule(realData, mondayOf(new Date()), clientName, site)) : realData, [sample, realData, clientName, site]); // eslint-disable-line react-hooks/exhaustive-deps
+  const data = useMemo(() => sample ? (!site.loaded ? null : { ...sampleSchedule(realData, mondayOf(new Date()), clientName, site), googleEvents: realData?.googleEvents, googleErrors: realData?.googleErrors, googleReconnect: realData?.googleReconnect }) : realData, [sample, realData, clientName, site]); // eslint-disable-line react-hooks/exhaustive-deps
   if (err && !realData && !sample) return null; // no Scheduling access: hide quietly
   const setMode = (m: "day" | "week" | "month") => { setView(m); try { localStorage.setItem("f2b-dash-appt-view", m); } catch { /* optional */ } };
   // Staff members' own Google Calendar appointments, shown alongside OS bookings (read-only; open in Google).
-  const gBookings: Booking[] = sample ? [] : (data?.googleEvents || []).map((g) => ({ id: `g-${g.staffId}-${g.id}-${g.start}`, clientId: "", calendarId: "__google", start: new Date(g.start).toISOString(), end: new Date(g.end).toISOString(), status: Date.parse(g.end) < Date.now() ? "completed" : "booked", staffIds: [g.staffId], contactId: null, name: g.summary, email: "", phone: "", answers: [], notes: g.location, source: "Google Calendar", channel: "google", meetLink: g.link, createdBy: "", createdAt: "" }));
+  const gBookings: Booking[] = (data?.googleEvents || []).map((g) => ({ id: `g-${g.staffId}-${g.id}-${g.start}`, clientId: "", calendarId: "__google", start: new Date(g.start).toISOString(), end: new Date(g.end).toISOString(), status: Date.parse(g.end) < Date.now() ? "completed" : "booked", staffIds: [g.staffId], contactId: null, name: g.summary, email: "", phone: "", answers: [], notes: g.location, source: "Google Calendar", channel: "google", meetLink: g.link, createdBy: "", createdAt: "" }));
   const bookings = [...(data?.bookings || []), ...gBookings].filter((b) => b.status !== "cancelled" && (!staffId || b.staffIds.includes(staffId)));
   const openB = (b: Booking) => { if (b.calendarId === "__google") { if (b.meetLink) window.open(b.meetLink, "_blank", "noopener"); return; } setDetail(b); };
   const staff = (data?.staff || []).filter((p) => !staffId || p.id === staffId);
@@ -1065,7 +1070,7 @@ export function AppointmentsDashboard({ scopeClientId, onOpen, sample = false, c
   const step = (dir: 1 | -1) => setDay(view === "month" ? new Date(day.getFullYear(), day.getMonth() + dir, 1) : addDays(day, (view === "day" ? 1 : 7) * dir));
   const showRate = ov.done + ov.noShow ? Math.round((ov.done / (ov.done + ov.noShow)) * 100) : null;
   return <><section className="panel sch-dash-panel" aria-label="Appointments">
-    {!sample && <GoogleReconnectNote data={data} scope={scopeClientId} />}
+    <GoogleReconnectNote data={data} scope={scopeClientId} />
     <div className="sch-dash-panel-head">
       <div><p className="eyebrow">📅 APPOINTMENTS{sample && <span className="sch-sample-tag">Sample data</span>}</p><h2>{view === "day" ? (isToday ? "Today" : day.toLocaleDateString("en-IE", { weekday: "long", day: "numeric", month: "short" })) : view === "month" ? monthFirst.toLocaleDateString("en-IE", { month: "long", year: "numeric" }) : `Week of ${week.toLocaleDateString("en-IE", { day: "numeric", month: "short" })}`}</h2></div>
       <div className="sch-dash-panel-tools">
