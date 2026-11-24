@@ -31,9 +31,10 @@ export function AiVisibilityPanel({ clientId, clientName, area, services }: { cl
   // Picking a client fills everything in: the last check's questions, or questions, town and competitors read from their website.
   const [filling, setFilling] = useState(false);
   useEffect(() => {
-    let live = true; setFilling(true); setPrompts(""); setCompetitors(""); setLocation(area);
-    fetch(`/api/ai-visibility?clientId=${encodeURIComponent(clientId)}&suggest=1`, { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j: { questions?: string[]; area?: string; competitors?: string[] } | null) => {
+    let live = true; setFilling(true); setError(""); setPrompts(""); setCompetitors(""); setLocation(area);
+    fetch(`/api/ai-visibility?clientId=${encodeURIComponent(clientId)}&suggest=1`, { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j: { questions?: string[]; area?: string; competitors?: string[]; note?: string } | null) => {
       if (!live) return;
+      if (j?.note) setError(/credit|afford|max_tokens/i.test(j.note) ? "The AI is out of credits — top up OpenRouter (openrouter.ai → Credits) and the questions will fill in from the website." : `Couldn’t read the website: ${j.note}`);
       if (j?.questions?.length) setPrompts(j.questions.join("\n")); else if (!generic) setPrompts(suggestions); else void draftQuestions();
       if (j?.area) setLocation(j.area);
       if (j?.competitors?.length) setCompetitors(j.competitors.join(", "));
