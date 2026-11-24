@@ -225,3 +225,37 @@ a.chat-link { color: inherit; text-decoration: underline; text-underline-offset:
   html body:has(.app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) .ai-chat-dock:not(#_a):not(#_b) .ai-chat-toast { bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 210px) !important; }
   html body .app-shell:not(#_a):not(#_b):has(.page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)).topnav-layout .page-content { padding-bottom: 220px !important; }
 }
+
+/* ── 24 Nov: agency AI approvals + Team approvals as full cards (components/approval-cards.tsx TaskApprovalCards) ── */
+.apm:has(.ac-task-grid) { width: min(980px, 100%); }
+.ac-task-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.ac-task { cursor: pointer; }
+.ac-task header b { min-width: 0; }
+.ac-agent { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; overflow: hidden; background: #eef2f5; color: #475467; font-size: 10.5px; font-weight: 800; }
+.ac-agent.bot { background: color-mix(in srgb, var(--brand-primary, #2563eb) 14%, #fff); color: var(--brand-primary, #2563eb); }
+.ac-agent img { width: 100%; height: 100%; object-fit: cover; }
+.ac-task .ac-ch { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.ac-logo-text { display: inline-grid; place-items: center; color: #fff; font-size: 10px; font-weight: 800; flex: 0 0 26px; }
+.ac-task-title { margin: 0; font-size: 15px; line-height: 1.3; font-weight: 800; color: inherit; }
+.ac-why, .ac-request { margin: 0; font-size: 13px; line-height: 1.45; color: #475467; }
+.ac-why span, .ac-request span { display: block; font-weight: 800; color: var(--brand-primary, #2563eb); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+.ac-request { padding: 10px 12px; border-radius: 12px; background: #f6f8fa; color: #1d2731; white-space: pre-wrap; max-height: 168px; overflow: auto; }
+.ac-edit-box { display: grid; gap: 6px; }
+.ac-edit-box textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13.5px; line-height: 1.45; border: 1.5px solid var(--brand-secondary, var(--brand-primary, #2563eb)); border-radius: 12px; padding: 10px 12px; background: #fff; color: #1d2731; resize: vertical; min-height: 120px; }
+.ac-edit-box small { color: #8a96a3; font-size: 11.5px; }
+.ac-thumbs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ac-thumbs a { width: 64px; height: 64px; border-radius: 10px; overflow: hidden; border: 1px solid #e8edf1; display: block; }
+.ac-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ac-thumbs em, .ac-files { font-style: normal; font-size: 12px; color: #8a96a3; margin: 0; }
+.ac-changes { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ac-changes li { font-size: 12.5px; padding: 6px 10px; border-radius: 9px; background: #fff7e6; color: #7a4b00; }
+.ac-changes li.more { background: transparent; color: #8a96a3; padding: 0 2px; }
+.ac-task footer { flex-wrap: wrap; }
+.ac-task footer .ac-open { flex: 0 0 auto; padding: 0 12px; color: #475467; }
+.ac-task.editing { cursor: default; border-color: var(--brand-secondary, var(--brand-primary, #2563eb)); }
+.app-shell.dark-mode .ac-request, .app-shell.dark-mode .ac-edit-box textarea { background: #263038; color: #e7edf1; }
+.app-shell.dark-mode .ac-why { color: #b8c4cc; }
+.app-shell.dark-mode .ac-agent { background: #263038; color: #e7edf1; }
+.app-shell.dark-mode .ac-changes li { background: rgba(245,158,11,.14); color: #fde68a; }
+.app-shell.dark-mode .ac-thumbs a { border-color: #2f3a41; }
+@media (max-width: 760px) { .ac-task-grid { grid-template-columns: 1fr; } }

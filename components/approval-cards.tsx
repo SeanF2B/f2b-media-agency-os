@@ -121,3 +121,104 @@ function HeldDetail({ h, preview, busy, onClose, onApprove, onDismiss, onOpenCha
     </div>
   </div>;
 }
+
+// ── Task approvals (agency AI bots + team) as full cards, same look as the held-reply cards (24 Nov) ──
+// Each card shows everything needed to decide without opening the task: client logo, who asked,
+// service, when, why it stopped, the exact request (e.g. the post text, editable), photos and any
+// proposed ad changes, with Approve / Edit / Reject right on the card. "Open" still opens the full task.
+export type TaskCardItem = {
+  id: string; clientId: string; title: string; assigneeId: string; service?: string; status?: string;
+  pendingReason?: string; aiFeedback?: string; aiRunState?: string;
+  reviewStatus?: string; reviewSubmissionNote?: string; reviewSubmittedBy?: string; reviewSubmittedAt?: string; reviewApproverId?: string;
+  approvalRequest?: { status?: string; reason?: string; request?: string; editedRequest?: string; requestedAt?: string } | null;
+  attachments?: Array<{ id: string; name: string; type: string }>;
+  aiApprovals?: Array<{ id?: string; status: string; title?: string; actionType?: string; campaignName?: string; keyword?: string; rationale?: string }>;
+};
+type TaskPerson = { id: string; name: string; avatar?: string; isBot?: boolean };
+const agoAt = (iso?: string) => { const t = Date.parse(iso || ""); if (!t) return ""; const mins = Math.max(0, Math.round((Date.now() - t) / 60000)); return mins < 60 ? `${mins || 1}m ago` : mins < 1440 ? `${Math.round(mins / 60)}h ago` : `${Math.round(mins / 1440)}d ago`; };
+const tidy = (s = "") => s.replace(/\s+/g, " ").trim();
+const short = (s: string, n: number) => s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s;
+// What the AI or teammate wants signed off, in plain words (never the raw run log).
+function requestText(t: TaskCardItem): string {
+  const r = t.approvalRequest;
+  if (r?.editedRequest?.trim() || r?.request?.trim()) return (r.editedRequest || r.request || "").trim();
+  if (t.reviewStatus === "submitted" && t.reviewSubmissionNote?.trim()) return t.reviewSubmissionNote.trim();
+  const proposal = String(t.aiFeedback || "").match(/Proposed for approval only:\s*([\s\S]*?)(?=\n\s*\n|$)/i)?.[1]?.trim();
+  if (proposal) return proposal;
+  const body = String(t.aiFeedback || "").split(/\n\s*\n/).map((p) => p.trim()).find((p) => p && !/^(AI task |Client:|Account:|Task card instructions:)/i.test(p)) || "";
+  return body.split(/\n\s*(?:Checklist result:|Google Ads changes awaiting separate approval:|AI feedback:)/i)[0].trim();
+}
+function reasonText(t: TaskCardItem): string {
+  if (t.reviewStatus === "submitted") return "Finished and sent for your review";
+  return tidy(t.approvalRequest?.reason || t.pendingReason || (t.aiRunState === "needs_review" ? "Finished — check it before it's closed" : "Waiting for your decision"));
+}
+function changeText(c: NonNullable<TaskCardItem["aiApprovals"]>[number]): string {
+  const a = c.actionType || "";
+  if (/KEYWORD/.test(a)) return `${a.startsWith("REMOVE") ? "Remove" : "Add"} ${a.includes("NEGATIVE") ? "negative " : ""}keyword “${c.keyword || ""}”${c.campaignName ? ` · ${c.campaignName}` : ""}`;
+  if (/PAUSED$/.test(a)) return `Pause ${c.campaignName || "campaign"}`;
+  if (/(ENABLED|ACTIVE)$/.test(a)) return `Turn on ${c.campaignName || "campaign"}`;
+  return c.title || a || "Change";
+}
+
+export function TaskApprovalCards({ items, kind, people, clientLogo, canDecide, onDecide, onOpen }: {
+  items: TaskCardItem[]; kind: "ai" | "human"; people: TaskPerson[];
+  clientLogo: (clientId: string) => { name: string; logo?: string; color?: string } | undefined;
+  canDecide: (t: TaskCardItem) => boolean;
+  onDecide?: (t: TaskCardItem, action: "approve" | "reject" | "request_changes", editedRequest?: string) => Promise<unknown> | void;
+  onOpen?: (t: TaskCardItem) => void;
+}) {
+  const [busy, setBusy] = useState("");
+  const [editing, setEditing] = useState("");
+  const [draft, setDraft] = useState("");
+  if (!items.length) return null;
+  const run = async (t: TaskCardItem, action: "approve" | "reject" | "request_changes", edited?: string) => {
+    if (!onDecide) return;
+    setBusy(t.id);
+    try { await onDecide(t, action, edited); setEditing(""); } finally { setBusy(""); }
+  };
+  return <div className="ac-grid ac-task-grid">{items.map((t) => {
+    const who = people.find((p) => p.id === t.assigneeId);
+    const name = (who?.name || (kind === "ai" ? "AI" : "Team")).split("|")[0].trim();
+    const client = clientLogo(t.clientId);
+    const req = requestText(t);
+    const reviewFlow = t.reviewStatus === "submitted";
+    const at = t.approvalRequest?.requestedAt || t.reviewSubmittedAt;
+    const photos = (t.attachments || []).filter((a) => /^image\//.test(a.type)).slice(0, 4);
+    const otherFiles = (t.attachments || []).length - photos.length;
+    const changes = (t.aiApprovals || []).filter((c) => c.status === "pending");
+    const decide = Boolean(onDecide) && canDecide(t);
+    const isEditing = editing === t.id;
+    const src = (id: string) => `/api/tasks/files?taskId=${encodeURIComponent(t.id)}&id=${encodeURIComponent(id)}&preview=1`;
+    return <article key={t.id} className={`ac-card ac-task ${isEditing ? "editing" : ""}`} role="button" tabIndex={0} onClick={() => { if (!isEditing) onOpen?.(t); }} onKeyDown={(e) => { if (e.key === "Enter" && !isEditing) onOpen?.(t); }}>
+      <header>
+        <span className={`ac-agent ${who?.isBot ? "bot" : ""}`} aria-hidden="true">{who?.avatar && /^(https:|data:image\/|\/)/.test(who.avatar) ? <img src={who.avatar} alt="" /> : initials(name)}</span>
+        <b title={name}>{name}</b>
+        {t.service && <span className="ac-ch">{t.service}</span>}
+        <small>{agoAt(at)}</small>
+        {client && (client.logo ? <img className="ac-logo" src={client.logo} alt={client.name} title={client.name} /> : <span className="ac-logo ac-logo-text" title={client.name} style={{ background: client.color || "#3a393d" }}>{initials(client.name)}</span>)}
+      </header>
+      <h3 className="ac-task-title">{t.title}</h3>
+      <p className="ac-why"><span>Why</span>{short(reasonText(t), 160)}</p>
+      {isEditing ? <div className="ac-edit-box" onClick={(e) => e.stopPropagation()}>
+        <textarea rows={6} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="Edit the request before approving" autoFocus />
+        <small>Your edited version goes back to {who?.isBot ? "the AI" : name} when you approve.</small>
+      </div> : req ? <p className="ac-request"><span>{kind === "ai" ? (reviewFlow ? "Result" : "Wants to") : reviewFlow ? "Their note" : "Request"}</span>{short(req.replace(/https?:\/\/\S+/g, "🔗 link"), 420)}</p> : null}
+      {photos.length > 0 && <div className="ac-thumbs" onClick={(e) => e.stopPropagation()}>{photos.map((p) => <a key={p.id} href={src(p.id)} target="_blank" rel="noreferrer" title={p.name}><img src={src(p.id)} alt={p.name} loading="lazy" /></a>)}{otherFiles > 0 && <em>+{otherFiles} file{otherFiles > 1 ? "s" : ""}</em>}</div>}
+      {photos.length === 0 && otherFiles > 0 && <p className="ac-files">📎 {otherFiles} file{otherFiles > 1 ? "s" : ""} attached</p>}
+      {changes.length > 0 && <ul className="ac-changes">{changes.slice(0, 4).map((c, i) => <li key={c.id || i} title={c.rationale || ""}>{changeText(c)}</li>)}{changes.length > 4 && <li className="more">+{changes.length - 4} more changes</li>}</ul>}
+      <footer onClick={(e) => e.stopPropagation()}>
+        {decide && (isEditing ? <>
+          <button type="button" className="ac-ok" disabled={busy === t.id || !draft.trim()} onClick={() => void run(t, "approve", draft)}>{busy === t.id ? "Saving…" : "Approve edits"}</button>
+          <button type="button" className="ac-edit" onClick={() => setEditing("")}>Cancel</button>
+        </> : <>
+          <button type="button" className="ac-ok" disabled={busy === t.id} onClick={() => void run(t, "approve")}>{busy === t.id ? "…" : "Approve"}</button>
+          {reviewFlow
+            ? <button type="button" className="ac-edit" disabled={busy === t.id} onClick={() => void run(t, "request_changes")}>Changes</button>
+            : <button type="button" className="ac-edit" disabled={busy === t.id} onClick={() => { setDraft(req); setEditing(t.id); }}>Edit</button>}
+          {!reviewFlow && <button type="button" className="ac-no" disabled={busy === t.id} onClick={() => void run(t, "reject")}>Reject</button>}
+        </>)}
+        {!isEditing && onOpen && <button type="button" className="ac-open" onClick={() => onOpen(t)}>{decide ? "Open" : "Open task"}</button>}
+      </footer>
+    </article>;
+  })}</div>;
+}
