@@ -13,6 +13,7 @@ import { LinkBioPanel } from "./link-bio-panel";
 import { SetupWizard } from "./setup-wizard";
 const SocialPlanner = lazy(() => import("./social-planner").then((module) => ({ default: module.SocialPlanner })));
 const DomainsDnsView = lazy(() => import("./domains-dns-view").then((module) => ({ default: module.DomainsDnsView })));
+const ClientContracts = lazy(() => import("./client-contracts").then((module) => ({ default: module.ClientContracts })));
 const ProposalStudioView = lazy(() => import("./proposal-studio-view").then((module) => ({ default: module.ProposalStudioView })));
 const OnboardingAdmin = lazy(() => import("./onboarding-admin").then((module) => ({ default: module.OnboardingAdmin })));
 const EmailMarketingView = lazy(() => import("./email-marketing-view").then((module) => ({ default: module.EmailMarketingView })));
@@ -154,7 +155,7 @@ export function OperationsView({ tasksView, clientsView, clients, tasks, tab: ra
   const [workroom, setWorkroom] = useState(false); // client workroom (full client profile) open inside the Clients tab
   const [siteMode, setSiteMode] = useState<SiteMode>("sites");
   const [reportMode, setReportMode] = useState<"audits" | "reports">("reports");
-  const [proposalMode, setProposalMode] = useState<"report-keywords" | "proposals">("proposals");
+  const [proposalMode, setProposalMode] = useState<"report-keywords" | "proposals" | "contracts">("proposals");
   const [seoMode, setSeoMode] = useState<SeoMode>("pages");
   const [adsMode, setAdsMode] = useState<AdsMode | null>(null); // null = Performance for connected accounts, Setup otherwise
   const [sitesTab, setSitesTab] = useState<SitesTab>("overview");
@@ -301,10 +302,12 @@ export function OperationsView({ tasksView, clientsView, clients, tasks, tab: ra
       {reportSelected && <div className="ops-embed" key={`rep-${reportMode}-${reportSelected.id}`}>{renderTool(reportMode, reportSelected.id)}</div>}
     </>}
     {tab === "proposals" && renderTool && <>
-      <div className="ops-subbar">{seg(proposalMode, setProposalMode, [["report-keywords", "Keywords"], ["proposals", "Proposals"]], "Proposals sections")}{proposalMode === "report-keywords" && reportPicker}</div>
+      <div className="ops-subbar">{seg(proposalMode, setProposalMode, [["report-keywords", "Keywords"], ["proposals", "Proposals"], ["contracts", "Contracts"]], "Proposals sections")}{(proposalMode === "report-keywords" || proposalMode === "contracts") && reportPicker}</div>
       {proposalMode === "proposals"
         ? <div className="ops-embed ops-proposals"><Suspense fallback={<div className="page-loading" role="status" aria-label="Loading proposals…"><i /></div>}><ProposalStudioView clients={clients} defaultClientId={reportClientId || selected?.id} onOnboard={onOnboardFromProposal} onAddProspect={onAddProspect} /></Suspense></div>
-        : reportSelected && <div className="ops-embed" key={`kw-${reportSelected.id}`}>{renderTool("report-keywords", reportSelected.id)}</div>}
+        : proposalMode === "contracts"
+          ? reportSelected && <div className="ops-embed" key={`ct-${reportSelected.id}`}><Suspense fallback={<div className="page-loading" role="status" aria-label="Loading contracts…"><i /></div>}><ClientContracts clientId={reportSelected.id} clientName={reportSelected.name} /></Suspense></div>
+          : reportSelected && <div className="ops-embed" key={`kw-${reportSelected.id}`}>{renderTool("report-keywords", reportSelected.id)}</div>}
     </>}
     {tab === "seo" && seoMode === "ai" && selected && <>
       <div className="ops-embed" key={`ai-${selected.id}`}><AiVisibilityPanel clientId={selected.id} clientName={selected.name} area={seoLocation} services={(selected.services || []).map((service) => service.name).concat((selected as OpsClient & { seoServices?: string[] }).seoServices || [])} /></div>
