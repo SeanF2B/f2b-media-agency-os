@@ -61,7 +61,10 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   /** "does" for one thing, "do" for plurals (tattoos, repairs) — "How much do tattoos cost?". */
   const does = (thing: string) => /[^s]s$/i.test(thing.trim()) ? "do" : "does";
   const photos = brand.images.map((src) => img(src)).filter(Boolean);
-  const photoAt = (index: number) => photos.length ? photos[index % photos.length] : "";
+  // Photos are dealt out across the whole deck in order, so the same picture doesn't keep coming up on slide after slide
+  // (it only repeats once every photo has been used). The index a slot asks for just nudges the order.
+  let photoCursor = 0;
+  const photoAt = (_index: number) => photos.length ? photos[(photoCursor++) % photos.length] : "";
   const valueAt = (slide: Slide, key: string) => key.startsWith("brand.") ? (brand as any)[key.slice(6)] : key.split(".").reduce<any>((node, k) => (node == null ? node : node[k]), slide.data);
   const slotAttr = (slide: Slide, key: string) => edit ? ` data-img="${attr(slide.id)}|${attr(key)}"` : "";
   const logoMark = (cls = "") => logo ? `<img class="lg ${cls}" src="${attr(logo)}" alt="${attr(name)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><b class="lg-t ${cls}" hidden>${esc(name)}</b>` : `<b class="lg-t ${cls}">${esc(name)}</b>`;
