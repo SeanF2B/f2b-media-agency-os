@@ -34,9 +34,18 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     if (/^https:\/\//i.test(value) || /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(value) || value.startsWith("/")) return value;
     return "";
   };
-  /** ~~text~~ → struck-through text (e.g. an original price before a discount). While editing, the ~~ markers stay as faint text so editing keeps them. */
-  const strike = (html: string) => html.includes("~~") ? html.replace(/~~([^~]+)~~/g, (_m, inner) => edit ? `<span class="sk">~~</span><s class="was">${inner}</s><span class="sk">~~</span>` : `<s class="was">${inner}</s>`) : html;
+  /** Light formatting in any text: ~~strike~~ (e.g. an original price), **bold**, *italic*. While editing, the markers stay as tiny faint characters so editing keeps them. */
+  const strike = (html: string) => {
+    if (!/[~*]/.test(html)) return html;
+    const mk = (m: string) => edit ? `<span class="sk">${m}</span>` : "";
+    return html
+      .replace(/~~([^~]+)~~/g, (_m, inner) => `${mk("~~")}<s class="was">${inner}</s>${mk("~~")}`)
+      .replace(/\*\*([^*]+)\*\*/g, (_m, inner) => `${mk("**")}<strong>${inner}</strong>${mk("**")}`)
+      .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, (_m, pre, inner) => `${pre}${mk("*")}<em>${inner}</em>${mk("*")}`);
+  };
   /** Editable text node. */
+  /** A list line that can be moved up/down while editing (Investment lists). */
+  const mvLi = (slide: Slide, key: string, i: number, count: number) => `<li${edit ? ' class="mv"' : ""}>${t(slide, `${key}.${i}`)}${edit ? `<span class="mv-ctl" data-mv="${attr(slide.id)}|${attr(key)}|${i}"><button type="button" data-d="-1" title="Move up"${i ? "" : " disabled"}>↑</button><button type="button" data-d="1" title="Move down"${i < count - 1 ? "" : " disabled"}>↓</button></span>` : ""}</li>`;
   const t = (slide: Slide, path: string, tag = "span", cls = "") => {
     const value = path.split(".").reduce<any>((node, key) => (node == null ? node : node[key]), slide.data);
     return `<${tag}${cls ? ` class="${cls}"` : ""}${edit ? ` data-e="${attr(slide.id)}|${attr(path)}" contenteditable="plaintext-only" spellcheck="true"` : ""}>${strike(esc(value))}</${tag}>`;
@@ -399,11 +408,11 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         return `<section class="slide investment${dense ? " dense" : ""}" id="s-${attr(slide.id)}"><div class="in">
         <div class="inv-phone a">${phone(pic(slide, "brand.screenshotMobile", mobileShot), "solo")}</div>
         <div class="inv a d1">${t(slide, "heading", "h2", "title up")}<div class="inv-bar">${t(slide, "packageName")}</div>
-          <div class="inv-body"><div class="inv-block">${t(slide, "setupLabel", "b")}<ul>${(d.setupItems || []).map((_: string, i: number) => `<li>${t(slide, `setupItems.${i}`)}</li>`).join("")}</ul></div>
-          <div class="inv-block">${t(slide, "monthlyLabel", "b")}<ul>${(d.monthlyItems || []).map((_: string, i: number) => `<li>${t(slide, `monthlyItems.${i}`)}</li>`).join("")}</ul></div>
-          ${d.mediaLabel ? `<div class="inv-block">${t(slide, "mediaLabel", "b")}<ul>${(d.mediaItems || []).map((_: string, i: number) => `<li>${t(slide, `mediaItems.${i}`)}</li>`).join("")}</ul></div>` : ""}
-          ${d.aiLabel ? `<div class="inv-block inv-ai">${t(slide, "aiLabel", "b")}<ul>${(d.aiItems || []).map((_: string, i: number) => `<li>${t(slide, `aiItems.${i}`)}</li>`).join("")}</ul></div>` : ""}
-          ${d.addonsLabel ? `<div class="inv-block">${t(slide, "addonsLabel", "b")}<ul>${(d.addonItems || []).map((_: string, i: number) => `<li>${t(slide, `addonItems.${i}`)}</li>`).join("")}</ul></div>` : ""}
+          <div class="inv-body"><div class="inv-block">${t(slide, "setupLabel", "b")}<ul>${(d.setupItems || []).map((_: string, i: number, all: string[]) => mvLi(slide, "setupItems", i, all.length)).join("")}</ul></div>
+          <div class="inv-block">${t(slide, "monthlyLabel", "b")}<ul>${(d.monthlyItems || []).map((_: string, i: number, all: string[]) => mvLi(slide, "monthlyItems", i, all.length)).join("")}</ul></div>
+          ${d.mediaLabel ? `<div class="inv-block">${t(slide, "mediaLabel", "b")}<ul>${(d.mediaItems || []).map((_: string, i: number, all: string[]) => mvLi(slide, "mediaItems", i, all.length)).join("")}</ul></div>` : ""}
+          ${d.aiLabel ? `<div class="inv-block inv-ai">${t(slide, "aiLabel", "b")}<ul>${(d.aiItems || []).map((_: string, i: number, all: string[]) => mvLi(slide, "aiItems", i, all.length)).join("")}</ul></div>` : ""}
+          ${d.addonsLabel ? `<div class="inv-block">${t(slide, "addonsLabel", "b")}<ul>${(d.addonItems || []).map((_: string, i: number, all: string[]) => mvLi(slide, "addonItems", i, all.length)).join("")}</ul></div>` : ""}
           <div class="inv-block terms"><b>Terms</b>${t(slide, "terms", "p")}</div>${t(slide, "note", "p", "inv-note")}</div>
           ${agencyLogo ? `<img class="agency sm" src="${attr(agencyLogo)}" alt="F2B Media">` : ""}</div>${n}</div></section>`;
       }
@@ -425,7 +434,12 @@ ${opts.focusSlide ? `var f=document.getElementById(${JSON.stringify(`s-${opts.fo
 ${edit ? `(function(){var q=[],busy=false;function next(){if(busy)return;q.sort(function(a,b){return Math.abs(a.getBoundingClientRect().top)-Math.abs(b.getBoundingClientRect().top)});var f=q.shift();if(!f)return;busy=true;var done=function(){busy=false;setTimeout(next,250)};f.addEventListener("load",done,{once:true});setTimeout(function(){if(busy&&!f.__ok){done()}},8000);f.addEventListener("load",function(){f.__ok=1},{once:true});f.src=f.dataset.src;f.removeAttribute("data-src")}var lo=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;lo.unobserve(e.target);e.target.querySelectorAll("iframe[data-src]").forEach(function(f){q.push(f)});next()})},{rootMargin:"600px 0px"});document.querySelectorAll(".slide").forEach(function(s){if(s.querySelector("iframe[data-src]"))lo.observe(s)})})();
 ` : ""}${edit ? `document.addEventListener("input",function(e){var el=e.target.closest("[data-e]");if(!el)return;var p=el.dataset.e.split("|");parent.postMessage({type:"f2b-proposal-edit",slide:p[0],path:p[1],value:el.innerText},"*")});
 var lastRange=null;document.addEventListener("selectionchange",function(){var s=getSelection();if(s&&s.rangeCount&&!s.isCollapsed&&s.anchorNode&&s.anchorNode.parentElement&&s.anchorNode.parentElement.closest("[data-e]"))lastRange=s.getRangeAt(0).cloneRange()});
-window.addEventListener("message",function(e){if(!e.data||e.data.type!=="f2b-proposal-strike")return;var n=lastRange&&lastRange.startContainer;var el=n&&(n.nodeType===1?n:n.parentElement).closest("[data-e]");if(!el){parent.postMessage({type:"f2b-proposal-strike-none"},"*");return}el.focus();var s=getSelection();s.removeAllRanges();s.addRange(lastRange);var t=s.toString();var out=t.slice(0,2)==="~~"&&t.slice(-2)==="~~"?t.slice(2,-2):"~~"+t+"~~";document.execCommand("insertText",false,out);lastRange=null});
+function fmtEl(el){var h=el.innerText.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");var mk=function(m){return '<span class="sk">'+m+'</span>'};h=h.replace(/~~([^~]+)~~/g,function(_,x){return mk("~~")+'<s class="was">'+x+'</s>'+mk("~~")}).replace(/\\*\\*([^*]+)\\*\\*/g,function(_,x){return mk("**")+'<strong>'+x+'</strong>'+mk("**")}).replace(/(^|[^*])\\*([^*\\n]+)\\*(?!\\*)/g,function(_,a,x){return a+mk("*")+'<em>'+x+'</em>'+mk("*")});el.innerHTML=h}
+function wrapSel(m,range){var n=range&&range.startContainer;var el=n&&(n.nodeType===1?n:n.parentElement).closest("[data-e]");if(!el||range.collapsed){parent.postMessage({type:"f2b-proposal-strike-none"},"*");return}el.focus();var s=getSelection();s.removeAllRanges();s.addRange(range);var t=s.toString();var L=m.length;var out=t.slice(0,L)===m&&t.slice(-L)===m&&t.length>2*L?t.slice(L,-L):m+t+m;document.execCommand("insertText",false,out);fmtEl(el);var p=el.dataset.e.split("|");parent.postMessage({type:"f2b-proposal-edit",slide:p[0],path:p[1],value:el.innerText},"*")}
+window.addEventListener("message",function(e){if(!e.data)return;if(e.data.type==="f2b-proposal-strike"){wrapSel("~~",lastRange);lastRange=null}else if(e.data.type==="f2b-proposal-wrap"&&/^(\\*\\*|\\*|~~)$/.test(e.data.mark)){wrapSel(e.data.mark,lastRange);lastRange=null}});
+document.addEventListener("keydown",function(e){if(!(e.ctrlKey||e.metaKey))return;var k=e.key.toLowerCase();if(k!=="b"&&k!=="i")return;var s=getSelection();if(!s.rangeCount||!e.target.closest||!e.target.closest("[data-e]"))return;e.preventDefault();wrapSel(k==="b"?"**":"*",s.getRangeAt(0).cloneRange())});
+document.addEventListener("focusout",function(e){var el=e.target.closest&&e.target.closest("[data-e]");if(el&&/[~*]/.test(el.innerText))fmtEl(el)});
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-mv] button");if(!b)return;e.preventDefault();var p=b.parentElement.dataset.mv.split("|");parent.postMessage({type:"f2b-proposal-move",slide:p[0],key:p[1],index:+p[2],dir:+b.dataset.d},"*")});
 document.querySelectorAll("[data-img]").forEach(function(el){if(el.tagName==="IMG")return;var t=document.createElement("span");t.className="img-tools";t.innerHTML='<b data-act="replace">Replace</b><b data-act="delete" title="Remove image">×</b><em>Drop image here</em>';el.appendChild(t)});
 function slotOf(e){return e.target.closest&&e.target.closest("[data-img]")}
 document.addEventListener("dragover",function(e){var s=slotOf(e);if(s){e.preventDefault();s.classList.add("drop")}});
@@ -971,7 +985,8 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .call-end{margin-top:auto;width:52u;height:52u;border-radius:50%;background:#ef4444;display:grid;place-items:center}.call-end svg{width:24u;height:24u;transform:rotate(135deg)}
 .call-card{width:360u}.call-row{display:flex;justify-content:space-between;gap:10u;padding:7u 0;border-top:1px solid #f1f3f6;font-size:13u}.call-row span{color:#6b7280}
 .call-rec{display:flex;align-items:center;gap:8u;background:#f6f8fb;border-radius:10u;padding:8u 10u;margin:8u 0}.call-rec svg{width:16u;height:16u;color:var(--accent)}.call-rec i{flex:1;height:6u;border-radius:99px;background:linear-gradient(90deg,var(--accent) 35%,#dbe3ee 0)}.call-rec small{font-size:11.5u;color:#6b7280}
-.was{text-decoration:line-through;text-decoration-thickness:2.5u;text-decoration-color:#ef4444;color:#9aa3b2;font-weight:500;margin-right:4u}.sk{font-size:.55em;opacity:.35}
+.was{text-decoration:line-through;text-decoration-thickness:2.5u;text-decoration-color:#ef4444;color:#9aa3b2;font-weight:500;margin-right:4u}.sk{font-size:.4em;opacity:.28;letter-spacing:-.05em}
+.mv{position:relative}.mv-ctl{position:absolute;left:-46px;top:50%;transform:translateY(-50%);display:none;gap:2px}.mv:hover .mv-ctl{display:inline-flex}.mv-ctl button{width:20px;height:20px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;line-height:1;cursor:pointer;padding:0}.mv-ctl button:disabled{opacity:.3;cursor:default}
 .inv-ai li{color:#4b5563}
 .investment.dense>.in{grid-template-columns:1fr;padding-top:60u}.investment.dense .inv-phone{display:none}.investment.dense .inv-body{display:block;columns:2;column-gap:56u}.investment.dense .inv-block{break-inside:avoid;margin-bottom:18u}.investment.dense .inv-note{break-inside:avoid}
 `;

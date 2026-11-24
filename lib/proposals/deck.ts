@@ -332,7 +332,7 @@ export function cycleData(keys: string[], model: BusinessModel = "jobs") {
   if (has("google-ads", "meta-ads")) stages.push({ title: "Paid Visibility", text: "Your ads appear at the right moment", icon: "target" });
   stages.push({ title: "Capture", text: has("website") ? "Enquiries come in through your website" : "Every enquiry lands in your CRM", icon: "cursor" });
   if (has("retargeting")) stages.push({ title: "Retarget", text: "Reminder ads for people who visited", icon: "repeat" });
-  if (has("email", "whatsapp", "social")) stages.push({ title: "Nurture", text: [has("email") && "emails", has("whatsapp") && "WhatsApp", has("social") && "posts"].filter(Boolean).join(", ").replace(/^./, (c) => c.toUpperCase()) + " keep you front of mind", icon: "mail" });
+  if (has("email", "whatsapp", "social")) stages.push({ title: "Nurture", text: `AI follow-ups by ${[has("email") && "email", has("whatsapp") && "WhatsApp", has("social") && "social posts"].filter(Boolean).join(" & ")} keep you front of mind`, icon: "mail" });
   stages.push({ title: "Conversion", text: appt ? "Enquiries are turned into bookings" : "Enquiries are turned into jobs won", icon: "check" });
   return { heading: "Marketing Cycle", stages };
 }
