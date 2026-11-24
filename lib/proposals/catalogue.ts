@@ -82,12 +82,12 @@ export const SERVICE_CATALOGUE: CatalogueService[] = [
     deliverables: ["Every call answered, 24/7", "Natural, friendly voice", "Call notes & recordings in your CRM", "Missed calls get a text back"] },
   { key: "setup", name: "Technical Setup & Handover", group: "Websites & CRM", visual: "handover", setupFee: 0, monthlyFee: 0,
     tagline: "We handle the whole switch-over — fast, with no setbacks.",
-    summary: "We take care of the entire handover: your domain, Google Analytics (GA4) and call & form tracking. Your Google rankings belong to your domain, so all your existing SEO work is kept. It's done quickly, with no downtime and no setbacks.",
-    deliverables: ["Domain and email moved safely", "Google Analytics (GA4) set up", "Call & form tracking working", "All your SEO work kept"] },
+    summary: "Your SEO is tied to your domain, so the switch-over is instant and you keep every ranking. We move your domain, set up Google Analytics and tracking, with no downtime.",
+    deliverables: ["SEO stays with your domain", "Instant switch, no lost rankings", "Google Analytics (GA4) set up", "Call & form tracking working"] },
   { key: "crm", name: "CRM & Reporting", group: "Websites & CRM", clientService: "CRM", visual: "dashboard", setupFee: 0, monthlyFee: 97,
     tagline: "See every enquiry and sale in one place.",
-    summary: "Every call, form and message lands in one simple app with an estimated value the moment it arrives, and you see exactly where it came from: Google, Instagram, your website, ChatGPT or a referral. What your marketing costs and what it earns, side by side.",
-    deliverables: ["Every enquiry in one app", "An estimated value on every lead", "Exactly where each lead came from", "What you spend vs what you earn"] },
+    summary: "Every enquiry lands in one app with its value and source, so you can track what each channel earns, see what's working and your real return on investment.",
+    deliverables: ["Every enquiry in one app", "Earnings tracked by lead source", "Your real return on investment", "Analytics so we keep improving"] },
 ];
 
 export const catalogueByKey = (catalogue: CatalogueService[] = SERVICE_CATALOGUE) => new Map(catalogue.map((item) => [item.key, item]));
