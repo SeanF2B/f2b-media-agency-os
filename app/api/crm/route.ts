@@ -2,6 +2,7 @@ import { crmScopeFrom } from "@/lib/client-accounts/client-accounts-api";
 import { crmClientScope } from "@/lib/access-permissions";
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
+import { buildMatchIndex, emailKey, phoneKey } from "@/lib/crm-contact-io";
 
 export const dynamic = "force-dynamic";
 const reply = (error: string, status = 400) => Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
@@ -62,6 +63,8 @@ async function scopedGuard(db: D1Database, ownerId: string, clientId: string, ac
   switch (action) {
     case "saveContact": return str(body.id) && !await contactOk(str(body.id), true) ? no() : null;
     case "deleteContacts": case "tagContacts": case "flagContacts": return await all(list(body.ids), (id) => contactOk(id)) ? null : no();
+    case "importContacts": return null; // scope is forced to their sub-account below
+    case "mergeContacts": return await all([str(body.primaryId), ...list(body.ids)].filter(Boolean), (id) => contactOk(id)) ? null : no();
     case "setFlag": return (body.kind === "contact" ? await contactOk(str(body.refId)) : await oppOk(str(body.refId))) ? null : no();
     case "saveSmartList": case "deleteSmartList": {
       if (!str(body.id)) return null;
@@ -225,7 +228,7 @@ export async function POST(request: Request) {
   if (access.scopeClientId) {
     const denied = await scopedGuard(db, ownerId, access.scopeClientId, action, body);
     if (denied) return denied;
-    if (["saveContact", "createOpportunity"].includes(action)) body.clientId = access.scopeClientId;
+    if (["saveContact", "createOpportunity", "importContacts"].includes(action)) body.clientId = access.scopeClientId;
   }
   try {
     if (action === "syncClients") {
@@ -277,6 +280,95 @@ export async function POST(request: Request) {
         await db.batch([db.prepare("DELETE FROM crm_contact_tags WHERE owner_id=?1 AND contact_id=?2").bind(ownerId, id), ...tags.map((tag) => db.prepare("INSERT OR IGNORE INTO crm_contact_tags (owner_id, contact_id, tag, created_at) VALUES (?1,?2,?3,?4)").bind(ownerId, id, tag, now))]);
       }
       return Response.json({ ok: true, id });
+    }
+    if (action === "importContacts") {
+      // CSV import (24 Nov). Duplicates are matched by email or phone inside the target account only (never across sub-accounts).
+      // mode: "merge" = fill blank fields + add tags/notes on the existing contact · "skip" = leave existing alone · "create" = always add.
+      const mode = ["merge", "skip", "create"].includes(String(body.mode)) ? String(body.mode) : "merge";
+      const clientId = clean(body.clientId, 100) || null;
+      if (clientId && !(access.workspace.clients || []).some((item) => String(item.id) === clientId)) return reply("Choose a client in this workspace.");
+      const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 500) as Array<Record<string, unknown>>;
+      if (!rows.length) return reply("There are no contacts to import.");
+      const extraTag = cleanTag(body.tag);
+      // One indexed read of this account's contacts (owner_id, client_id) for duplicate matching.
+      const existing = ((await db.prepare("SELECT id, email, phone, first_name, last_name, company, notes FROM crm_contacts WHERE owner_id=?1 AND COALESCE(client_id,'')=?2").bind(ownerId, clientId || "").all<{ id: string; email: string; phone: string; first_name: string; last_name: string; company: string; notes: string }>()).results || []);
+      const index = buildMatchIndex(existing);
+      const seenEmail = new Map<string, string>(), seenPhone = new Map<string, string>();
+      const statements: D1PreparedStatement[] = []; let created = 0, merged = 0, skipped = 0, invalid = 0;
+      await db.prepare(tagTableSql).run();
+      for (const raw of rows) {
+        const row = { firstName: clean(raw.firstName, 100), lastName: clean(raw.lastName, 100), email: emailKey(raw.email), phone: clean(raw.phone, 40), company: clean(raw.company, 200), source: clean(raw.source, 100), notes: clean(raw.notes, 4000) };
+        if (!row.firstName && !row.lastName && !row.email && !row.phone) { invalid++; continue; }
+        const tags = [...new Set([...(Array.isArray(raw.tags) ? raw.tags : []).map(cleanTag), extraTag].filter(Boolean))].slice(0, 30);
+        const e = row.email, p = phoneKey(row.phone);
+        // Same person twice in the file → treat the second as a duplicate of the first.
+        const inFile = (e && seenEmail.get(e)) || (p && seenPhone.get(p)) || "";
+        const match = mode === "create" ? undefined : (inFile ? { id: inFile } : index.find(row));
+        let id: string;
+        if (match && mode === "skip") { skipped++; continue; }
+        if (match) {
+          id = match.id; merged++;
+          statements.push(db.prepare(`UPDATE crm_contacts SET first_name=CASE WHEN first_name='' THEN ?3 ELSE first_name END, last_name=CASE WHEN last_name='' THEN ?4 ELSE last_name END, email=CASE WHEN email='' THEN ?5 ELSE email END, phone=CASE WHEN phone='' THEN ?6 ELSE phone END, company=CASE WHEN company='' THEN ?7 ELSE company END, notes=CASE WHEN ?8='' OR instr(notes, ?8)>0 THEN notes WHEN notes='' THEN ?8 ELSE notes || char(10) || char(10) || ?8 END, updated_at=?9 WHERE owner_id=?1 AND id=?2`).bind(ownerId, id, row.firstName, row.lastName, row.email, row.phone, row.company, row.notes, now));
+        } else {
+          id = crypto.randomUUID(); created++;
+          statements.push(db.prepare("INSERT INTO crm_contacts (id, owner_id, client_id, first_name, last_name, email, phone, company, source, notes, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?11)").bind(id, ownerId, clientId, row.firstName, row.lastName, row.email, row.phone, row.company, row.source || "import", row.notes, now));
+        }
+        if (e && !seenEmail.has(e)) seenEmail.set(e, id);
+        if (p && !seenPhone.has(p)) seenPhone.set(p, id);
+        for (const tag of tags) statements.push(db.prepare("INSERT INTO crm_contact_tags (owner_id, contact_id, tag, created_at) SELECT ?1,?2,?3,?4 WHERE NOT EXISTS (SELECT 1 FROM crm_contact_tags WHERE owner_id=?1 AND contact_id=?2 AND lower(tag)=lower(?3))").bind(ownerId, id, tag, now));
+      }
+      for (let i = 0; i < statements.length; i += 50) await db.batch(statements.slice(i, i + 50));
+      return Response.json({ ok: true, created, merged, skipped, invalid });
+    }
+    if (action === "mergeContacts") {
+      // Merge duplicates (24 Nov): everything linked to the duplicates (pipeline cards, notes, tags, flags, bookings,
+      // automations, outreach, forms, calls, proposals) moves onto the kept contact, then the duplicates are deleted.
+      const primaryId = clean(body.primaryId, 80);
+      const otherIds = Array.isArray(body.ids) ? [...new Set(body.ids.map((x: unknown) => clean(x, 80)).filter((x) => x && x !== primaryId))].slice(0, 20) : [];
+      if (!primaryId || !otherIds.length) return reply("Choose the contact to keep and at least one duplicate.");
+      const ids = [primaryId, ...otherIds];
+      type Row = { id: string; client_id: string | null; first_name: string; last_name: string; email: string; phone: string; company: string; source: string; notes: string; created_at: string; updated_at: string };
+      const found = ((await db.prepare(`SELECT id, client_id, first_name, last_name, email, phone, company, source, notes, created_at, updated_at FROM crm_contacts WHERE owner_id=?1 AND id IN (${ids.map((_, n) => `?${n + 2}`).join(",")})`).bind(ownerId, ...ids).all<Row>()).results || []);
+      const primary = found.find((row) => row.id === primaryId);
+      const others = found.filter((row) => row.id !== primaryId).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+      if (!primary || !others.length) return reply("Those contacts are no longer available.", 404);
+      // Never merge across accounts — each sub-account's contacts stay private to it.
+      if (others.some((row) => (row.client_id || "") !== (primary.client_id || ""))) return reply("Only contacts in the same account can be merged.");
+      const group = [primary, ...others];
+      const picks = body.fields && typeof body.fields === "object" ? body.fields as Record<string, unknown> : {};
+      const pick = (key: "first_name" | "last_name" | "email" | "phone" | "company" | "source") => {
+        const chosen = typeof picks[key] === "string" ? String(picks[key]) : "";
+        if (chosen && group.some((row) => row[key] === chosen)) return chosen; // only values that already exist on one of the contacts
+        return primary[key] || group.map((row) => row[key]).find(Boolean) || "";
+      };
+      const notes = [...new Set(group.map((row) => String(row.notes || "").trim()).filter(Boolean))].join("\n\n").slice(0, 8000);
+      const createdAt = group.map((row) => row.created_at).filter(Boolean).sort()[0] || primary.created_at;
+      const run = async (sql: string, ...args: unknown[]) => { try { await db.prepare(sql).bind(...args).run(); } catch { /* table not created yet on this database — nothing to move */ } };
+      await db.prepare(tagTableSql).run(); await db.prepare(flagTableSql).run();
+      for (const dup of others) {
+        const d = dup.id;
+        await run("UPDATE crm_opportunities SET contact_id=?2, updated_at=?4 WHERE owner_id=?1 AND contact_id=?3", ownerId, primaryId, d, now);
+        await run("UPDATE crm_activities SET contact_id=?2 WHERE owner_id=?1 AND contact_id=?3", ownerId, primaryId, d);
+        await run("INSERT INTO crm_contact_tags (owner_id, contact_id, tag, created_at) SELECT t.owner_id, ?2, t.tag, t.created_at FROM crm_contact_tags t WHERE t.owner_id=?1 AND t.contact_id=?3 AND NOT EXISTS (SELECT 1 FROM crm_contact_tags k WHERE k.owner_id=?1 AND k.contact_id=?2 AND lower(k.tag)=lower(t.tag))", ownerId, primaryId, d);
+        await run("DELETE FROM crm_contact_tags WHERE owner_id=?1 AND contact_id=?2", ownerId, d);
+        await run("INSERT OR IGNORE INTO crm_flags (owner_id, kind, ref_id, flag, created_at) SELECT owner_id, kind, ?2, flag, created_at FROM crm_flags WHERE owner_id=?1 AND kind='contact' AND ref_id=?3", ownerId, primaryId, d);
+        await run("DELETE FROM crm_flags WHERE owner_id=?1 AND kind='contact' AND ref_id=?2", ownerId, d);
+        for (const table of ["crm_automation_events", "crm_automation_notifications", "form_submission_log", "outreach_replies", "onboarding_sessions", "proposals", "sched_bookings", "voice_calls"])
+          await run(`UPDATE ${table} SET contact_id=?2 WHERE owner_id=?1 AND contact_id=?3`, ownerId, primaryId, d);
+        // Tables with one-row-per-contact rules: move what fits, then tidy what would clash.
+        await run("UPDATE OR IGNORE crm_automation_runs SET contact_id=?2 WHERE owner_id=?1 AND contact_id=?3", ownerId, primaryId, d);
+        await run("UPDATE crm_automation_runs SET status='cancelled', contact_id=?2 WHERE owner_id=?1 AND contact_id=?3", ownerId, primaryId, d);
+        await run("UPDATE OR IGNORE outreach_enrollments SET contact_id=?2 WHERE owner_id=?1 AND contact_id=?3", ownerId, primaryId, d);
+        // Left over = the same campaign on both contacts: keep the send history but make sure it can never send again.
+        await run("UPDATE outreach_enrollments SET status='stopped' WHERE owner_id=?1 AND contact_id=?2 AND status IN ('active','paused')", ownerId, d);
+        await run("UPDATE OR IGNORE email_campaign_recipients SET contact_id=?2 WHERE owner_id=?1 AND contact_id=?3", ownerId, primaryId, d);
+        await run("DELETE FROM email_campaign_recipients WHERE owner_id=?1 AND contact_id=?2", ownerId, d);
+      }
+      await db.batch([
+        db.prepare("UPDATE crm_contacts SET first_name=?3, last_name=?4, email=?5, phone=?6, company=?7, source=?8, notes=?9, created_at=?10, updated_at=?11 WHERE owner_id=?1 AND id=?2").bind(ownerId, primaryId, pick("first_name"), pick("last_name"), pick("email").toLowerCase(), pick("phone"), pick("company"), pick("source") || "manual", notes, createdAt, now),
+        ...others.map((dup) => db.prepare("DELETE FROM crm_contacts WHERE owner_id=?1 AND id=?2").bind(ownerId, dup.id)),
+      ]);
+      return Response.json({ ok: true, id: primaryId, merged: others.length });
     }
     if (action === "deleteContacts" || action === "tagContacts" || action === "flagContacts") {
       const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map((x: unknown) => clean(x, 80)).filter(Boolean))].slice(0, 500) : [];
