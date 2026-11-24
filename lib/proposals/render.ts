@@ -118,7 +118,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
       repeat: '<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>',
       mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
       chat: '<path d="M4 18l1.5-4A8 8 0 1 1 9 19z"/><path d="M9 10h6M9 13h4"/>',
-      gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+      gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
       check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
       clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
       plus: '<path d="M12 5v14M5 12h14"/>',
@@ -265,7 +265,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     switch (slide.kind) {
       case "cover": return `<section class="slide cover" id="s-${attr(slide.id)}"><div class="in">
         ${agencyLogo ? `<img class="agency" src="${attr(agencyLogo)}" alt="F2B Media">` : `<b class="agency-t">F2B·MEDIA</b>`}
-        <div class="cover-panel a">${logo ? `<img class="client-logo" src="${attr(logo)}" alt="${attr(brand.businessName)}"${edit ? ` data-img="${attr(slide.id)}|brand.logo"` : ""}>` : ""}${t(slide, "eyebrow", "p", "eyebrow")}<h1>${t(slide, "title")} ${t(slide, "highlight", "span", "hl")}</h1>${t(slide, "subtitle", "p", "sub")}<span class="gears">${icon("gear")}${icon("gear")}</span></div>
+        <div class="cover-panel a">${logo ? `<img class="client-logo" src="${attr(logo)}" alt="${attr(brand.businessName)}"${edit ? ` data-img="${attr(slide.id)}|brand.logo"` : ""}>` : ""}${t(slide, "eyebrow", "p", "eyebrow")}<h1>${t(slide, "title")} ${t(slide, "highlight", "span", "hl")}</h1>${t(slide, "subtitle", "p", "sub")}</div>
         ${desktop(browser(pic(slide, "brand.screenshotDesktop", desktopShot)), "cover-mac a d2")}
         <small class="copy">© copyright · www.f2bmedia.com</small></div></section>`;
       case "goal": return `<section class="slide goal" id="s-${attr(slide.id)}"><div class="in">
@@ -417,8 +417,6 @@ h1,h2,b{font-weight:800}
 .cover h1{font-size:76u;line-height:1.12}
 .cover .hl{display:block}
 .cover .sub{margin-top:30u;font-size:24u;color:#c7cbd4;font-weight:500}
-.gears{position:absolute;left:80u;bottom:90u;display:flex;color:var(--accent);filter:brightness(1.3)}
-.gears svg{width:80u;height:80u;stroke-width:2.6}.gears svg+svg{width:52u;height:52u;margin:-16u 0 0 -8u}
 .cover-mac{position:absolute;left:740u;top:230u;width:800u}
 .agency{position:absolute;right:60u;top:46u;height:46u;object-fit:contain}
 .agency-t{position:absolute;right:60u;top:46u;color:var(--accent);font-size:28u;letter-spacing:.1em}
