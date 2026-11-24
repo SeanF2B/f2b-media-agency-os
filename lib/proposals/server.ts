@@ -319,7 +319,7 @@ function collectImages(html: string, base: URL) {
   if (og) found.push(abs(og));
   for (const match of html.matchAll(/<img\b[^>]*>/gi)) {
     const tag = match[0];
-    if (/logo|icon|avatar|sprite|pixel|badge|emoji|spinner|loader/i.test(tag)) continue;
+    if (/logo|icon|avatar|sprite|pixel|badge|emoji|spinner|loader|artist|staff|team|portrait|headshot|profile|author|founder|owner|about-me|meet-/i.test(tag)) continue; // staff photos never become ad or post images
     const srcset = tag.match(/\s(?:data-)?srcset=["']([^"']+)["']/i)?.[1];
     const best = srcset ? srcset.split(",").map((part) => part.trim()).sort((a, b) => (parseInt(b.split(/\s+/)[1] || "0", 10) || 0) - (parseInt(a.split(/\s+/)[1] || "0", 10) || 0))[0] : "";
     const src = best || tag.match(/\s(?:data-src|data-lazy-src|src)=["']([^"']+)["']/i)?.[1] || "";
