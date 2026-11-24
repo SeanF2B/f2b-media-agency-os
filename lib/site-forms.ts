@@ -116,7 +116,19 @@ export const SERVICE_ESTIMATES: Record<string, number> = {
   "power washing": 300, "driveway & patio cleaning": 350, "window cleaning": 120, "exterior cleaning": 400,
   "handyman job": 250, tattoo: 250, "bridal makeup": 450, makeup: 120, electrical: 400,
 };
-export const GENERIC_JOB = /^(get in touch|contact( us| form)?|general enquiry|website enquiry|enquiry|enquire|free quote|quote( request)?|request a quote|book(ing)?|something else|other)$/i;
+export const GENERIC_JOB = /\b(get in touch|contact|enquir\w*|quote|book\w*|consult\w*|hero|footer|form|lead)\b|^(something else|other|website|home)$/i;
+/** Value picked from a form answer (e.g. Red Island's "Design and delivery"), before the per-service fallback. */
+export const ANSWER_ESTIMATES: Record<string, number> = {
+  "design only": 3000, "design and delivery": 15000, "not sure yet": 6000, "one-off self-build": 20000, "bought off-plan": 10000,
+  "whole house": 25000, "main living spaces": 12000, "joinery and storage": 8000, "kitchen & living": 12000, "kitchen and living": 12000,
+  "bedrooms & bathrooms": 8000, "bedroom suite": 8000, "the whole home": 25000, "full renovation": 15000, "interior revamp": 6000,
+  "extension build": 10000, "renovation / extension": 15000, "new build": 20000, "every room": 20000, "key living areas": 10000,
+  "ground floor": 12000, "refurbishment": 8000, "reconfiguration": 12000,
+};
+export function answerEstimate(settings: FormSettings | null, answers: Array<[string, string]>): number {
+  for (const [, a] of answers) { const k = a.trim().toLowerCase(); const own = settings?.estimates?.[k]; if (typeof own === "number" && own > 0) return own; if (ANSWER_ESTIMATES[k]) return ANSWER_ESTIMATES[k]; }
+  return 0;
+}
 export function serviceFrom(...texts: string[]): string {
   for (const t of texts) { if (!t) continue; for (const [re, label] of SERVICE_PATTERNS) if (re.test(t)) return label; }
   return "";

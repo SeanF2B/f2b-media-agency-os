@@ -13,7 +13,7 @@ import { leadSourceLabel } from "@/lib/lead-attribution";
 import { readMarketingAttribution, readSubmittedMarketingAttribution, renderMarketingAttributionFields } from "@/lib/marketing-attribution.js";
 import { logFormSubmission, summarizeFormAnswers } from "@/lib/form-submission-log";
 import { emailBusiness, siteForClient } from "@/worker/site-lead";
-import { formSettingsFor } from "@/lib/site-forms";
+import { formSettingsFor, GENERIC_JOB, serviceFrom, serviceEstimate, answerEstimate } from "@/lib/site-forms";
 
 export const dynamic = "force-dynamic";
 type Field = MarketingField & { label?: string; description?: string; placeholder?: string; defaultValue?: string; step?: number };
@@ -355,8 +355,22 @@ export async function POST(request: Request) {
             return [String(field.label || "").replace(/[?:*]+$/, "").trim(), value] as [string, string];
           }).filter(([label, value]) => label && value && !skip.test(label) && !/^https?:\/\//.test(value)).slice(0, 12);
           const channel = leadSourceLabel({ gclid: attribution.gclid, gbraid: attribution.gbraid, wbraid: attribution.wbraid, msclkid: attribution.msclkid, utm_source: attribution.utm_source, utm_medium: attribution.utm_medium, referrer: attribution.f2b_ref }, "") || attribution.utm_source || (attribution.f2b_ref ? "Referral" : "Direct");
+          // Same card / notes / email layout as website leads: service (not the form name), rough value, location, description.
+          const answerRows = rows.filter(([l]) => !/message|details|notes/i.test(l));
+          const service = (!GENERIC_JOB.test(asset.name) && asset.name) || serviceFrom(pageUrl.replace(/^https?:\/\/[^/]+/, ""), ...answerRows.map(([, v]) => v)) || asset.name;
+          const estimate = answerEstimate(cfg, answerRows) || serviceEstimate(cfg, service);
+          const oppId = (complete as { crm?: { opportunityId?: string } }).crm?.opportunityId;
+          if (oppId) {
+            const loc = answerRows.find(([q]) => /where is|location|area|town|county|address|eircode/i.test(q));
+            const notes = ["Contact details", `Name: ${summary.name || ""}`, summary.phone && `Phone: ${summary.phone}`, summary.email && `Email: ${summary.email}`, "", "Job details",
+              estimate ? `Est. value: €${estimate.toLocaleString("en-IE")} (rough)` : "", `Service: ${service}`, loc ? `Location: ${loc[1]}` : "",
+              ...answerRows.filter((r) => r !== loc).map(([q, v]) => `${q}: ${v}`), summary.message ? `\nDescription:\n${summary.message}` : "", "", `Source: ${channel}`, pageUrl && `Page: ${pageUrl}`]
+              .filter((x) => typeof x === "string").join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 4000);
+            await env.DB.prepare("UPDATE crm_opportunities SET project_type=?1, title=CASE WHEN ?2<>'' THEN ?2 ELSE title END, value=CASE WHEN value>0 THEN value ELSE ?3 END, notes=CASE WHEN COALESCE(notes,'')='' THEN ?4 ELSE notes END WHERE id=?5 AND owner_id=?6")
+              .bind(service.slice(0, 120), String(summary.name || "").slice(0, 200), estimate, notes, oppId, asset.owner_id).run().catch(() => undefined);
+          }
           await emailBusiness(env as never, site, { ownerId: asset.owner_id, to: cfg?.notify?.length ? cfg.notify : site.notify, idempotencyKey: `os-form/${asset.id}/${id}`, replyTo: summary.email || undefined,
-            mail: { kind: "quote", job: asset.name, answers: rows.filter(([l]) => !/message|details|notes/i.test(l)), urgency: "", property: "", town: "", details: summary.message, name: summary.name || "New lead", phone: summary.phone, email: summary.email, photos: [], channel, page: pageUrl, when: now } });
+            mail: { kind: "quote", job: service, estimate, answers: rows.filter(([l]) => !/message|details|notes/i.test(l)), urgency: "", property: "", town: "", details: summary.message, name: summary.name || "New lead", phone: summary.phone, email: summary.email, photos: [], channel, page: pageUrl, when: now } });
         }
       } catch (error) { console.error("OS form lead email failed", error instanceof Error ? error.message : error); }
     }

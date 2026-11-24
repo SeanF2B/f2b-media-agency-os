@@ -8,7 +8,7 @@
 import { logFormSubmission } from "../lib/form-submission-log";
 import { leadSourceLabel } from "../lib/lead-attribution";
 import { logSystemEmail } from "../lib/email-log";
-import { estimateFor, formSettingsFor, GENERIC_JOB, serviceFrom, serviceEstimate } from "../lib/site-forms";
+import { estimateFor, formSettingsFor, GENERIC_JOB, serviceFrom, serviceEstimate, answerEstimate } from "../lib/site-forms";
 
 type Env = Cloudflare.Env & { DB?: D1Database; BUCKET?: R2Bucket; RESEND_API_KEY?: string; TASK_NOTIFICATION_FROM?: string };
 
@@ -205,7 +205,7 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
     ]).then(() => { stage = { id: ids[0], pipeline_id: pid }; }).catch((e) => console.error("Auto pipeline failed", site.clientId, e instanceof Error ? e.message : e));
   }
 
-  const estimate = (jobType ? estimateFor(formCfg, jobType) : 0) || serviceEstimate(formCfg, job);
+  const estimate = (jobType ? estimateFor(formCfg, jobType) : 0) || answerEstimate(formCfg, answers) || serviceEstimate(formCfg, job);
   const now = new Date().toISOString();
   const existing = await db.prepare("SELECT id FROM crm_contacts WHERE owner_id=?1 AND client_id=?2 AND ((?3<>'' AND lower(email)=?3) OR phone=?4 OR phone=?5) ORDER BY updated_at DESC LIMIT 1").bind(owner, site.clientId, email, phone, phoneRaw).first<{ id: string }>();
   const contactId = existing?.id || crypto.randomUUID();
@@ -299,6 +299,14 @@ export async function emailBusiness(env: Env, site: SiteConfig, o: { ownerId: st
 }
 /** Admin "send test lead": the full real flow (contact, pipeline card, branded email filed in the client's own
  * Conversations / System emails) but the email goes only to the agency test inbox and the card is tagged TEST. */
+/** Any other lead path in the OS (builder pages, OS forms) saves through here so every sub-account gets the same card, notes and email. */
+export async function saveSiteLead(env: Env, clientId: string, body: Record<string, unknown>) {
+  const site = await resolveSite(env, new URL(`https://x/?client=${encodeURIComponent(clientId)}`));
+  if (!site || !env.DB) return { ok: false, error: "unknown_site" } as Record<string, unknown>;
+  const res = await saveLead(new Request("https://x/internal/site-lead", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }), env, site);
+  return await res.json().catch(() => ({ ok: false })) as Record<string, unknown>;
+}
+
 export async function runTestLead(env: Env, clientId: string, toClient = false) {
   const site = await resolveSite(env, new URL(`https://x/?client=${encodeURIComponent(clientId)}`));
   if (!site || !env.DB) return { ok: false, error: "unknown_site" };

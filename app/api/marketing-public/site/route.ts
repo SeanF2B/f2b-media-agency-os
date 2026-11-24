@@ -8,7 +8,7 @@ import { consumeMarketingSubmissionRateLimit } from "@/lib/marketing-public-rate
 import { logFormSubmission } from "@/lib/form-submission-log";
 import { leadSourceLabel, readSubmittedTouch } from "@/lib/lead-attribution";
 import { formSettingsFor } from "@/lib/site-forms";
-import { emailBusiness, siteForClient } from "../../../../worker/site-lead";
+import { emailBusiness, siteForClient, saveSiteLead } from "../../../../worker/site-lead";
 
 export const dynamic = "force-dynamic";
 const CLIENT_RE = /^[\w-]{6,80}$/;
@@ -72,6 +72,14 @@ async function siteFormLead(request: Request, c: string) {
   let visits = "";
   try { const list = JSON.parse(String(form.get("history") || "[]")); if (Array.isArray(list)) visits = list.slice(-20).map((v: { t?: string; p?: string }) => `${String(v.t || "").slice(0, 16)}  ${String(v.p || "").slice(0, 120)}`).join("\n"); } catch { /* optional */ }
   if (name.length < 2 || phone.replace(/[^0-9+]/g, "").length < 7) return ok(400);
+  // Same pipeline card, notes and lead email as every other sub-account's website (worker/site-lead).
+  try {
+    const touch = readSubmittedTouch((key) => String(form.get(key) || ""));
+    const ans: Record<string, string> = {};
+    answers.split("\n").map((row) => row.trim()).filter((row) => row && !/^(Form|Booked from|Page|Ref|Pages viewed):?/i.test(row)).forEach((row) => { const at = row.search(/[?:]/); if (at > 0) ans[row.slice(0, at + 1).replace(/:$/, "").trim().slice(0, 80)] = row.slice(at + 1).trim().slice(0, 200); });
+    const out = await saveSiteLead(env as never, c, { kind: "quote", name, phone, email, message, answers: ans, page, submissionId: ref || crypto.randomUUID(), service: s("form_name", 80), attribution: touch });
+    if (out.ok) return ok();
+  } catch (error) { console.error("site lead relay", error instanceof Error ? error.message : error); }
   const db = env.DB!;
   const acct = await db.prepare("SELECT owner_id FROM client_accounts WHERE client_id=?1").bind(c).first<{ owner_id: string }>();
   if (!acct) return ok(404);
