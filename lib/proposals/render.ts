@@ -162,7 +162,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         <div class="gad-sitelinks">${((model === "appointments" ? [["Book an appointment", "Choose a time that suits you"], [tc(services[0] || "Our work"), "See our latest work"], ["Prices", "Clear, upfront pricing"], ["Reviews", "What our customers say"]] : [["Get a free quote", "Quick reply, no obligation"], [tc(services[0] || "Our services"), "See recent jobs"], ["About us", "Local, insured and trusted"], ["Reviews", "What our customers say"]]) as Array<[string, string]>).map(([h, dsc]) => `<span><b>${esc(h)}</b><small>${esc(dsc)}</small></span>`).join("")}</div>
         <div class="gad-loc">${icon("pin")}<span>${esc(area ? `${area}` : domain)}</span><i>·</i><b class="gad-open">Open today</b>${icon("phone")}<span>Call</span></div></div>
       <div class="serp-also">People also search for</div>
-      ${keywords.slice(1, 5).map((_: string, index: number) => `<div class="serp-row" style="--d:${index}">${icon("search")}<span>${kw(index + 1)}</span></div>`).join("")}
+      ${keywords.slice(1, 3).map((_: string, index: number) => `<div class="serp-row" style="--d:${index}">${icon("search")}<span>${kw(index + 1)}</span></div>`).join("")}
     </div></div>`;
   };
   /** A realistic Facebook / Instagram feed ad in their branding, promoting one of their services with an offer. */
@@ -707,6 +707,11 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .gad-call{margin:4u 0 0!important;font-size:13.5u!important;color:#4d5156}.gad-snip{margin:2u 0 0!important;font-size:13.5u!important}.gad-snip b{font-weight:600;color:#202124}
 .gad-sitelinks{display:grid;grid-template-columns:1fr 1fr;gap:6u 26u;margin-top:10u;border-top:1px solid #eef0f3;padding-top:9u}.gad-sitelinks span{display:flex;flex-direction:column}.gad-sitelinks b{color:#1a0dab;font-weight:500;font-size:15u}.gad-sitelinks small{font-size:12.5u;color:#4d5156}
 .gad-loc{display:flex;align-items:center;gap:6u;margin-top:9u;font-size:13u;color:#4d5156}.gad-loc svg{width:14u;height:14u}.gad-loc i{font-style:normal}.gad-open{color:#188038;font-weight:600;margin-right:12u}
+.serp .serp-box{width:90%;padding:4u 0 8u}.serp .serp-q{padding:9u 20u;font-size:18u}.serp .gad{padding:10u 20u 10u}
+.serp .gad p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13u;line-height:1.45;margin:2u 0}
+.serp .gad-h{font-size:19u}.serp .gad-sitelinks{margin-top:7u;padding-top:7u;gap:4u 24u}.serp .gad-sitelinks b{font-size:14u}.serp .gad-sitelinks small{font-size:11.5u}.serp .gad-loc{margin-top:6u}
+.serp .gad-imgasset{top:34u;width:104u;height:104u}.serp .gad-imgasset~.gad-h,.serp .gad-imgasset~p{margin-right:120u}
+.serp .serp-row{padding:6u 20u;font-size:15u}.serp .serp-also{padding:7u 20u 0}
 .serp-also{font-size:13u;font-weight:700;color:#202124;padding:10u 22u 2u}
 /* Meta / Instagram feed ad in their branding */
 .ad{height:100%;display:flex;flex-direction:column;background:#fff;padding-top:44u;color:#050505}
