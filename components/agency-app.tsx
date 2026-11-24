@@ -32,7 +32,7 @@ import { SourceIcon } from "@/components/source-icon";
 import { clientCountry, clientCurrency } from "@/lib/client-locale";
 import { CampaignPicker } from "@/components/campaign-picker";
 import { setFocusClient, useFocusClient } from "@/lib/focus-client";
-import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
+import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
 import { AGENCY_ROLES, SUB_ACCOUNT_ROLES, SUB_ACCOUNT_PAGES, SUB_ACCOUNT_PERMISSION_KEYS, ROLE_DESCRIPTIONS, VIEWABLE_PAGES, isSubAccountRole, isAiTeammate, fullTeamPermissions, getMemberPermissions, getTeamPermissions, type TeamPermissions } from "@/lib/access-permissions";
 import { canOpenPage } from "@/lib/sidebar-access";
 import { canViewAiAssignedTask, getAiTaskStage, isAiAssignedTask, isCompletedAiTask } from "@/lib/ai-task-access";
@@ -329,9 +329,29 @@ function ScopeSearch({ value, onChange, onEnter }: { value: string; onChange: (v
 }
 const matchesClient = (client: Client, query: string) => !query.trim() || `${client.name} ${client.company || ""}`.toLowerCase().includes(query.trim().toLowerCase());
 
+/** Phones: open the account/client menu right under the real top bar (its height changes with the iPhone notch/safe area). */
+function usePhoneMenuUnderBar(open: boolean, rootRef: { current: HTMLDivElement | null }) {
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const root = rootRef.current; const bar = root?.closest(".tn-bar"); const menu = root?.querySelector<HTMLElement>(".client-scope-menu");
+      if (!bar || !menu) return;
+      if (window.innerWidth > 600) { menu.style.removeProperty("top"); menu.style.removeProperty("max-height"); return; }
+      const bottom = Math.round(bar.getBoundingClientRect().bottom);
+      const viewH = Math.round(window.visualViewport?.height || window.innerHeight);
+      menu.style.setProperty("top", `${bottom + 4}px`, "important");
+      menu.style.setProperty("max-height", `${Math.max(220, Math.min(560, viewH - bottom - 24))}px`, "important");
+    };
+    place();
+    window.addEventListener("resize", place); window.visualViewport?.addEventListener("resize", place);
+    return () => { window.removeEventListener("resize", place); window.visualViewport?.removeEventListener("resize", place); };
+  }, [open, rootRef]);
+}
+
 function ClientScopePicker({ value, clients, onChange, allowAgency = true }: { value: string; clients: Client[]; onChange: (id: string) => void; allowAgency?: boolean }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  usePhoneMenuUnderBar(open, rootRef);
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent | KeyboardEvent) => { if (event instanceof KeyboardEvent ? event.key === "Escape" : !rootRef.current?.contains(event.target as Node)) setOpen(false); };
@@ -360,6 +380,7 @@ function ClientFocusPicker({ clients }: { clients: Client[] }) {
   const [value, setValue] = useState("");
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  usePhoneMenuUnderBar(open, rootRef);
   useFocusClient(setValue);
   useEffect(() => {
     if (!open) return;
