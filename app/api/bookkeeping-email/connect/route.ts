@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // Starts Gmail sign-in for a Bookkeeping inbox. Google returns to the shared /api/google-ads/callback (state "gmail:<scope>:<nonce>").
 export async function GET(request: Request) {
   const scope = (new URL(request.url).searchParams.get("scope") || "agency").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) || "agency";
-  const back = (status: string) => Response.redirect(new URL(`/?page=Bookkeeping&gmailConnection=${status}`, request.url), 302);
+  const back = (status: string) => Response.redirect(new URL(`/?page=Integrations&gmailConnection=${status}`, request.url), 302);
   const user = await getChatGPTUser();
   if (!user) return back("sign-in-required");
   if (!gmailOAuthReady()) return back("not-configured");

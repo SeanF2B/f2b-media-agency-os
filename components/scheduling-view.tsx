@@ -1330,7 +1330,7 @@ function StaffHoursPanel({ data: base, scopeClientId, sample, periodStart = "", 
       <div className="earn"><small>Staff pay</small><b>{money(tot.earn)}</b><em>+{money(tot.earnS)} when scheduled work is done</em></div>
       <div className="profit"><small>Business profit <span className="admin-badge" title="Only admins see this">ADMIN</span></small><b>{money(tot.rev - tot.earn)}</b><em>{tot.rev > 0 ? `${Math.round(((tot.rev - tot.earn) / tot.rev) * 100)}% of earned · ` : ""}+{money(Math.max(0, tot.sched - tot.earnS))} scheduled</em></div>
     </div>
-    <div className="sch-earn-split"><span>Standard split</span>{editStd ? <PayEditor value={std} onSave={(v) => void saveStd(v)} onCancel={() => setEditStd(false)} /> : <button type="button" className="sch-earn-chip" onClick={() => setEditStd(true)}>{std.payType === "commission" ? `Staff ${std.payRate}% · Business ${100 - std.payRate}%` : std.payType === "hourly" ? `${money(std.payRate)} per hour` : "Set split"} ✎</button>}<small>Used for everyone unless you set their own.</small><span style={{ flex: 1 }} /><button type="button" className="sch-earn-chip" onClick={() => window.dispatchEvent(new CustomEvent("f2b-open-books-tab", { detail: "payslips" }))} title="Open Books → Payslips">🧾 Payslips →</button><button type="button" className="sch-earn-chip" disabled={!tot.earn} onClick={() => { if (sample) { setCoverMsg("Sample data — nothing added to Books."); return; } window.dispatchEvent(new CustomEvent("f2b-staff-pay-expense", { detail: { entries: rows.filter((r) => r.earned > 0).map((r) => ({ id: `staffpay-${r.p.id}-${ymd(range.a)}-${ymd(range.b)}`, description: `Staff pay · ${r.p.name.split("|")[0].trim()} · ${label}`, amount: r.earned, date: ymd(addDays(range.b, -1) < new Date() ? addDays(range.b, -1) : new Date()), clientId: data.scope || scopeClientId || "" })) } })); setCoverMsg(`Staff pay for ${label} sent to Books (Staff wages).`); }}>➕ Add pay to Books</button></div>
+    <div className="sch-earn-split"><span>Standard pay</span>{editStd ? <PayEditor value={std} onSave={(v) => void saveStd(v)} onCancel={() => setEditStd(false)} /> : <button type="button" className="sch-earn-chip" onClick={() => setEditStd(true)}>{std.payType === "commission" ? `Staff ${std.payRate}% · Business ${100 - std.payRate}%` : std.payType === "hourly" ? `Hourly only · ${money(std.payRate)}/h` : std.payType === "salary" ? `Salary · ${money(std.payRate)}/year` : "Set pay"} ✎</button>}<small>Commission split or hourly rate only. Used for everyone unless you set their own.</small><span style={{ flex: 1 }} /><button type="button" className="sch-earn-chip" onClick={() => window.dispatchEvent(new CustomEvent("f2b-open-books-tab", { detail: "payslips" }))} title="Open Books → Payslips">🧾 Payslips →</button><button type="button" className="sch-earn-chip" disabled={!tot.earn} onClick={() => { if (sample) { setCoverMsg("Sample data — nothing added to Books."); return; } window.dispatchEvent(new CustomEvent("f2b-staff-pay-expense", { detail: { entries: rows.filter((r) => r.earned > 0).map((r) => ({ id: `staffpay-${r.p.id}-${ymd(range.a)}-${ymd(range.b)}`, description: `Staff pay · ${r.p.name.split("|")[0].trim()} · ${label}`, amount: r.earned, date: ymd(addDays(range.b, -1) < new Date() ? addDays(range.b, -1) : new Date()), clientId: data.scope || scopeClientId || "" })) } })); setCoverMsg(`Staff pay for ${label} sent to Books (Staff wages).`); }}>➕ Add pay to Books</button></div>
     {coverMsg && <p className="sch-earn-note" role="status">{coverMsg}</p>}
     {cover && (() => { const person = data.staff.find((p) => p.id === cover.staffId); const a = new Date(`${cover.from}T00:00:00`).getTime(), z = addDays(new Date(`${cover.until}T00:00:00`), 1).getTime();
       const affected = data.bookings.filter((b) => b.status === "booked" && b.staffIds.includes(cover.staffId) && Date.parse(b.start) >= a && Date.parse(b.start) < z);
@@ -1378,7 +1378,7 @@ function StaffHoursPanel({ data: base, scopeClientId, sample, periodStart = "", 
 function PayEditor({ value, onSave, onCancel }: { value: { payType: "none" | "hourly" | "commission" | "salary"; payRate: number }; onSave: (v: { payType: "none" | "hourly" | "commission" | "salary"; payRate: number }) => void; onCancel: () => void }) {
   const [t, setT] = useState(value.payType === "none" ? "commission" : value.payType);
   const [rate, setRate] = useState(value.payRate ? String(value.payRate) : "");
-  return <span className="sch-pay-edit"><select value={t} onChange={(e) => setT(e.target.value as "hourly" | "commission" | "salary")}><option value="commission">% of price</option><option value="hourly">Per hour</option><option value="salary">Salary / year</option></select><input type="number" min={0} step="0.5" value={rate} placeholder={t === "hourly" ? "€/h" : t === "salary" ? "€/year" : "%"} onChange={(e) => setRate(e.target.value)} autoFocus /><button type="button" className="iv-btn ok" onClick={() => onSave({ payType: Number(rate) > 0 ? t : "none", payRate: Number(rate) || 0 })}>Save</button><button type="button" className="iv-btn" onClick={onCancel}>×</button></span>;
+  return <span className="sch-pay-edit"><select value={t} onChange={(e) => setT(e.target.value as "hourly" | "commission" | "salary")}><option value="commission">Commission split (% of price)</option><option value="hourly">Hourly rate only</option><option value="salary">Salary / year</option></select><input type="number" min={0} step="0.5" value={rate} placeholder={t === "hourly" ? "€/h" : t === "salary" ? "€/year" : "%"} onChange={(e) => setRate(e.target.value)} autoFocus /><button type="button" className="iv-btn ok" onClick={() => onSave({ payType: Number(rate) > 0 ? t : "none", payRate: Number(rate) || 0 })}>Save</button><button type="button" className="iv-btn" onClick={onCancel}>×</button></span>;
 }
 
 
@@ -1746,8 +1746,7 @@ export function StaffPaySettings({ staffId, scope = "", staffName = "", sample =
   const n = Number(rate) || 0;
   return <div className="ps-paysettings" aria-label={`Pay settings for ${staffName}`}>
     <div className="ps-pay-row">
-      <label className={`ps-switch ${kind === "commission" ? "on" : ""}`}><input type="checkbox" role="switch" checked={kind === "commission"} onChange={(e) => { setKind(e.target.checked ? "commission" : "hourly"); setRate(""); setOwnSplit(false); }} /><span className="ps-switch-track" aria-hidden="true"><i /></span><b>Paid by commission</b></label>
-      {kind !== "commission" && <div className="sch-seg" role="tablist" aria-label="Pay type">{(["hourly", "salary"] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => { setKind(k); setRate(""); }}>{k === "hourly" ? "Hourly" : "Salary"}</button>)}</div>}
+      <div className="sch-seg ps-paytype" role="tablist" aria-label="Pay type">{(["commission", "hourly", "salary"] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => { if (k === kind) return; setKind(k); setRate(""); setOwnSplit(false); }}>{k === "commission" ? "Commission split" : k === "hourly" ? "Hourly rate only" : "Salary"}</button>)}</div>
     </div>
     {kind === "commission" ? <div className="ps-pay-row">
       <label className="ps-check"><input type="checkbox" checked={!ownSplit} onChange={(e) => { setOwnSplit(!e.target.checked); setRate(""); }} /> Use the standard split{std.payType === "commission" ? ` (staff ${std.payRate}% · business ${100 - std.payRate}%)` : ""}</label>
@@ -1789,13 +1788,16 @@ function StdSplitEditor({ value, msg, onSave }: { value: PayRule; msg: string; o
   const [rate, setRate] = useState(String(value.payRate || ""));
   useEffect(() => { setT(value.payType === "hourly" ? "hourly" : "commission"); setRate(String(value.payRate || "")); }, [value.payType, value.payRate]);
   const n = Number(rate) || 0;
+  // Switching type clears the number so a 70% split never turns into €70 an hour by accident.
+  const pick = (next: "commission" | "hourly") => { if (next === t) return; setT(next); setRate(next === value.payType ? String(value.payRate || "") : ""); };
   return <div className="ps-std">
-    <select aria-label="Standard pay type" value={t} onChange={(e) => setT(e.target.value as "commission" | "hourly")}><option value="commission">Commission (% of price)</option><option value="hourly">Hourly rate</option></select>
-    <input type="number" aria-label={t === "hourly" ? "Euro per hour" : "Staff share %"} min={0} max={t === "commission" ? 100 : undefined} step={t === "hourly" ? "0.5" : "1"} value={rate} onChange={(e) => setRate(e.target.value)} />
-    <b>{t === "commission" ? (n > 0 && n <= 100 ? `Staff ${n}% · Business ${100 - n}%` : "% to staff") : "€ per hour"}</b>
-    <button type="button" className="secondary-button" disabled={!(n > 0) || (t === "commission" && n > 100)} onClick={() => onSave({ payType: t, payRate: n })}>Save split</button>
+    <select aria-label="Standard pay type" value={t} onChange={(e) => pick(e.target.value as "commission" | "hourly")}><option value="commission">Commission split (% of price)</option><option value="hourly">Hourly rate only</option></select>
+    {t === "hourly"
+      ? <label className="ps-inline">Hourly rate<span className="ps-cur">€</span><input type="number" aria-label="Hourly rate in euro" min={0} step="0.5" placeholder="15.00" value={rate} onChange={(e) => setRate(e.target.value)} /><small>per hour, no split</small></label>
+      : <label className="ps-inline">Staff share<input type="number" aria-label="Staff share %" min={1} max={100} step="1" placeholder="70" value={rate} onChange={(e) => setRate(e.target.value)} />%<small>{n > 0 && n <= 100 ? `Business keeps ${100 - n}%` : ""}</small></label>}
+    <button type="button" className="secondary-button" disabled={!(n > 0) || (t === "commission" && n > 100)} onClick={() => onSave({ payType: t, payRate: n })}>{t === "hourly" ? "Save hourly rate" : "Save split"}</button>
     {msg && <small className="bt-status">{msg}</small>}
-    <p className="muted">Used for anyone without their own pay setting.</p>
+    <p className="muted">{t === "hourly" ? "Staff are paid hours × this rate (hours from the task timer, or entered on the payslip). Used for anyone without their own pay setting." : "Used for anyone without their own pay setting."}</p>
   </div>;
 }
 
@@ -1822,7 +1824,7 @@ export function PayrollSettingsPanel({ scopeClientId, business }: { scopeClientI
     {err ? <p className="dh-muted">{err}</p> : !data || !employer ? <p className="dh-muted">Loading…</p> : <>
       <h4 className="ps-sub">Employer details (on every payslip)</h4>
       <PayrollEmployerForm value={{ ...employer, name: employer.name }} business={business} onSave={async (v) => { if (sample) return; const r = await api<{ employer: PayrollEmployer }>(scopeClientId, { action: "savePayrollEmployer", employer: v }); setEmployer(r.employer); }} />
-      <h4 className="ps-sub">Standard split</h4>
+      <h4 className="ps-sub">Standard pay</h4>
       <StdSplitEditor value={std} msg={stdMsg} onSave={async (v) => { setStd(v); if (sample) { setStdMsg("Sample data: nothing saved."); return; } try { await api(scopeClientId, { action: "saveDefaultPay", ...v }); setStdMsg("Saved."); } catch (e) { setStdMsg(errText(e, "Couldn't save.")); } }} />
       <h4 className="ps-sub">Staff pay</h4>
       <div className="ps-staff-list">{data.staff.map((p) => { const d = people[p.id]; return <div key={p.id} className="ps-staff-line">

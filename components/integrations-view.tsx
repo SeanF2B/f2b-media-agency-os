@@ -60,7 +60,7 @@ const integrationIcons: Record<string, string> = {
   dataforseo: "🔍", pagespeed: "⚡", wordpress: "🌐", "marketing-public": "🚀", gohighlevel: "🧩", "landing-hosting": "🪄", "revolut-payments": "💳", "stripe-payments": "💳",
 };
 
-export function IntegrationsView({ onNavigate, onApplyGoogleMatches, clients = [], setupSlot, team = [], scopeClientId = "" }: { onNavigate: (page: string) => void; onApplyGoogleMatches?: (matches: GooglePropertyMatch[]) => Promise<boolean>; clients?: Array<{ id: string; name: string; logo?: string } & Record<string, any>>; setupSlot?: ReactNode; team?: Array<{ id: string; name: string; role?: string; avatar?: string; isBot?: boolean; clientAccessIds?: string[] }>; /** A sub-account picked in the top bar: show only that business. */ scopeClientId?: string }) {
+export function IntegrationsView({ onNavigate, onApplyGoogleMatches, clients = [], setupSlot, bookkeepingSlot, team = [], scopeClientId = "" }: { onNavigate: (page: string) => void; onApplyGoogleMatches?: (matches: GooglePropertyMatch[]) => Promise<boolean>; clients?: Array<{ id: string; name: string; logo?: string } & Record<string, any>>; setupSlot?: ReactNode; /** Bank statement import + bookkeeping Gmail for the account in view (lives here, not in Books → Settings). */ bookkeepingSlot?: ReactNode; team?: Array<{ id: string; name: string; role?: string; avatar?: string; isBot?: boolean; clientAccessIds?: string[] }>; /** A sub-account picked in the top bar: show only that business. */ scopeClientId?: string }) {
   const [waFor, setWaFor] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
   const [linkMessage, setLinkMessage] = useState(() => { try { const m = sessionStorage.getItem("lp-msg") || ""; sessionStorage.removeItem("lp-msg"); return m; } catch { return ""; } });
@@ -153,6 +153,7 @@ export function IntegrationsView({ onNavigate, onApplyGoogleMatches, clients = [
     {scopeClientId ? <>
       <MessagingLaunchpad clients={clients} scopeClientId={scopeClientId} team={team} onNavigate={onNavigate} onOpenWhatsApp={(id) => setWaFor(id)} />
       {waFor !== null && <Suspense fallback={null}><WhatsAppSetup clients={clients.filter((c) => c.id === scopeClientId).map((c) => ({ id: c.id, name: c.name }))} initialClientId={waFor} onClose={() => setWaFor(null)} onLive={() => undefined} /></Suspense>}
+      {bookkeepingSlot}
     </> : !loading && !message && (() => {
       const keep = new Set(["google-ads", "meta-ads", "search-console", "ga4", "business-profile", "wordpress", "dataforseo", "google-calendar", "google-drive", "gmail-bookkeeping", "revolut-payments", "stripe-payments", "email-sending", "twilio"]);
       const shown = items.filter((item) => keep.has(item.id)).sort((a, b) => Number(a.status === "ready") - Number(b.status === "ready"));
@@ -173,6 +174,7 @@ export function IntegrationsView({ onNavigate, onApplyGoogleMatches, clients = [
         </article>)}</section>
         <MessagingLaunchpad clients={clients} team={team} onNavigate={onNavigate} onOpenWhatsApp={(id) => setWaFor(id)} />
         {waFor !== null && <Suspense fallback={null}><WhatsAppSetup clients={clients.map((c) => ({ id: c.id, name: c.name }))} initialClientId={waFor} onClose={() => setWaFor(null)} onLive={() => undefined} /></Suspense>}
+        {bookkeepingSlot}
       </>;
     })()}
   </main>;
