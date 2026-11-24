@@ -212,7 +212,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         const offer = appt ? "Book this month and your consultation is on us." : "Book a free quote this month — no obligation.";
         const intro = appt ? `It's been a while! Here's some of our latest work — we'd love to see you back at ${name}.` : `Here's some of our latest work — if there's a job on your list, we'd love to help.`;
         const em = `<div class="em2"><div class="em2-mail"><i>‹</i><b>${esc(subject)}</b><i>⋯</i></div><div class="em2-from"><span class="em-av">${esc(initials)}</span><span><b>${esc(name)}</b><small>to me · 9:41</small></span></div>
-          <div class="em2-hero">${photo(slide, "images.0", photoAt(0), "em2-img")}<div class="em2-shade"></div><div class="em2-logo">${logoMark()}</div><h4>${esc(headline)}</h4></div>
+          <div class="em2-bar">${logoMark()}</div><div class="em2-hero">${photo(slide, "images.0", photoAt(0), "em2-img")}<div class="em2-shade"></div><h4>${esc(headline)}</h4></div>
           <div class="em2-body"><p class="em2-hi">Hi [First Name],</p><p class="em2-p">${esc(intro)}</p>
           <p class="em2-sec">Our latest work</p><div class="em2-grid">${[1, 2, 3].map((n) => photo(slide, `images.${n}`, photoAt(n), "em2-cell")).join("")}</div>
           ${rating ? `<div class="em2-rate"><span class="rv-stars">${[0, 1, 2, 3, 4].map(() => `<i class="on">${icon("star")}</i>`).join("")}</span><b>${esc(rating[1])} from ${esc(rating[2])} Google reviews</b></div>` : `<ul class="em2-why">${why.map((x) => `<li>${icon("check")}${esc(x)}</li>`).join("")}</ul>`}
@@ -234,7 +234,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         </div>`;
       }
       case "calls": return `<div class="feed a d2">${phone(`<div class="callui"><small>Missed call · AI receptionist answered</small><span class="call-av call-bot">${botMark()}</span><b>${esc(name)}</b><em>On a call · 01:24</em><div class="wave">${[30, 60, 90, 50, 80, 40, 70, 95, 55, 35, 65, 45].map((h) => `<i style="height:${h}%"></i>`).join("")}</div><p>"Thursday at 10 works — I'll pop that in for you now."</p><span class="call-end">${icon("phone")}</span></div>`, "sm")}<span class="arrow">→</span><div class="sd-card call-card"><div class="sd-h">${icon("phone")}<b>New lead from a call</b><em>2 min ago</em></div><div class="call-row"><span>Caller</span><b>Mary O'Brien</b></div><div class="call-row"><span>Wants</span><b>${esc(tc(services[0] || "A quote"))}</b></div><div class="call-row"><span>Suggested</span><b>Thu 10:00 · awaiting your OK</b></div><div class="call-rec">${icon("phone")}<i></i><small>Recording · 3:12</small></div><p class="wa-note">Summary and recording saved to the CRM. Missed calls get an instant text back.</p></div></div>`;
-      case "dashboard": return marketingGraphic();
+      case "dashboard": return osPair(["Overview", "Opportunity value"], ["Overview", "Marketing"]);
       case "handover": return `<div class="hand a d2">
         <div class="hand-flow"><div class="hand-card old"><small>Today</small><b>${esc(domain)}</b><span>Current setup</span></div>
           <div class="hand-arrow"><i></i><i></i><i></i><em>${icon("repeat")}</em></div>
@@ -303,7 +303,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   /** Dashboard top: greeting, AI approvals / Team approvals / Appointment updates, quick actions, appointments. */
   const crmGraphic = () => osPair(["Overview", ""], ["Overview", ""]);
   /** Job-based: opportunity value by stage, recent enquiries and leads by source. Appointment-based: the team calendar, with staff hours & earnings on the phone. */
-  const pipelineGraphic = () => model === "appointments" ? osPair(["Scheduling", ""], ["Bookkeeping", "Staff hours", "Payslips"]) : osPair(["Overview", "Opportunity value"], ["Overview", "Opportunity value"]);
+  const pipelineGraphic = () => model === "appointments" ? osPair(["Overview", "Appointments"], ["Bookkeeping", "Staff hours", "Payslips"]) : osPair(["Overview", "Opportunity value"], ["Overview", "Opportunity value"]);
   /** Marketing: overall, organic, Google Ads (and email). */
   const marketingGraphic = () => osPair(["Overview", "Marketing"], ["Overview", "Marketing"]);
   const dashboardGraphic = (slide: Slide) => `<div class="dash a d2">
@@ -359,7 +359,13 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
           <div class="inv-to"><small>Billed to</small><b>Sarah Murphy</b></div>
           <div class="inv-lines">${lines.map(([nm, v]) => `<div><span>${esc(nm)}</span><b>${cur}${v}.00</b></div>`).join("")}<div class="inv-tot"><span>Total</span><b>${cur}${total}.00</b></div></div>
           <span class="inv-pay apple">Pay with Apple Pay</span><span class="inv-pay">Pay by bank or card</span><small class="inv-from">${esc(name)} · ${esc(domain)}</small></div>`;
-        const items: Array<[string, string]> = [[phone(invoice, "trio-phone"), "Invoices with your logo"], [phone(osFrame("Bookkeeping", "", "m", "Books", { open: ".client-tax-overview" }), "trio-phone"), "Income, expenses & tax estimate"], [phone(osFrame("Bookkeeping", "Staff hours", "m", "Payslips"), "trio-phone"), "Payslips for your team"]];
+        const ie = deckCurrency !== "GBP";
+        const pay: Array<[string, string]> = [["Hours worked", "38.5 hrs"], [model === "appointments" ? "Commission (70%)" : "Basic pay", `${cur}2,912.00`], [ie ? "PAYE" : "Income tax", `−${cur}318.40`], [ie ? "USC" : "National Insurance", `−${cur}96.10`], ...(ie ? [["PRSI", `−${cur}116.48`] as [string, string]] : [])];
+        const payslip = `<div class="inv pay"><div class="inv-head"><div class="inv-logo">${logoMark()}</div><span><b>Payslip</b><small>Nov 2026 · Week 47</small></span></div>
+          <div class="inv-to"><small>Employee</small><b>Elena Rossi</b><small>${ie ? "PPS" : "NI"} •••• 4821</small></div>
+          <div class="inv-lines">${pay.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}<div class="inv-tot"><span>Net pay</span><b>${cur}${ie ? "2,381.02" : "2,497.50"}</b></div></div>
+          <span class="inv-pay apple">Sent to Elena · PDF</span><small class="inv-from">${esc(name)} · made in one click from the hours tracked</small></div>`;
+        const items: Array<[string, string]> = [[phone(invoice, "trio-phone"), "Invoices with your logo"], [phone(osFrame("Bookkeeping", "", "m", "Books", { open: ".client-tax-overview" }), "trio-phone"), "Income, expenses & tax estimate"], [phone(payslip, "trio-phone"), "Payslips for your team"]];
         return `<section class="slide dashboard books trio-slide" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}${t(slide, "cardBody", "p", "lead trio-lead a")}
         <div class="trio">${items.map(([ph, cap], i) => `<div class="trio-item a" style="--d:${i + 1}">${ph}<span class="pill">${esc(cap)}</span></div>`).join("")}</div>${n}</div></section>`;
       }
@@ -689,7 +695,8 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .em2{height:100%;display:flex;flex-direction:column;background:#fff;padding-top:42u;font-size:13u;color:#111827}
 .em2-mail{display:flex;align-items:center;gap:8u;padding:4u 14u;font-size:12u}.em2-mail b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.em2-mail i{font-style:normal;color:#9ca3af}
 .em2-from{display:flex;align-items:center;gap:8u;padding:4u 14u 8u}.em2-from span:last-child{display:flex;flex-direction:column}.em2-from b{font-size:12u}.em2-from small{font-size:10u;color:#9ca3af}
-.em2-hero{position:relative;height:250u;flex:none;overflow:hidden}.em2 .slot.em2-img{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
+.em2-bar{background:var(--brand);display:flex;justify-content:center;align-items:center;height:62u;flex:none}.em2-bar .lg{max-height:50u;max-width:170u;object-fit:contain}
+.em2-hero{position:relative;height:210u;flex:none;overflow:hidden}.em2 .slot.em2-img{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
 .em2-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,0) 35%,rgba(0,0,0,.75));z-index:2}
 .em2-logo{position:absolute;top:12u;left:50%;transform:translateX(-50%);z-index:3}.em2-logo .lg{height:46u;max-width:150u;object-fit:contain;border-radius:6u}
 .em2-hero h4{position:absolute;left:16u;right:16u;bottom:14u;z-index:3;margin:0;color:#fff;font-family:Georgia,serif;font-weight:400;font-size:25u;line-height:1.12;text-align:center}
