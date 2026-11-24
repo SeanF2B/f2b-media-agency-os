@@ -4396,6 +4396,9 @@ function ClientTaxTracker({ client, onSave, taxSettings, range, rangeLabel = "Ye
   const household = books.household || "single", other = books.otherIncome || 0;
   const personalNow = estimatePersonalTax(country, Math.max(0, profit), other, household, taxSettings), personalYear = estimatePersonalTax(country, projectedProfit, other, household, taxSettings);
   const company = estimateCompanyTax(country, profit, taxSettings), companyYear = estimateCompanyTax(country, projectedProfit, taxSettings);
+  // Tax for the selected period (follows the date picker like every other tile): the period's profit at the year's effective rate.
+  const yearTax = books.businessType === "company" ? companyYear.tax : personalYear.total;
+  const periodTax = projectedProfit > 0 ? Math.max(0, periodProfit) * (yearTax / projectedProfit) : 0;
   const band = personalYear.bandLimit;
   const higherRateAmount = personalYear.higherRateAmount;
   const eur = (n: number) => money(n, bookCurrency);
@@ -4475,7 +4478,7 @@ function ClientTaxTracker({ client, onSave, taxSettings, range, rangeLabel = "Ye
   return <>
   <section className="panel client-tax client-tax-overview" aria-label="Books overview" data-admin="">
     <div className="client-tax-head"><div><p className="eyebrow">{cashEmoji} EXPENSES & TAX · {countryLabel.toUpperCase()} · {year}</p><h2>Overview</h2><p>{client.name} · {books.businessType === "company" ? "Company" : "Sole trader"} · tax estimate updates as you log income and expenses.</p></div>{periodPicker && <div className="overview-projection-date client-tax-date">{periodPicker}</div>}</div>
-    <div className="client-tax-stats"><div><small>Income · {periodName}</small><b>{eur(periodIncome)}</b></div><div><small>Expenses · {periodName}</small><b>{eur(periodExpenses)}</b></div><div><small>Ad spend · {periodName}</small><b>{eur(adSpend)}</b></div><div className="client-tax-wages"><small>Staff wages · {periodName}</small><b>{eur(wages)}</b></div><div><small>Taxable profit · {periodName}</small><b>{eur(periodProfit)}</b></div><div className="accent"><small>{books.businessType === "company" ? "Corporation tax so far" : "Tax so far"} · {year}</small><b>{eur(books.businessType === "company" ? company.tax : personalNow.total)}</b></div></div>
+    <div className="client-tax-stats"><div><small>Income · {periodName}</small><b>{eur(periodIncome)}</b></div><div><small>Expenses · {periodName}</small><b>{eur(periodExpenses)}</b></div><div><small>Ad spend · {periodName}</small><b>{eur(adSpend)}</b></div><div className="client-tax-wages"><small>Staff wages · {periodName}</small><b>{eur(wages)}</b></div><div><small>Taxable profit · {periodName}</small><b>{eur(periodProfit)}</b></div><div className="accent"><small>{books.businessType === "company" ? "Corporation tax" : "Tax"} · {periodName}</small><b>{eur(Math.round(periodTax))}</b></div></div>
     <div className="client-tax-section"><h3>🧾 Tax estimate · full year {year}</h3>
     {books.businessType === "sole_trader" ? <div className="client-tax-calc">
       <div className="client-tax-inputs">{country === "IE" && <label>Household<select value={household} onChange={(event) => save({ ...books, household: event.target.value as "single" | "joint" })}><option value="single">Single (standard band €44,000)</option><option value="joint">Married, one income (€53,000)</option></select></label>}<label>Other yearly income (e.g. a wage)<input inputMode="decimal" value={other ? other.toLocaleString("en-IE") : ""} placeholder="0" onChange={(event) => save({ ...books, otherIncome: Number(event.target.value.replace(/[^0-9.]/g, "")) || 0 })} /></label></div>
