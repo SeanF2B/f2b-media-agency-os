@@ -143,3 +143,8 @@ html body .app-shell.dark-mode .wa-seg button.on { background: #2c353c !importan
   html body.tasks-filters-open:has(.tasks-has-dock) .app-shell .pipeline-toolbar-filters::before { content: "Filters"; position: absolute; top: 14px; left: 16px; font-weight: 800; font-size: 16px; }
   html body.tasks-filters-open:has(.tasks-has-dock) .app-shell .pipeline-toolbar-filters > * { width: 100% !important; max-width: none !important; }
 }
+/* Cards never spill past their own edge: one flexible column, children shrink to fit */
+html body .app-shell .crm-kanban .crm-stage-body > .crm-opportunity { width: 100% !important; max-width: 100% !important; grid-template-columns: minmax(0, 1fr) !important; }
+html body .app-shell .crm-kanban .crm-opportunity > * { min-width: 0 !important; max-width: 100% !important; box-sizing: border-box; }
+html body .app-shell .crm-kanban .crm-card-metaline, html body .app-shell .crm-kanban .crm-card-metaline > * { min-width: 0 !important; max-width: 100% !important; width: auto !important; }
+html body .app-shell .crm-kanban .crm-card-icons { flex-wrap: wrap; overflow: hidden; }
