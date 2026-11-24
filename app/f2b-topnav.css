@@ -4269,5 +4269,5 @@ html body .app-shell .client-list > .client-list-add > button:hover { transform:
 .onb-payments-settings { margin-top: 18px; }
 
 /* Website lead: the customer's own words on the pipeline card (2 lines) and in full in the details pop-up. */
-.crm-card-msg { margin: 6px 0 2px; font-size: 13px; line-height: 1.4; color: var(--muted, #64748b); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.crm-card-msg { margin: 4px 0 0; font-size: 12px; line-height: 1.35; color: var(--muted, #64748b); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crm-detail-msg dd { white-space: pre-wrap; line-height: 1.5; }
