@@ -371,7 +371,7 @@ export function aiTeamData(name: string, model: BusinessModel = "jobs") {
 /** AI Reviews on the AI Team slide. */
 export function aiReviewsColumn(model: BusinessModel = "jobs") {
   const appt = model === "appointments";
-  return { title: "AI Reviews", body: `${appt ? "When an appointment is marked complete" : "When a job is marked won"} it asks how it went. Happy customers get your Google review link; unhappy ones get a private email so you can put it right.`, bullets: ["Asks every customer automatically", "Happy → Google review link", "Unhappy → private email to you", "Drafts every review reply"] };
+  return { title: "AI Reviews", body: `${appt ? "When an appointment is marked complete" : "When a job is marked won"} it asks how it went. Happy customers get your Google review link, unhappy ones get a private email so you can put it right, and it replies to every Google review for you.`, bullets: ["Asks every customer automatically", "Happy → Google review link", "Unhappy → private email to you", "Replies to every Google review"] };
 }
 /** The inbound AI call agent column on the AI Team slide. */
 export function aiCallColumn(model: BusinessModel = "jobs") {
@@ -424,7 +424,7 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
     }
   }
   for (const slide of slides) {
-    if (slide.kind === "aiteam" && Array.isArray(slide.data.columns)) slide.data.columns = slide.data.columns.map((col: any) => col && col.title === "AI Receptionist for calls" ? aiCallColumn(model) : col);
+    if (slide.kind === "aiteam" && Array.isArray(slide.data.columns)) slide.data.columns = slide.data.columns.map((col: any) => col && col.title === "AI Receptionist for calls" ? aiCallColumn(model) : col && col.title === "AI Reviews" && Array.isArray(col.bullets) && col.bullets[3] === "Drafts every review reply" ? aiReviewsColumn(model) : col);
     if (slide.kind === "service" && slide.data.serviceKey === "ai-calls" && typeof slide.data.cardBody === "string" && /^A friendly AI receptionist answers your (inbound )?calls/.test(slide.data.cardBody)) { const m = modelCopy("ai-calls", model || "jobs"); if (m) { slide.data.cardBody = m.summary; slide.data.bullets = m.deliverables; } }
     // The CRM & Reporting phase slide already shows the app, so the separate "Your CRM & AI Assistant" slide is hidden (no near-identical slides).
     if (slide.kind === "dashboard" && slides.some((other) => other.kind === "service" && other.data.serviceKey === "crm" && !other.hidden)) slide.hidden = true;
