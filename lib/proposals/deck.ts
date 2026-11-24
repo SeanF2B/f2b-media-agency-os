@@ -382,7 +382,7 @@ export function booksData(name: string) {
   return {
     heading: "Books, Invoicing & Payslips",
     cardTitle: "Your money, sorted",
-    cardBody: `Send invoices from the same app${name ? ` with the ${name} logo` : ""}, get paid by bank, card or Apple Pay, and see your income, expenses and tax estimate all year. Ad spend and our fees are logged for you, and payslips for your team take one click.`,
+    cardBody: `Send invoices from the same app${name ? ` with ${/^the\s/i.test(name) ? "" : "the "}${name} logo` : ""}, get paid by bank, card or Apple Pay, and see your income, expenses and tax estimate all year. Ad spend and our fees are logged for you, and payslips for your team take one click.`,
     bullets: ["Invoices with your logo", "Paid by bank, card or Apple Pay", "Expenses logged for you", "Payslips for your team"],
   };
 }
