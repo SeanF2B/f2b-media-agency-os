@@ -296,3 +296,18 @@ html body .app-shell:not(#_a):not(#_b):not(#_c) .page-content [class*="-tabs"] >
   html body .app-shell .sch-cal-dock .sch-cal-dock-add { flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--brand-primary, #1f6feb); color: #fff; display: inline-grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.14); }
   html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked.sch-cal-dock { right: 76px; max-width: none; }
 }
+
+/* ---------- 16. Leads (Pipeline / Contacts) on phones (24 Nov): no filter block up top; New + search icon at the bottom ---------- */
+.crm-mdock { display: none !important; }
+@media (max-width: 860px) {
+  html body .app-shell:not(#_a):not(#_b) .crm-workspace .crm-toolbar { display: none !important; }
+  html body .app-shell:not(#_a):not(#_b) .crm-workspace .crm-actions.has-mdock { display: none !important; }
+  html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked.crm-mdock { display: flex !important; align-items: center; gap: 6px; right: 76px; max-width: none; }
+  html body .app-shell .crm-mdock .crm-mdock-new { flex: 1; min-width: 0; height: 44px; border: 0; border-radius: 12px; background: var(--brand-primary, #1f6feb); color: #fff; font: inherit; font-size: 14px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+  html body .app-shell .crm-mdock .crm-mdock-icon { flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: rgba(127,138,160,.14); color: inherit; display: inline-grid; place-items: center; }
+  html body .app-shell .crm-mdock input { flex: 1; min-width: 0; height: 44px; border: 1px solid #d8e0e6; border-radius: 12px; padding: 0 10px; font: inherit; font-size: 16px; background: #fff; color: #18232c; }
+  html body .app-shell .crm-mdock .crm-mdock-sicon { flex: none; margin-left: 6px; opacity: .6; }
+  html body .app-shell.dark-mode .crm-mdock input { background: #20272d; color: #eef3f6; border-color: #3c4850; }
+  /* reclaim the space up top */
+  html body .app-shell:not(#_a):not(#_b) .crm-workspace .crm-heading { margin-bottom: 0 !important; }
+}
