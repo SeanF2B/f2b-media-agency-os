@@ -4198,3 +4198,6 @@ html body .app-shell:not(#_a) .crm-opportunity .crm-card-tags > *, html body .ap
 @media (max-width: 640px) {
   html body .app-shell:not(#_a):not(#_b) .page-content .sch .sch-tabs > button span.lbl-short { padding: 0 !important; margin: 0 !important; background: transparent !important; box-shadow: none !important; border: 0 !important; min-width: 0 !important; height: auto !important; font-size: 10.5px !important; font-weight: 700 !important; color: inherit !important; border-radius: 0 !important; }
 }
+@media (max-width: 640px) {
+  html body .app-shell:not(#_a):not(#_b) .page-content .sch .sch-tabs > button.on span.lbl-short { color: #fff !important; }
+}
