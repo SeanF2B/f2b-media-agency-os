@@ -76,9 +76,16 @@ export function createGoogleOps(): GoogleOps {
       const cacheKey = `${ownerId}|${staffId}|${fromIso}|${toIso}`;
       const hit = busyCache.get(cacheKey);
       if (hit && Date.now() - hit.at < 60_000) return hit.value;
-      const token = await accessToken(ownerId, staffId);
-      if (!token) return [];
-      const out: Array<{ start: number; end: number }> = [];
+      // A linked iCal calendar (iCloud, Outlook, booking apps) blocks times too.
+      const icalBusy: Array<{ start: number; end: number }> = [];
+      try {
+        const { icalFeeds, icalBusyFor } = await import("./ical");
+        const feed = (await icalFeeds(ownerId, [staffId]))[staffId];
+        if (feed) icalBusy.push(...await icalBusyFor(ownerId, staffId, feed.url, fromIso, toIso));
+      } catch (error) { console.error("iCal busy lookup failed", staffId, error instanceof Error ? error.message : error); }
+      const token = await accessToken(ownerId, staffId).catch((e) => { if (icalBusy.length) return null; throw e; });
+      if (!token) { busyCache.set(cacheKey, { at: Date.now(), value: icalBusy }); return icalBusy; }
+      const out: Array<{ start: number; end: number }> = [...icalBusy];
       let pageToken = "";
       for (let page = 0; page < 5; page++) {
         const url = new URL(api);

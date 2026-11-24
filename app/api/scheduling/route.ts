@@ -114,11 +114,12 @@ export async function GET(request: Request) {
     const bookings = ctx.ownOnly ? allBookings.filter((b) => b.staffIds.includes(ctx.me?.id || "")) : allBookings;
     const deps = schedulingDeps(request);
     const staffIds = ctx.staff.map((s) => s.id);
-    const [settings, google, profiles] = await Promise.all([getStaffSettings(db, ctx.ws.ownerId, staffIds), deps.google ? deps.google.connected(ctx.ws.ownerId, staffIds) : Promise.resolve({} as Record<string, string>), getStaffProfiles(db, ctx.ws.ownerId, staffIds)]);
+    const { icalFeeds, icalEventsFor } = await import("@/lib/scheduling/ical");
+    const [settings, google, profiles, ical] = await Promise.all([getStaffSettings(db, ctx.ws.ownerId, staffIds), deps.google ? deps.google.connected(ctx.ws.ownerId, staffIds) : Promise.resolve({} as Record<string, string>), getStaffProfiles(db, ctx.ws.ownerId, staffIds), icalFeeds(ctx.ws.ownerId, staffIds).catch(() => ({} as Awaited<ReturnType<typeof icalFeeds>>))]);
     const mine = (id: string) => ctx.admin || ctx.me?.id === id;
     const staff = ctx.staff.map((s) => {
       const av = settings.find((x) => x.staffId === s.id);
-      return { ...s, timezone: av?.timezone, weekly: av?.weekly, blocked: av?.blocked, dailyLimit: av?.dailyLimit || 0, google: google[s.id] || "", profile: profiles[s.id] || null, feedUrl: mine(s.id) && av?.icsToken ? `${deps.baseUrl}/api/marketing-public/scheduling?ics=${av.icsToken}` : "", canEdit: mine(s.id) };
+      return { ...s, timezone: av?.timezone, weekly: av?.weekly, blocked: av?.blocked, dailyLimit: av?.dailyLimit || 0, google: google[s.id] || "", ical: mine(s.id) && ical[s.id] ? { label: ical[s.id].label, error: ical[s.id].error } : ical[s.id] ? { label: ical[s.id].label, error: "" } : null, profile: profiles[s.id] || null, feedUrl: mine(s.id) && av?.icsToken ? `${deps.baseUrl}/api/marketing-public/scheduling?ics=${av.icsToken}` : "", canEdit: mine(s.id) };
     });
     const clients = (ctx.scope === null ? ctx.ws.clients : ctx.ws.clients.filter((c) => c.id === ctx.scope)).map((c) => ({ id: c.id, name: c.name, logo: c.logo || "" }));
     // Each connected staff member's own Google Calendar events (read-only on the calendar). Staff who only see
@@ -129,6 +130,12 @@ export async function GET(request: Request) {
       const who = staffIds.filter((id) => google[id] && (!ctx.ownOnly || id === ctx.me?.id)).slice(0, 12);
       const evTo = new Date(Math.min(to, from + 62 * 86_400_000)).toISOString();
       await Promise.all(who.map(async (id) => { try { for (const e of await deps.google!.events!(ctx.ws.ownerId, id, new Date(from).toISOString(), evTo)) googleEvents.push({ ...e, staffId: id }); } catch (e) { googleErrors[id] = e instanceof Error ? e.message : "Google Calendar couldn't be read."; console.error("Google Calendar events failed", id, googleErrors[id]); } }));
+    }
+    // Linked iCal calendars (iCloud, Outlook, booking apps): shown the same way, read-only.
+    {
+      const evTo = new Date(Math.min(to, from + 62 * 86_400_000)).toISOString();
+      const whoIcal = staffIds.filter((id) => ical[id] && (!ctx.ownOnly || id === ctx.me?.id)).slice(0, 12);
+      await Promise.all(whoIcal.map(async (id) => { try { for (const e of await icalEventsFor(ctx.ws.ownerId, id, ical[id].url, new Date(from).toISOString(), evTo)) googleEvents.push({ ...e, staffId: id }); } catch (e) { googleErrors[id] = `${ical[id].label} calendar: ${e instanceof Error ? e.message : "couldn't be read."}`; } }));
     }
     const { needsCalendarReconnect, calendarDiag } = await import("@/lib/scheduling/google");
     const googleDiag = ctx.admin ? Object.fromEntries(staffIds.filter((id) => calendarDiag.has(id)).map((id) => [id, calendarDiag.get(id)])) : undefined;
@@ -260,6 +267,15 @@ export async function POST(request: Request) {
         if (!(ctx.admin || ctx.me?.id === staffId) || !ctx.staff.some((s) => s.id === staffId)) return fail("You can only manage your own calendar feed.", 403);
         const t = await staffFeedToken(db, ownerId, staffId, body.action === "rotateFeed");
         return json({ feedUrl: `${deps.baseUrl}/api/marketing-public/scheduling?ics=${t}` });
+      }
+      case "saveIcal":
+      case "removeIcal": {
+        const staffId = str(body.staffId, 120);
+        if (!ctx.staff.some((s) => s.id === staffId) || !(ctx.admin || ctx.canManage || ctx.me?.id === staffId)) return fail("You can only link your own calendar.", 403);
+        const { saveIcalFeed, removeIcalFeed } = await import("@/lib/scheduling/ical");
+        if (body.action === "removeIcal") { await removeIcalFeed(ctx.ws.ownerId, staffId); return json({ ok: true }); }
+        try { return json({ ok: true, ...(await saveIcalFeed(ctx.ws.ownerId, staffId, str(body.url, 1000))) }); }
+        catch (e) { return fail(e instanceof Error ? e.message : "That calendar link couldn't be saved."); }
       }
       case "disconnectGoogle": {
         const staffId = str(body.staffId, 120);

@@ -24,7 +24,7 @@ type Calendar = { id: string; clientId: string; name: string; slug: string; kind
 type BookingGroup = { id: string; clientId: string; slug: string; name: string; intro: string; calendarIds: string[]; images: Record<string, string>; active: boolean };
 type StaffReview = { id: string; author: string; rating: number; text: string; source: string; date: string };
 type StaffProfile = { showReviews: boolean; showPhotos: boolean; title: string; bio: string; reviews: StaffReview[]; photos: Array<{ url: string; caption: string }>; payType?: "none" | "hourly" | "commission" | "salary"; payRate?: number; color?: string };
-type Staff = { id: string; name: string; email?: string; role?: string; avatar?: string; profile?: StaffProfile | null; timezone?: string; weekly?: Partial<Record<DayKey, Window[]>>; blocked?: string[]; dailyLimit: number; google: string; feedUrl: string; canEdit: boolean };
+type Staff = { id: string; name: string; email?: string; role?: string; avatar?: string; ical?: { label: string; error: string } | null; profile?: StaffProfile | null; timezone?: string; weekly?: Partial<Record<DayKey, Window[]>>; blocked?: string[]; dailyLimit: number; google: string; feedUrl: string; canEdit: boolean };
 type Booking = { id: string; clientId: string; calendarId: string; start: string; end: string; status: "booked" | "cancelled" | "completed" | "no_show"; staffIds: string[]; contactId: string | null; name: string; email: string; phone: string; answers: Array<{ label: string; value: string }>; notes: string; source: string; channel: string; meetLink: string; createdBy: string; createdAt: string };
 type GoogleEv = { id: string; staffId: string; summary: string; start: string; end: string; allDay: boolean; location: string; link: string };
 type Data = { googleEvents?: GoogleEv[]; googleErrors?: Record<string, string>; googleReconnect?: Array<{ staffId: string; name: string; canFix: boolean }>; calendars: Calendar[]; groups?: BookingGroup[]; bookings: Booking[]; staff: Staff[]; clients: Array<{ id: string; name: string; logo: string }>; scope: string | null; canManage: boolean; isAdmin: boolean; ownTeamIds?: string[]; meId: string; googleAvailable: boolean; emailReady: boolean; publicBase: string };
@@ -1001,12 +1001,13 @@ export function StaffSchedulingPanel({ staffId, staffName = "", scope = "" }: { 
     {!data ? <p className="iv-small">{status || "Loading…"}</p> : !person ? <p className="iv-small">This person isn't bookable in this account (AI teammates and people without an email can't take appointments).</p> : <>
       <div className="sch-panel-row">
         <button type="button" className={`sch-panel-toggle${open === "hours" ? " on" : ""}`} onClick={() => setOpen(open === "hours" ? "" : "hours")}><Clock size={14} /> <b>Working hours &amp; days off</b><small>{DAY_LIST.filter(([k]) => person.weekly?.[k]?.length).length} days a week</small></button>
-        <button type="button" className={`sch-panel-toggle${open === "sync" ? " on" : ""}`} onClick={() => setOpen(open === "sync" ? "" : "sync")}><CalendarDays size={14} /> <b>Calendar sync</b><small>{person.google ? "Google connected" : "Not connected"}</small></button>
+        <button type="button" className={`sch-panel-toggle${open === "sync" ? " on" : ""}`} onClick={() => setOpen(open === "sync" ? "" : "sync")}><CalendarDays size={14} /> <b>Calendar sync</b><small>{[person.google ? "Google" : "", person.ical ? person.ical.label : ""].filter(Boolean).join(" + ") || "Not connected"}{person.google || person.ical ? " connected" : ""}</small></button>
       </div>
       {open === "hours" && <div className="sch-panel-body"><HoursForm staff={person} onChange={setHours} /><div className="iv-actions" style={{ justifyContent: "flex-start" }}><button type="button" className="primary-button" disabled={!hours} onClick={() => hours && void act({ action: "saveAvailability", staffId, ...hours }, "Hours saved ✓")}>Save hours</button></div></div>}
       {open === "sync" && <div className="sch-panel-body sch-sync">
         <div><img src="https://www.gstatic.com/images/branding/product/1x/calendar_2020q4_48dp.png" alt="" width={18} height={18} /><span>{person.google ? <>Google: <b>{person.google}</b></> : "Google Calendar not connected"}</span>
           {person.canEdit && (person.google ? <button type="button" className="iv-btn danger" onClick={() => void act({ action: "disconnectGoogle", staffId }, "Google disconnected.")}>Disconnect</button> : data.googleAvailable ? <><a className="iv-btn" href={`/api/scheduling?${scopeQs(scope)}&connect=${encodeURIComponent(staffId)}`}>Connect</a><button type="button" className="iv-btn" onClick={() => { void navigator.clipboard?.writeText(`${window.location.origin}/api/scheduling?${scopeQs(scope)}&connect=${encodeURIComponent(staffId)}`); setStatus("Connect link copied ✓"); }}>Copy link</button></> : null)}</div>
+        <IcalRow person={person} canEdit={Boolean(person.canEdit)} act={act} />
         <div><span>📅</span><span>Apple / Outlook calendar feed</span>{person.canEdit && (person.feedUrl ? <button type="button" className="iv-btn" onClick={() => { void navigator.clipboard?.writeText(person.feedUrl); setStatus("Feed link copied ✓"); }}>Copy feed link</button> : <button type="button" className="iv-btn" onClick={() => void act({ action: "createFeed", staffId }, "Feed link ready ✓")}>Create feed link</button>)}</div>
       </div>}
       <StaffShowcaseEditor staffId={staffId} scope={scope} staffName={staffName || person.name} />
@@ -1880,5 +1881,22 @@ function ContactSearch({ scope, value, onChange, onPick }: { scope: string; valu
     {show && <ul className="sch-contact-hits" role="listbox">{hits.map((c, i) => <li key={c.id} role="option" aria-selected={i === active} className={i === active ? "on" : ""} onMouseDown={(e) => { e.preventDefault(); pick(c); }}>
       <b>{c.name || c.email || c.phone}</b><small>{[c.phone, c.email].filter(Boolean).join(" · ") || "No phone or email saved"}</small>
     </li>)}</ul>}
+  </div>;
+}
+
+/** Link an iCal calendar (iCloud, Outlook, Fresha, Booksy…): its events show on the calendar and block those times. */
+function IcalRow({ person, canEdit, act }: { person: Staff; canEdit: boolean; act: (body: Record<string, unknown>, ok: string) => Promise<void> }) {
+  const [url, setUrl] = useState("");
+  const [help, setHelp] = useState(false);
+  if (person.ical) return <div><span>🗓️</span><span>iCal: <b>{person.ical.label}</b>{person.ical.error ? <small className="sch-ical-err"> · {person.ical.error}</small> : null}</span>
+    {canEdit && <button type="button" className="iv-btn danger" onClick={() => void act({ action: "removeIcal", staffId: person.id }, "iCal calendar removed.")}>Remove</button>}</div>;
+  if (!canEdit) return <div><span>🗓️</span><span>iCal calendar not linked</span></div>;
+  return <div className="sch-ical-add">
+    <span>🗓️</span>
+    <span className="sch-ical-field"><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste iCal link (webcal:// or .ics) — iCloud, Outlook, Fresha…" inputMode="url" autoComplete="off" />
+      <button type="button" className="text-button" onClick={() => setHelp(!help)}>{help ? "Hide help" : "Where do I find it?"}</button>
+      {help && <small className="sch-ical-help"><b>iPhone / iCloud:</b> Calendar app → Calendars → tap ⓘ next to the calendar → turn on <b>Public Calendar</b> → Share Link → Copy.<br /><b>Outlook:</b> Settings → Calendar → Shared calendars → Publish a calendar → copy the ICS link.<br /><b>Fresha / Booksy / Square / Calendly:</b> look for "Sync to calendar", "iCal" or "Subscribe" in their settings.</small>}
+    </span>
+    <button type="button" className="iv-btn" disabled={!url.trim()} onClick={() => void act({ action: "saveIcal", staffId: person.id, url: url.trim() }, "iCal calendar linked ✓").then(() => setUrl(""))}>Link</button>
   </div>;
 }
