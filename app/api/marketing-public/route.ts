@@ -363,7 +363,7 @@ export async function POST(request: Request) {
           if (oppId) {
             const loc = answerRows.find(([q]) => /where is|location|area|town|county|address|eircode/i.test(q));
             const notes = ["Contact details", `Name: ${summary.name || ""}`, summary.phone && `Phone: ${summary.phone}`, summary.email && `Email: ${summary.email}`, "", "Job details",
-              estimate ? `Est. value: €${estimate.toLocaleString("en-IE")} (rough)` : "", `Service: ${service}`, loc ? `Location: ${loc[1]}` : "",
+              estimate ? `Est. value: €${estimate.toLocaleString("en-IE")} (rough · only you can see this)` : "", `Service: ${service}`, loc ? `Location: ${loc[1]}` : "",
               ...answerRows.filter((r) => r !== loc).map(([q, v]) => `${q}: ${v}`), summary.message ? `\nDescription:\n${summary.message}` : "", "", `Source: ${channel}`, pageUrl && `Page: ${pageUrl}`]
               .filter((x) => typeof x === "string").join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 4000);
             await env.DB.prepare("UPDATE crm_opportunities SET project_type=?1, title=CASE WHEN ?2<>'' THEN ?2 ELSE title END, value=CASE WHEN value>0 THEN value ELSE ?3 END, notes=CASE WHEN COALESCE(notes,'')='' THEN ?4 ELSE notes END WHERE id=?5 AND owner_id=?6")

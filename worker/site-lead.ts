@@ -234,7 +234,7 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
     email && `Email: ${email}`,
     "",
     "Job details",
-    estimate ? `Est. value: €${estimate.toLocaleString("en-IE")} (rough)` : "",
+    estimate ? `Est. value: €${estimate.toLocaleString("en-IE")} (rough · only you can see this)` : "",
     `Service: ${job}`,
     location && `Location: ${location}`,
     ...extra.map(([q, a]) => `${q.replace(/\?$/, "")}: ${a}`),
@@ -330,7 +330,7 @@ function leadEmail(site: SiteConfig, m: MailIn) {
   const tel = m.phone.replace(/[^\d+]/g, "");
   const wa = tel.replace(/^\+/, "");
   const { location, extra } = splitLocation(m.answers, m.town);
-  const rows: [string, string][] = [...(m.estimate ? [["Est. value", `€${m.estimate.toLocaleString("en-IE")} (rough)`] as [string, string]] : []), ["Service", m.job], ...(location ? [["Location", location] as [string, string]] : []), ...extra.map(([q, a]) => [q.replace(/\?$/, ""), a] as [string, string]), ...(m.urgency ? [["When", m.urgency] as [string, string]] : []), ...(m.property ? [["Property", m.property] as [string, string]] : [])];
+  const rows: [string, string][] = [...(m.estimate ? [["Est. value", `€${m.estimate.toLocaleString("en-IE")} (rough · only you can see this)`] as [string, string]] : []), ["Service", m.job], ...(location ? [["Location", location] as [string, string]] : []), ...extra.map(([q, a]) => [q.replace(/\?$/, ""), a] as [string, string]), ...(m.urgency ? [["When", m.urgency] as [string, string]] : []), ...(m.property ? [["Property", m.property] as [string, string]] : [])];
   const row = ([k, v]: [string, string]) => `<tr><td style="padding:9px 0;color:#64748b;font-size:14px;width:120px;vertical-align:top">${esc(k)}</td><td style="padding:9px 0;color:#0f172a;font-size:15px;font-weight:600">${esc(v)}</td></tr>`;
   const btn = (href: string, label: string, bg: string) => `<a href="${href}" style="display:inline-block;background:${bg};color:#fff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 20px;border-radius:999px;margin:0 8px 8px 0">${label}</a>`;
   const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
