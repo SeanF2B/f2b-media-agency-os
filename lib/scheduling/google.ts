@@ -5,7 +5,9 @@ import { encryptCalendarRefreshToken } from "@/lib/google-calendar";
 import type { GoogleEvent, GoogleOps } from "./server";
 import { ensureSchedulingTables } from "./schema";
 
-const SCOPE = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email";
+// calendarlist.readonly lets us show events from all of a person's calendars (not just the main one), e.g. a
+// separate "Bookings" calendar. Connections made before 24 Nov only have the main calendar until reconnected.
+const SCOPE = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/userinfo.email";
 const STATE_COOKIE = "f2b_sched_google_state";
 
 function fromB64(value: string) {
@@ -102,23 +104,39 @@ export function createGoogleOps(): GoogleOps {
       const token = await accessToken(ownerId, staffId);
       if (!token) return [];
       const out: Array<{ id: string; summary: string; start: string; end: string; allDay: boolean; location: string; link: string }> = [];
+      // Every calendar the person shows in Google Calendar (owned or shared with them), skipping holidays /
+      // birthdays / weeks; falls back to the main calendar when the connection can't list calendars.
+      let calendars = ["primary"];
+      try {
+        const lr = await fetch("https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader&fields=items(id,selected,hidden,primary)", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+        if (lr.ok) {
+          const list = ((await lr.json()) as { items?: Array<{ id?: string; selected?: boolean; hidden?: boolean; primary?: boolean }> }).items || [];
+          const ids = list.filter((c) => c.id && !c.hidden && (c.selected || c.primary) && !/#(holiday|contacts|weeknum)@group\.v\.calendar\.google\.com$/.test(c.id)).map((c) => (c.primary ? "primary" : c.id!));
+          if (ids.length) calendars = [...new Set(ids)].slice(0, 8);
+        }
+      } catch { /* main calendar only */ }
+      const seen = new Set<string>();
+      for (const cal of calendars) {
       let pageToken = "";
       for (let page = 0; page < 4; page++) {
-        const url = new URL(api);
+        const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events`);
         url.search = new URLSearchParams({ timeMin: fromIso, timeMax: toIso, singleEvents: "true", orderBy: "startTime", maxResults: "250", fields: "nextPageToken,items(id,status,summary,location,htmlLink,start,end,extendedProperties/private/f2bBooking)", ...(pageToken ? { pageToken } : {}) }).toString();
         const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12_000) });
-        if (!res.ok) throw new Error(`Google Calendar returned HTTP ${res.status}`);
+        if (!res.ok) { if (cal !== "primary") break; throw new Error(`Google Calendar returned HTTP ${res.status}`); }
         const data = await res.json() as { nextPageToken?: string; items?: Array<{ id?: string; status?: string; summary?: string; location?: string; htmlLink?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string }; extendedProperties?: { private?: { f2bBooking?: string } } }> };
         for (const item of data.items || []) {
           if (!item.id || item.status === "cancelled" || item.extendedProperties?.private?.f2bBooking) continue; // OS bookings already show
           const allDay = !item.start?.dateTime;
           const start = item.start?.dateTime || (item.start?.date ? `${item.start.date}T00:00:00` : ""), end = item.end?.dateTime || (item.end?.date ? `${item.end.date}T00:00:00` : "");
-          if (!start || !end) continue;
+          if (!start || !end || seen.has(`${item.id}|${start}`)) continue;
+          seen.add(`${item.id}|${start}`);
           out.push({ id: item.id, summary: String(item.summary || "Busy").slice(0, 140), start, end, allDay, location: String(item.location || "").slice(0, 140), link: String(item.htmlLink || "") });
         }
         if (!data.nextPageToken) break;
         pageToken = data.nextPageToken;
       }
+      }
+      out.sort((a, b) => a.start.localeCompare(b.start));
       eventCache.set(cacheKey, { at: Date.now(), value: out });
       if (eventCache.size > 200) eventCache.delete(eventCache.keys().next().value as string);
       return out;
