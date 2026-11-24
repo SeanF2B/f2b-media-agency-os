@@ -4204,3 +4204,49 @@ html body .app-shell:not(#_a) .crm-opportunity .crm-card-tags > *, html body .ap
 @media (max-width: 640px) {
   html body .app-shell:not(#_a):not(#_b) .page-content .sch .sch-tabs > button.on span.lbl-short { color: #fff !important; }
 }
+
+/* Client statuses: Active · Prospect · Inactive (Clients, Operations, Reports/Audits/Keywords/Proposals pickers) */
+.status-pill.prospect { background: rgba(245,158,11,.16) !important; color: #a16207 !important; }
+.client-head-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.client-status-filter button { min-width: 0; padding-left: 6px; padding-right: 6px; }
+.client-status-menu { position: relative; display: inline-flex; }
+.client-status-options { position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; display: grid; gap: 2px; min-width: 250px; padding: 6px; border-radius: 12px; background: #fff; color: #1f2933; border: 1px solid #e3e8ec; box-shadow: 0 14px 34px rgba(16,24,40,.16); }
+.client-status-options button { display: grid; grid-template-columns: 10px 1fr; column-gap: 9px; align-items: center; text-align: left; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: background .15s, transform .15s; }
+.client-status-options button small { grid-column: 2; font-size: 11px; font-weight: 500; color: #667085; }
+.client-status-options button i { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; }
+.client-status-options button.prospect i { background: #f59e0b; }
+.client-status-options button.inactive i { background: #e5484d; }
+.client-status-options button:hover, .client-status-options button.on { background: color-mix(in srgb, var(--brand-secondary, #ee5a29) 12%, transparent); transform: translateY(-1px); }
+.app-shell.dark-mode .client-status-options { background: #20272d; color: #eef3f6; border-color: #3c4850; }
+.app-shell.dark-mode .client-status-options button small { color: #a9b4bc; }
+html body .app-shell .ops-card-head em.prospect { background: #fef3c7; color: #a16207; }
+html body .app-shell .ops-card-head em.inactive { background: #fde2e2; color: #b42318; }
+.ops-card.prospect { opacity: 1; }
+
+.ops-rpick { position: relative; margin-left: auto; }
+.ops-rpick-trigger { display: inline-flex; align-items: center; gap: 8px; max-width: 320px; padding: 6px 12px 6px 6px; border-radius: 999px; border: 1px solid #e3e8ec; background: #fff; color: #1f2933; font: inherit; font-size: 13px; cursor: pointer; transition: transform .15s, box-shadow .15s, border-color .15s; }
+.ops-rpick-trigger:hover { transform: translateY(-1px); border-color: var(--brand-secondary, #ee5a29); box-shadow: 0 4px 12px rgba(16,24,40,.08); }
+.ops-rpick-trigger b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ops-rpick img, .ops-rpick-trigger > i, .ops-rpick-menu li i { width: 24px; height: 24px; flex: 0 0 24px; border-radius: 6px; object-fit: contain; display: inline-grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 800; color: #1f2933; }
+.ops-rpick em { font-style: normal; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; }
+.ops-rpick em.prospect { background: #fef3c7; color: #a16207; }
+.ops-rpick em.inactive { background: #fde2e2; color: #b42318; }
+.ops-rpick-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; width: min(340px, calc(100vw - 24px)); padding: 10px; border-radius: 14px; background: #fff; color: #1f2933; border: 1px solid #e3e8ec; box-shadow: 0 16px 38px rgba(16,24,40,.18); display: grid; gap: 8px; }
+.ops-rpick-menu > input, .ops-rpick-add input { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid #e3e8ec; font: inherit; font-size: 16px; background: #fff; color: inherit; }
+@media (min-width: 761px) { .ops-rpick-menu > input, .ops-rpick-add input { font-size: 13px; } }
+.ops-rpick-menu .ops-status-filter { display: flex; }
+.ops-rpick-menu .ops-status-filter button { flex: 1; justify-content: center; font-size: 12px; }
+.ops-rpick-menu ul { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; display: grid; gap: 2px; }
+.ops-rpick-menu li button { width: 100%; display: flex; align-items: center; gap: 9px; padding: 7px 8px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background .15s, transform .15s; }
+.ops-rpick-menu li button b { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ops-rpick-menu li button:hover, .ops-rpick-menu li button.on { background: color-mix(in srgb, var(--brand-secondary, #ee5a29) 12%, transparent); transform: translateY(-1px); }
+.ops-rpick-empty { padding: 10px; font-size: 13px; color: #667085; text-align: center; }
+.ops-rpick-new { justify-self: start; }
+.ops-rpick-add { display: grid; gap: 6px; border-top: 1px solid #eef1f4; padding-top: 8px; }
+.app-shell.dark-mode .ops-rpick-trigger, .app-shell.dark-mode .ops-rpick-menu, .app-shell.dark-mode .ops-rpick-menu > input, .app-shell.dark-mode .ops-rpick-add input { background: #20272d; color: #eef3f6; border-color: #3c4850; }
+.app-shell.dark-mode .ops-rpick-add { border-top-color: #3c4850; }
+.app-shell.dark-mode .ops-rpick-empty { color: #a9b4bc; }
+@media (max-width: 760px) { .ops-rpick { margin-left: 0; width: 100%; } .ops-rpick-trigger { width: 100%; max-width: none; } .ops-rpick-menu { left: 0; right: auto; width: 100%; } }
+
+.ps-seg.ps-status { margin-top: 2px; }
+.ps-seg.ps-status small { opacity: .7; font-weight: 600; }

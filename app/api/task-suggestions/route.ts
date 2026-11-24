@@ -30,7 +30,7 @@ export async function GET(request: Request) {
   const allowed = allowedClientIds(data as never, user, row.owner_id);
   const scope = (new URL(request.url).searchParams.get("clientId") || "").slice(0, 80);
   if (scope && !canSeeClient(allowed, scope)) return respond({ suggestions: [], facts: 0, source: "rules" });
-  const clients = (data.clients || []).filter((client) => !/^(inactive|archived)$/i.test(client.status || "") && canSeeClient(allowed, client.id));
+  const clients = (data.clients || []).filter((client) => !/^(inactive|archived|prospect)$/i.test(client.status || "") && canSeeClient(allowed, client.id));
   const clientName = new Map(clients.map((client) => [client.id, client.name]));
   const inScope = (clientId: string) => canSeeClient(allowed, clientId) && (!scope || clientId === scope);
   const today = new Date().toISOString().slice(0, 10);

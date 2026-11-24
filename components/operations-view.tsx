@@ -1,7 +1,7 @@
 "use client";
 
 import { appAlert, appConfirm, appPrompt } from "./app-dialog";
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readFocusClient, setFocusClient, useFocusClient } from "@/lib/focus-client";
 import { BrandIcon } from "./brand-icon";
 import { ConnectionDots } from "./connection-dots";
@@ -36,7 +36,7 @@ function SiteTemplatesPanel({ clients, onEdit }: { clients: OpsClient[]; onEdit:
   const [useFor, setUseFor] = useState<Record<string, string>>({});
   useEffect(() => { void fetch("/api/sites?templates=1", { cache: "no-store" }).then((r) => r.json()).then((j: { templates?: never[] }) => setRows(j.templates || [])).catch(() => setRows([])); }, []);
   const byId = (id: string) => clients.find((c) => c.id === id);
-  const empties = clients.filter((c) => !/^agency$/i.test(c.name.trim()) && c.status !== "Inactive" && c.status !== "Archived");
+  const empties = clients.filter((c) => !/^agency$/i.test(c.name.trim()) && statusOf(c) === "active");
   if (rows === null) return <div className="page-loading" role="status" aria-label="Loading templates…"><i /></div>;
   return <div className="ops-templates">
     <p className="ops-more">Every site you build is a template. Pick “Use for…” to start another client from it.</p>
@@ -104,7 +104,41 @@ function wpAdminUrl(siteUrl: string) {
   try { const url = new URL(/^https?:\/\//i.test(siteUrl) ? siteUrl : `https://${siteUrl}`); return `${url.origin}${url.pathname.replace(/\/+$/, "").replace(/\/wp-admin$/, "")}/wp-admin/`; } catch { return siteUrl; }
 }
 
-export function OperationsView({ tasksView, clientsView, clients, tasks, tab: rawTab, onTab, onOpenPage, onOpenWebsite, onOpenDns, onStartOnboarding, onboarding, onCreateGbpTask, onCreateCommunityTask, renderTool, automations, onStartReviews, onEditClient, onPickClient, onOnboardFromProposal }: { tasksView?: ReactNode; clientsView?: ReactNode; onPickClient?: (clientId: string) => void; 
+// Client statuses: Active (live services) · Prospect (pitching — proposals, reports, audits only) · Inactive/Archived (disconnected).
+type StatusKey = "active" | "prospect" | "inactive";
+const statusOf = (client: { status?: string }): StatusKey => /^prospect$/i.test(client.status || "") ? "prospect" : /^(inactive|archived)$/i.test(client.status || "") ? "inactive" : "active";
+const STATUS_LABEL: Record<StatusKey, string> = { active: "Active", prospect: "Prospect", inactive: "Inactive" };
+
+/** Client picker for Reports, Audits, Keywords and Proposals: active clients, prospects and inactive clients, with logos. */
+function ReportClientPicker({ clients, value, onChange, onAddProspect }: { clients: OpsClient[]; value?: OpsClient; onChange: (id: string) => void; onAddProspect?: (input: { name: string; website?: string }) => Promise<string | null> }) {
+  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<StatusKey | "all">(value ? statusOf(value) : "active");
+  const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false); const [name, setName] = useState(""); const [website, setWebsite] = useState(""); const [busy, setBusy] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) { setQuery(""); setAdding(false); return; }
+    const close = (event: MouseEvent | KeyboardEvent) => { if (event instanceof KeyboardEvent ? event.key === "Escape" : !rootRef.current?.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  const q = query.trim().toLowerCase();
+  const shown = clients.filter((client) => (view === "all" || statusOf(client) === view) && (!q || client.name.toLowerCase().includes(q)));
+  const mark = (client: OpsClient) => client.logo ? <img src={client.logo} alt="" /> : <i style={{ background: client.color || "#d9dee3" }}>{client.name.slice(0, 1)}</i>;
+  const pick = (id: string) => { onChange(id); setOpen(false); };
+  const save = async () => { if (!onAddProspect || !name.trim()) return; setBusy(true); const id = await onAddProspect({ name: name.trim(), website: website.trim() || undefined }); setBusy(false); if (id) { setName(""); setWebsite(""); pick(id); } };
+  return <div className="ops-rpick" ref={rootRef}>
+    <button type="button" className="ops-rpick-trigger" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((state) => !state)}>{value ? <>{mark(value)}<b>{value.name}</b>{statusOf(value) !== "active" && <em className={statusOf(value)}>{STATUS_LABEL[statusOf(value)]}</em>}</> : <b>Pick a client or prospect</b>}<span aria-hidden="true">▾</span></button>
+    {open && <div className="ops-rpick-menu" role="dialog" aria-label="Pick a client or prospect">
+      <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && shown[0]) pick(shown[0].id); }} placeholder="Search clients & prospects…" aria-label="Search clients and prospects" />
+      <span className="ops-status-filter" role="tablist" aria-label="Status">{([["active", "Active"], ["prospect", "Prospects"], ["inactive", "Inactive"], ["all", "All"]] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={view === key} className={view === key ? "active" : ""} onClick={() => setView(key)}>{label}<span>{clients.filter((client) => key === "all" || statusOf(client) === key).length}</span></button>)}</span>
+      <ul role="listbox">{shown.map((client) => <li key={client.id}><button type="button" role="option" aria-selected={value?.id === client.id} className={value?.id === client.id ? "on" : ""} onClick={() => pick(client.id)}>{mark(client)}<b>{client.name}</b>{view === "all" && statusOf(client) !== "active" && <em className={statusOf(client)}>{STATUS_LABEL[statusOf(client)]}</em>}</button></li>)}{!shown.length && <li className="ops-rpick-empty">{view === "prospect" && !q ? "No prospects yet." : "No matches."}</li>}</ul>
+      {onAddProspect && (adding ? <div className="ops-rpick-add"><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Business name" aria-label="Business name" autoFocus /><input value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="Website (optional)" aria-label="Website" /><button type="button" className="primary-button" disabled={!name.trim() || busy} onClick={() => void save()}>{busy ? "Adding…" : "Add prospect"}</button></div> : <button type="button" className="text-button ops-rpick-new" onClick={() => setAdding(true)}>＋ New prospect</button>)}
+    </div>}
+  </div>;
+}
+
+export function OperationsView({ tasksView, clientsView, clients, tasks, tab: rawTab, onTab, onOpenPage, onOpenWebsite, onOpenDns, onStartOnboarding, onboarding, onCreateGbpTask, onCreateCommunityTask, renderTool, automations, onStartReviews, onEditClient, onPickClient, onOnboardFromProposal, onAddProspect }: { tasksView?: ReactNode; onAddProspect?: (input: { name: string; website?: string; logo?: string }) => Promise<string | null>; clientsView?: ReactNode; onPickClient?: (clientId: string) => void; 
   onStartReviews?: (clientId: string) => string; onEditClient?: (clientId: string) => void;
   onOnboardFromProposal?: (input: import("./proposal-studio-view").OnboardFromProposal) => Promise<string | null>;
   clients: OpsClient[]; tasks: OpsTask[]; tab: string; onTab: (tab: OperationsTab) => void;
@@ -147,8 +181,12 @@ export function OperationsView({ tasksView, clientsView, clients, tasks, tab: ra
   const [siteError, setSiteError] = useState("");
   const [query, setQuery] = useState("");
   const [onbView, setOnbView] = useState<"wizard" | "online">("wizard");
-  const [statusView, setStatusView] = useState<"active" | "inactive" | "all">("active");
-  const active = useMemo(() => clients.filter((client) => client.status !== "Inactive" && client.status !== "Archived" && !/^agency$/i.test(client.name.trim())), [clients]);
+  const [statusView, setStatusView] = useState<StatusKey | "all">("active");
+  const active = useMemo(() => clients.filter((client) => statusOf(client) === "active" && !/^agency$/i.test(client.name.trim())), [clients]);
+  // Reports, Audits, Keywords and Proposals also work for prospects and inactive clients.
+  const reportClients = useMemo(() => clients.filter((client) => !/^agency$/i.test(client.name.trim())), [clients]);
+  const [reportClientId, setReportClientId] = useState("");
+  useFocusClient(() => setReportClientId(""));
   useEffect(() => {
     if (!(tab === "clients" || tab === "sites") || sites) return;
     fetch("/api/sites?siteRegistry=1", { cache: "no-store" }).then(async (response) => {
@@ -158,8 +196,8 @@ export function OperationsView({ tasksView, clientsView, clients, tasks, tab: ra
     }).catch((reason) => { setSites([]); setSiteError(reason instanceof Error ? reason.message : "Website list unavailable."); });
   }, [tab, seoMode, sites]);
   const siteFor = (id: string) => (sites || []).find((row) => row.clientId === id);
-  const isActiveClient = (client: OpsClient) => client.status !== "Inactive" && client.status !== "Archived";
-  const listed = clients.filter((client) => !/^agency$/i.test(client.name.trim()) && (statusView === "all" || (statusView === "active" ? isActiveClient(client) : !isActiveClient(client))));
+  const isActiveClient = (client: OpsClient) => statusOf(client) === "active";
+  const listed = clients.filter((client) => !/^agency$/i.test(client.name.trim()) && (statusView === "all" || statusOf(client) === statusView));
   const rows = listed.filter((client) => !query.trim() || client.name.toLowerCase().includes(query.trim().toLowerCase())).map((client) => {
     const openTasks = tasks.filter((task) => task.clientId === client.id && task.status !== "Done" && !task.aiDismissedAt);
     const approvals = openTasks.filter((task) => (task.aiApprovals || []).some((item) => item.status === "pending") || task.aiRunState === "needs_review").length;
@@ -170,6 +208,8 @@ export function OperationsView({ tasksView, clientsView, clients, tasks, tab: ra
   const totalApprovals = rows.reduce((sum, row) => sum + row.approvals, 0);
 
   const selected = active.find((client) => client.id === toolClientId) || active[0];
+  const reportSelected = reportClients.find((client) => client.id === reportClientId) || reportClients.find((client) => client.id === toolClientId) || selected;
+  const reportPicker = <ReportClientPicker clients={reportClients} value={reportSelected} onChange={setReportClientId} onAddProspect={onAddProspect} />;
   // The top-bar client picker drives every Operations tool; when it's on "All clients", show the client being used there.
   const needsClient = tab !== "clients" && tab !== "tasks" && tab !== "onboarding";
   // Email also works for the agency's own contacts when the agency is picked in the top bar.
@@ -195,9 +235,9 @@ export function OperationsView({ tasksView, clientsView, clients, tasks, tab: ra
         <div className={issues ? "warn" : ""}><b>{issues}</b><span>Missing connections</span></div>
       </div>
       {clientsView ? clientsView : <>
-      <div className="ops-toolbar"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search clients…" aria-label="Search clients" /><span className="ops-status-filter" role="tablist" aria-label="Client status">{([["active", "Active"], ["inactive", "Inactive"], ["all", "All"]] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={statusView === key} className={statusView === key ? "active" : ""} onClick={() => setStatusView(key)}>{label}<span>{key === "all" ? clients.filter((c) => !/^agency$/i.test(c.name.trim())).length : clients.filter((c) => !/^agency$/i.test(c.name.trim()) && (key === "active" ? isActiveClient(c) : !isActiveClient(c))).length}</span></button>)}</span>{onStartOnboarding && <button type="button" className="primary-button" onClick={() => onStartOnboarding("")}>＋ Onboard a client</button>}</div>
+      <div className="ops-toolbar"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search clients…" aria-label="Search clients" /><span className="ops-status-filter" role="tablist" aria-label="Client status">{([["active", "Active"], ["prospect", "Prospects"], ["inactive", "Inactive"], ["all", "All"]] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={statusView === key} className={statusView === key ? "active" : ""} onClick={() => setStatusView(key)}>{label}<span>{reportClients.filter((c) => key === "all" || statusOf(c) === key).length}</span></button>)}</span>{onStartOnboarding && <button type="button" className="primary-button" onClick={() => onStartOnboarding("")}>＋ Onboard a client</button>}</div>
       <div className="ops-cards">{rows.map(({ client, openTasks, approvals }) => { const services = [...new Set((client.services || []).map((service) => serviceName(service.name)))]; const open = () => { if (clientsView && onPickClient) { onPickClient(client.id); setWorkroom(true); } else onEditClient?.(client.id); }; return <article key={client.id} className={`ops-card${isActiveClient(client) ? "" : " inactive"}`}>
-        <button type="button" className="ops-card-head" onClick={open} title={`Open ${client.name}`}>{client.logo ? <img src={client.logo} alt="" /> : <i style={{ background: client.color || "#d9dee3" }}>{client.name.slice(0, 1)}</i>}<span><b>{client.name}</b><small>{services.length ? services.join(" · ") : "No services yet"}</small></span><em className={isActiveClient(client) ? "on" : ""}>{isActiveClient(client) ? "Active" : "Inactive"}</em></button>
+        <button type="button" className="ops-card-head" onClick={open} title={`Open ${client.name}`}>{client.logo ? <img src={client.logo} alt="" /> : <i style={{ background: client.color || "#d9dee3" }}>{client.name.slice(0, 1)}</i>}<span><b>{client.name}</b><small>{services.length ? services.join(" · ") : "No services yet"}</small></span><em className={isActiveClient(client) ? "on" : statusOf(client)}>{STATUS_LABEL[statusOf(client)]}</em></button>
         <div className="ops-card-conn"><small>Integrations</small><ConnectionDots client={client} hasSite={Boolean(siteFor(client.id))} onOpen={(page) => onOpenPage(page, client.id)} /></div>
         <div className="ops-card-stats">
           <button type="button" onClick={() => tasksView ? onTab("tasks") : onOpenPage("Tasks")}><b>{openTasks}</b><small>Open tasks</small></button>
@@ -256,20 +296,21 @@ export function OperationsView({ tasksView, clientsView, clients, tasks, tab: ra
 
     {tab === "onboarding" && <><div className="ops-onb-switch"><button type="button" className="text-button ops-back" onClick={() => onTab("clients")}>← Back to clients</button><span className="ops-status-filter" role="tablist" aria-label="Onboarding view">{(["wizard", "online"] as const).map((key) => <button key={key} type="button" role="tab" aria-selected={onbView === key} className={onbView === key ? "on" : ""} onClick={() => setOnbView(key)}>{key === "wizard" ? "Onboard a client" : "Online onboarding"}</button>)}</span></div>{onbView === "wizard" ? onboarding : <Suspense fallback={<div className="page-loading" role="status" aria-label="Loading online onboarding…"><i /></div>}><OnboardingAdmin /></Suspense>}</>}
 
-    {tab === "reports" && renderTool && selected && <>
-      <div className="ops-subbar">{seg(reportMode, setReportMode, [["reports", "Client reports"], ["audits", "Audits"]], "Reports sections")}</div>
-      <div className="ops-embed" key={`rep-${reportMode}-${selected.id}`}>{renderTool(reportMode, selected.id)}</div>
+    {tab === "reports" && renderTool && <>
+      <div className="ops-subbar">{seg(reportMode, setReportMode, [["reports", "Client reports"], ["audits", "Audits"]], "Reports sections")}{reportPicker}</div>
+      {reportSelected && <div className="ops-embed" key={`rep-${reportMode}-${reportSelected.id}`}>{renderTool(reportMode, reportSelected.id)}</div>}
     </>}
-    {tab === "proposals" && renderTool && (selected || proposalMode === "proposals") && <>
-      <div className="ops-subbar">{seg(proposalMode, setProposalMode, [["report-keywords", "Keywords"], ["proposals", "Proposals"]], "Proposals sections")}</div>
+    {tab === "proposals" && renderTool && <>
+      <div className="ops-subbar">{seg(proposalMode, setProposalMode, [["report-keywords", "Keywords"], ["proposals", "Proposals"]], "Proposals sections")}{proposalMode === "report-keywords" && reportPicker}</div>
       {proposalMode === "proposals"
-        ? <div className="ops-embed ops-proposals"><Suspense fallback={<div className="page-loading" role="status" aria-label="Loading proposals…"><i /></div>}><ProposalStudioView clients={clients} defaultClientId={selected?.id} onOnboard={onOnboardFromProposal} /></Suspense></div>
-        : selected && <div className="ops-embed" key={`kw-${selected.id}`}>{renderTool("report-keywords", selected.id)}</div>}
+        ? <div className="ops-embed ops-proposals"><Suspense fallback={<div className="page-loading" role="status" aria-label="Loading proposals…"><i /></div>}><ProposalStudioView clients={clients} defaultClientId={reportClientId || selected?.id} onOnboard={onOnboardFromProposal} onAddProspect={onAddProspect} /></Suspense></div>
+        : reportSelected && <div className="ops-embed" key={`kw-${reportSelected.id}`}>{renderTool("report-keywords", reportSelected.id)}</div>}
     </>}
     {tab === "seo" && seoMode === "ai" && selected && <>
       <div className="ops-embed" key={`ai-${selected.id}`}><AiVisibilityPanel clientId={selected.id} clientName={selected.name} area={seoLocation} services={(selected.services || []).map((service) => service.name).concat((selected as OpsClient & { seoServices?: string[] }).seoServices || [])} /></div>
     </>}
-    {!selected && ["seo", "ads", "reports", "proposals"].includes(tab) && !(tab === "proposals" && proposalMode === "proposals") && <p className="ops-empty">No active clients.</p>}
+    {!selected && ["seo", "ads"].includes(tab) && <p className="ops-empty">No active clients.</p>}
+    {!reportSelected && (tab === "reports" || (tab === "proposals" && proposalMode === "report-keywords")) && <p className="ops-empty">No clients or prospects yet — add a prospect from the picker above.</p>}
 
   </section>;
 }

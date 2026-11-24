@@ -69,12 +69,12 @@ async function gather(employee: EmployeeId, ws: Ws, client: Client | null, db: D
     if (employee === "agency") {
       const tasks = (ws.tasks || []).filter((t) => !client || t.clientId === client.id); const open = tasks.filter((t) => !/^done$/i.test(t.status || ""));
       const overdue = open.filter((t) => t.due && t.due < day(0));
-      const active = (ws.clients || []).filter((c) => !/inactive|archived/i.test(c.status || ""));
+      const active = (ws.clients || []).filter((c) => !/inactive|archived|prospect/i.test(c.status || ""));
       rows.unshift({ label: "Active clients", value: fmt(client ? 1 : active.length) }, { label: "Open tasks", value: fmt(open.length) }, { label: "Overdue tasks", value: fmt(overdue.length), tone: overdue.length ? "bad" : "good" });
       extra.push("Overdue tasks:", ...overdue.slice(0, 15).map((t) => `${t.title} (due ${t.due})`), "Clients:", ...active.slice(0, 40).map((c) => `${c.name}: ${(c.services || []).map((s) => s.name || s.service).filter(Boolean).join(", ")}`));
     }
   } else if (employee === "developer") {
-    const list = client ? [client] : (ws.clients || []).filter((c) => !/inactive|archived/i.test(c.status || ""));
+    const list = client ? [client] : (ws.clients || []).filter((c) => !/inactive|archived|prospect/i.test(c.status || ""));
     const has = (k: keyof Client) => list.filter((c) => c[k]).length;
     rows.push({ label: "Websites", value: `${has("website")} / ${list.length}` }, { label: "GA4 linked", value: `${has("googleAnalyticsAccountId")} / ${list.length}` }, { label: "Search Console", value: `${has("searchConsoleSiteUrl")} / ${list.length}` }, { label: "Google Ads linked", value: `${has("googleAdsAccountId")} / ${list.length}` }, { label: "Meta Ads linked", value: `${has("metaAdsAccountId")} / ${list.length}` });
     extra.push(...list.slice(0, 40).map((c) => `${c.name}: site ${c.website || c.wordpressSiteUrl || "none"}; GA4 ${c.googleAnalyticsAccountId ? "yes" : "no"}; GSC ${c.searchConsoleSiteUrl ? "yes" : "no"}; Ads ${c.googleAdsAccountId ? "yes" : "no"}; Meta ${c.metaAdsAccountId ? "yes" : "no"}`));

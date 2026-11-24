@@ -79,7 +79,7 @@ function TextField({ proposalId, field, label, value, onChange, rows = 1, placeh
   </label>;
 }
 
-export function ProposalStudioView({ clients, defaultClientId, onOnboard }: { clients: StudioClient[]; defaultClientId?: string; onOnboard?: (input: OnboardFromProposal) => Promise<string | null> }) {
+export function ProposalStudioView({ clients, defaultClientId, onOnboard, onAddProspect }: { clients: StudioClient[]; defaultClientId?: string; onOnboard?: (input: OnboardFromProposal) => Promise<string | null>; onAddProspect?: (input: { name: string; website?: string }) => Promise<string | null> }) {
   const [list, setList] = useState<ListItem[] | null>(null);
   const [catalogue, setCatalogue] = useState<CatalogueService[]>(SERVICE_CATALOGUE);
   const [openId, setOpenId] = useState("");
@@ -113,15 +113,23 @@ export function ProposalStudioView({ clients, defaultClientId, onOnboard }: { cl
         </div>
       </article>;
     })}</div> : <div className="ps-empty"><b>No proposals yet</b><p>Create your first one — pick a client or prospect from the CRM, or just enter a business name and website.</p><button type="button" className="primary-button" onClick={() => setCreating(true)}>+ New proposal</button></div>}
-    {creating && <NewProposal clients={clients} defaultClientId={defaultClientId} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOpenId(id); }} />}
+    {creating && <NewProposal clients={clients} defaultClientId={defaultClientId} onAddProspect={onAddProspect} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setOpenId(id); }} />}
     {showCatalogue && <CatalogueEditor catalogue={catalogue} onClose={() => setShowCatalogue(false)} onSaved={(next) => { setCatalogue(next); setShowCatalogue(false); }} />}
   </section>;
 }
 
-function NewProposal({ clients, defaultClientId, onClose, onCreated }: { clients: StudioClient[]; defaultClientId?: string; onClose: () => void; onCreated: (id: string) => void }) {
-  const active = clients.filter((client) => client.status !== "Inactive" && client.status !== "Archived" && !/^agency$/i.test(client.name.trim()));
-  const [mode, setMode] = useState<"prospect" | "client" | "new">("prospect");
-  const [clientId, setClientId] = useState(defaultClientId && active.some((c) => c.id === defaultClientId) ? defaultClientId : "");
+// Clients list statuses: Active · Prospect (pitching, no services) · Inactive/Archived.
+const statusOf = (client: StudioClient): "active" | "prospect" | "inactive" => /^prospect$/i.test(client.status || "") ? "prospect" : /^(inactive|archived)$/i.test(client.status || "") ? "inactive" : "active";
+
+function NewProposal({ clients, defaultClientId, onAddProspect, onClose, onCreated }: { clients: StudioClient[]; defaultClientId?: string; onAddProspect?: (input: { name: string; website?: string }) => Promise<string | null>; onClose: () => void; onCreated: (id: string) => void }) {
+  const listed = clients.filter((client) => !/^agency$/i.test(client.name.trim()));
+  const defaultClient = defaultClientId ? listed.find((c) => c.id === defaultClientId) : undefined;
+  const [mode, setMode] = useState<"prospect" | "client" | "new">(listed.length ? "client" : "prospect");
+  const [statusView, setStatusView] = useState<"active" | "prospect" | "inactive">(defaultClient ? statusOf(defaultClient) : "prospect");
+  const [clientQuery, setClientQuery] = useState("");
+  const [saveProspect, setSaveProspect] = useState(Boolean(onAddProspect));
+  const active = listed.filter((client) => statusOf(client) === statusView && (!clientQuery.trim() || client.name.toLowerCase().includes(clientQuery.trim().toLowerCase())));
+  const [clientId, setClientId] = useState(defaultClient ? defaultClient.id : "");
   const [query, setQuery] = useState(""); const [prospects, setProspects] = useState<Prospect[]>([]); const [contactId, setContactId] = useState("");
   const [name, setName] = useState(""); const [website, setWebsite] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
@@ -133,7 +141,9 @@ function NewProposal({ clients, defaultClientId, onClose, onCreated }: { clients
   const create = async () => {
     setBusy(true); setError("");
     try {
-      const body = mode === "client" ? { clientId, website } : mode === "prospect" ? { contactId, website } : { businessName: name, website };
+      // "New business" can be saved to Clients as a prospect, so later reports, audits and onboarding all hang off one record.
+      const prospectId = mode === "new" && saveProspect && onAddProspect ? await onAddProspect({ name: name.trim(), website: website.trim() || undefined }) : null;
+      const body = mode === "client" ? { clientId, website } : mode === "prospect" ? { contactId, website } : prospectId ? { clientId: prospectId, website } : { businessName: name, website };
       const { proposal } = await api<{ proposal: Proposal }>({ action: "create", ...body });
       onCreated(proposal.id);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Couldn't create the proposal."); setBusy(false); }
@@ -142,11 +152,12 @@ function NewProposal({ clients, defaultClientId, onClose, onCreated }: { clients
   return <div className="ps-modal-back" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="ps-modal" role="dialog" aria-modal="true" aria-label="New proposal" data-no-ai>
       <header><h3>New proposal</h3><button type="button" className="ps-x" onClick={onClose} aria-label="Close">×</button></header>
-      <div className="ps-seg" role="tablist">{([["prospect", "CRM prospect"], ["client", "Existing client"], ["new", "New business"]] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={mode === key} className={mode === key ? "on" : ""} onClick={() => setMode(key)}>{label}</button>)}</div>
-      {mode === "client" && <div className="ps-pick">{active.length ? active.map((client) => <button type="button" key={client.id} className={`ps-pick-row ${clientId === client.id ? "on" : ""}`} onClick={() => setClientId(client.id)}>{client.logo ? <img src={client.logo} alt="" /> : <span className="ps-mono sm">{client.name.slice(0, 2).toUpperCase()}</span>}<b>{client.name}</b></button>) : <p className="muted">No active clients.</p>}</div>}
+      <div className="ps-seg" role="tablist">{([["client", "Clients & prospects"], ["prospect", "CRM contact"], ["new", "New business"]] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={mode === key} className={mode === key ? "on" : ""} onClick={() => setMode(key)}>{label}</button>)}</div>
+      {mode === "client" && <><div className="ps-seg ps-status" role="tablist" aria-label="Status">{([["active", "Active"], ["prospect", "Prospects"], ["inactive", "Inactive"]] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={statusView === key} className={statusView === key ? "on" : ""} onClick={() => setStatusView(key)}>{label} <small>{listed.filter((client) => statusOf(client) === key).length}</small></button>)}</div><input className="ps-search" placeholder="Search…" value={clientQuery} onChange={(event) => setClientQuery(event.target.value)} /><div className="ps-pick">{active.length ? active.map((client) => <button type="button" key={client.id} className={`ps-pick-row ${clientId === client.id ? "on" : ""}`} onClick={() => setClientId(client.id)}>{client.logo ? <img src={client.logo} alt="" /> : <span className="ps-mono sm">{client.name.slice(0, 2).toUpperCase()}</span>}<b>{client.name}</b></button>) : <p className="muted">{clientQuery.trim() ? "No matches." : statusView === "prospect" ? "No prospects yet — use New business to add one." : statusView === "inactive" ? "No inactive clients." : "No active clients."}</p>}</div></>}
       {mode === "prospect" && <><input className="ps-search" placeholder="Search prospects by name, company or email" value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
         <div className="ps-pick">{prospects.length ? prospects.map((p) => <button type="button" key={p.id} className={`ps-pick-row ${contactId === p.id ? "on" : ""}`} onClick={() => setContactId(p.id)}><span className="ps-mono sm">{(p.company || p.name || "?").slice(0, 2).toUpperCase()}</span><span><b>{p.company || p.name || "Unnamed"}</b><small>{[p.company ? p.name : "", p.email].filter(Boolean).join(" · ")}</small></span></button>) : <p className="muted">No matching prospects in the agency CRM.</p>}</div></>}
       {mode === "new" && <label className="ps-field"><span className="ps-label">Business name</span><input value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Red Island Interiors" autoFocus /></label>}
+      {mode === "new" && onAddProspect && <label className="ps-check"><input type="checkbox" checked={saveProspect} onChange={(event) => setSaveProspect(event.target.checked)} /> Save to Clients as a prospect</label>}
       <label className="ps-field"><span className="ps-label">Website {mode !== "new" && <small>(optional — uses the CRM website if blank)</small>}</span><input value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="https://theirbusiness.ie" /></label>
       {error && <p className="error-text" role="alert">{error}</p>}
       <footer><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="button" className="primary-button" disabled={!ready || busy} onClick={() => void create()}>{busy ? "Creating…" : "Create & extract website"}</button></footer>

@@ -115,7 +115,7 @@ export async function processWeeklyAiVisibility(now = new Date(), perTick = 2) {
   const provider = await resolveAiProvider(env as never, row.owner_id);
   if (!provider) return;
   await db.prepare(AI_VIS_TABLE).run(); await db.prepare(AI_VIS_INDEX).run();
-  const clients = (JSON.parse(row.clients || "[]") as AiVisClient[]).filter((c) => c.id && !/^(inactive|archived|lost|paused)$/i.test(c.status || "") && hostOf(clientWebsite(c)) && !/^(agency|f2b ?media)$/i.test(c.name.trim()));
+  const clients = (JSON.parse(row.clients || "[]") as AiVisClient[]).filter((c) => c.id && !/^(inactive|archived|lost|paused|prospect)$/i.test(c.status || "") && hostOf(clientWebsite(c)) && !/^(agency|f2b ?media)$/i.test(c.name.trim()));
   if (!clients.length) return;
   const lastRows = ((await db.prepare("SELECT client_id, MAX(created_at) AS last FROM ai_visibility_tests WHERE owner_id = ?1 GROUP BY client_id").bind(ownerId).all<{ client_id: string; last: string }>()).results || []);
   const lastBy = new Map(lastRows.map((r) => [r.client_id, Date.parse(r.last) || 0]));

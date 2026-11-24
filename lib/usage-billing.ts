@@ -34,7 +34,7 @@ export async function draftUsageInvoices(month: string, actor = "system") {
   let drafted = 0;
   for (const [clientId, group] of byClient) {
     const client = clients.find((c) => String(c.id) === clientId);
-    if (!client || /^(inactive|archived)$/i.test(String(client.status || ""))) continue;
+    if (!client || /^(inactive|archived|prospect)$/i.test(String(client.status || ""))) continue;
     // One invoice line per service (e.g. "AI usage", "WhatsApp messages · 412 messages").
     const items = group.map((g) => {
       const def = serviceOf(g.kind), qty = def?.pricing === "unit" ? Number(g.units) || Number(g.calls) : Number(g.calls);

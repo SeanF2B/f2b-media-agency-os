@@ -26,6 +26,6 @@ export async function GET() {
   if (await hasGoogleAnalyticsDirectConnection(auth.ownerId)) {
     try { ga4 = await listGoogleAnalyticsProperties(auth.ownerId); } catch (error) { notes.push(error instanceof Error ? error.message : "GA4 properties could not be listed."); }
   } else notes.push("Google Analytics isn’t connected, so no GA4 properties could be listed.");
-  const matches = matchGoogleProperties(clients.filter((client) => client?.status !== "Inactive"), gsc, ga4);
+  const matches = matchGoogleProperties(clients.filter((client) => !/^(inactive|archived|prospect)$/i.test(String(client?.status || ""))), gsc, ga4);
   return respond({ matches, searchConsoleProperties: gsc.length, analyticsProperties: ga4.length, notes });
 }

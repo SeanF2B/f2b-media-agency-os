@@ -87,7 +87,7 @@ export async function processMonthlyClientReports(db: D1Database | undefined, bu
   const done = new Set(((await db.prepare("SELECT client_id, type FROM client_report_archive WHERE owner_id = ?1 AND period_start = ?2 AND period_end = ?3 AND (kind = 'monthly' OR (kind = 'monthly_failed' AND created_at > ?4))").bind(String(workspace.ownerId || ""), start, end, backoff).all<{ client_id: string; type: string }>()).results || []).map((row) => `${row.client_id}|${row.type}`));
   const due: Array<[string, ReportType]> = [];
   for (const client of workspace.clients || []) {
-    if (client.status && /inactive|paused|archived|lost/i.test(client.status)) continue;
+    if (client.status && /inactive|paused|archived|lost|prospect/i.test(client.status)) continue;
     if (wantsAds(client) && !done.has(`${client.id}|ads`)) due.push([client.id, "ads"]);
     if (wantsSeo(client) && !done.has(`${client.id}|seo`)) due.push([client.id, "seo"]);
   }

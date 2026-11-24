@@ -241,6 +241,7 @@ export async function POST(request: Request) {
       for (const client of (access.workspace.clients || []) as Array<Record<string, unknown>>) {
         const clientId = String(client.id || ""); if (!clientId || done.has(clientId)) continue;
         const status = String(client.status || "Active");
+        if (/^prospect$/i.test(status)) continue; // prospects sync into the pipeline once they sign (become Active)
         const stageId = /lost|churn|cancel|inactive|ended|former|archiv/i.test(status) ? lostStage : wonStage;
         const name = clean(client.name, 200) || clean(client.company, 200) || "Client";
         const email = clean(client.email, 254).toLowerCase(), phone = clean(client.phone, 40), company = clean(client.company, 200) || name;

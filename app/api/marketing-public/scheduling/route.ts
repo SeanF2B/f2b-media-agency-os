@@ -33,7 +33,7 @@ async function publicInfo(slug: string) {
   const ws = await loadSchedulingWorkspace();
   if (!ws) return null;
   const client = ws.clients.find((c) => c.id === cal.clientId) as (typeof ws.clients[number] & { status?: string }) | undefined;
-  if (client && /inactive/i.test(String(client.status || ""))) return null;
+  if (client && /inactive|prospect/i.test(String(client.status || ""))) return null;
   return { cal, ws, client };
 }
 
@@ -92,7 +92,7 @@ export async function GET(request: Request) {
       if (!g || !g.active) return fail("This booking page isn't available.", 404);
       const ws = await loadSchedulingWorkspace();
       const client = ws?.clients.find((c) => c.id === g.clientId) as (NonNullable<typeof ws>["clients"][number] & { status?: string }) | undefined;
-      if (!ws || (client && /inactive/i.test(String(client.status || "")))) return fail("This booking page isn't available.", 404);
+      if (!ws || (client && /inactive|prospect/i.test(String(client.status || "")))) return fail("This booking page isn't available.", 404);
       const cals = (await Promise.all(g.calendarIds.map((id) => getCalendar(env.DB as never, g.ownerId, id)))).filter((c): c is NonNullable<typeof c> => Boolean(c && c.active));
       const avatar = (u?: string) => /^(https:|data:image\/|\/media\/)/.test(u || "") ? u : "";
       return json({
