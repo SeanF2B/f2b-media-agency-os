@@ -15,7 +15,7 @@ export type CalendarConfig = {
   id: string; ownerId: string; clientId: string; name: string; slug: string; kind: "service" | "consultation";
   description: string; durationMin: number; bufferBefore: number; bufferAfter: number; slotInterval: number;
   minNoticeMin: number; maxDaysAhead: number; dailyLimit: number; locationType: LocationType; locationDetail: string;
-  price: number; currency: string; color: string; assignMode: AssignMode; staffIds: string[]; questions: Question[];
+  price: number; /** Deposit taken online when someone books (0 = none). Never more than the price. */ deposit: number; currency: string; color: string; assignMode: AssignMode; staffIds: string[]; questions: Question[];
   stageId: string; confirmationMessage: string; redirectUrl: string; active: boolean; timezone: string;
   /** Service picture shown on booking pages (Media Library or https). */
   image: string;
@@ -85,6 +85,7 @@ export function sanitizeCalendar(input: Record<string, unknown>, base: Partial<C
     locationType: location,
     locationDetail: text(input.locationDetail, 300),
     price: Math.max(0, Math.min(1_000_000, Number(input.price) || 0)),
+    deposit: (() => { const price = Math.max(0, Math.min(1_000_000, Number(input.price) || 0)); const raw = input.deposit === undefined ? Number(base.deposit) || 0 : Number(input.deposit) || 0; return Math.round(Math.max(0, Math.min(price > 0 ? price : 1_000_000, raw)) * 100) / 100; })(),
     currency: /^[A-Z]{3}$/.test(String(input.currency)) ? String(input.currency) : "EUR",
     color: /^#[0-9a-fA-F]{6}$/.test(String(input.color)) ? String(input.color) : "#2563eb",
     assignMode: assign,

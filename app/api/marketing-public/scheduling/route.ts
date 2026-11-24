@@ -43,7 +43,7 @@ async function publicCalendar(info: NonNullable<Awaited<ReturnType<typeof public
   const img = (u?: string) => /^(https:|data:image\/|\/media\/)/.test(u || "") ? u : "";
   const settingsStaff = ws.staff.filter((s) => cal.staffIds.includes(s.id));
   return {
-    calendar: { slug: cal.slug, name: cal.name, kind: cal.kind, description: cal.description, durationMin: cal.durationMin, location: locationLabel(cal.locationType, cal.locationType === "onsite" ? "" : cal.locationDetail), price: cal.price, currency: cal.currency, color: cal.color, assignMode: cal.assignMode, questions: cal.questions, timezone: cal.timezone, maxDaysAhead: cal.maxDaysAhead, redirectUrl: cal.redirectUrl, confirmationMessage: cal.confirmationMessage },
+    calendar: { slug: cal.slug, name: cal.name, kind: cal.kind, description: cal.description, durationMin: cal.durationMin, location: locationLabel(cal.locationType, cal.locationType === "onsite" ? "" : cal.locationDetail), price: cal.price, deposit: cal.deposit || 0, currency: cal.currency, color: cal.color, assignMode: cal.assignMode, questions: cal.questions, timezone: cal.timezone, maxDaysAhead: cal.maxDaysAhead, redirectUrl: cal.redirectUrl, confirmationMessage: cal.confirmationMessage },
     staff: settingsStaff.map((s) => { const p = publicProfile(profiles[s.id]); return { id: s.id, name: s.name.split("|")[0].trim(), avatar: img(s.avatar), title: p?.title || (s.name.includes("|") ? s.name.split("|")[1].trim() : ""), profile: p }; }),
     business: { name: client?.name || ws.agencyName || "F2B Media", logo: client?.logo && /^(https:|data:image\/)/.test(client.logo) ? client.logo : "", color: client?.branding?.primary && /^#[0-9a-f]{6}$/i.test(client.branding.primary) ? client.branding.primary : cal.color, phone: client?.phone || "" },
   };
@@ -58,6 +58,12 @@ export async function GET(request: Request) {
       const feed = await icsFeed(env.DB as never, ics, await loadSchedulingWorkspace());
       if (!feed) return new Response("Not found", { status: 404 });
       return new Response(feed, { headers: { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, max-age=300", "Content-Disposition": "inline; filename=\"f2b-bookings.ics\"" } });
+    }
+    const depositPaid = url.searchParams.get("depositPaid");
+    if (depositPaid) {
+      const { confirmClientDeposit } = await import("@/lib/scheduling/deposit");
+      const back = await confirmClientDeposit(depositPaid, str(url.searchParams.get("session"), 200), new URL(request.url).origin);
+      return back ? Response.redirect(back, 303) : new Response("We couldn't find that payment.", { status: 404 });
     }
     const review = url.searchParams.get("review");
     if (review) {
@@ -92,7 +98,7 @@ export async function GET(request: Request) {
       return json({
         group: { slug: g.slug, name: g.name, intro: g.intro },
         business: { name: client?.name || ws.agencyName || "F2B Media", logo: client?.logo && /^(https:|data:image\/)/.test(client.logo) ? client.logo : "", color: client?.branding?.primary && /^#[0-9a-f]{6}$/i.test(client.branding.primary) ? client.branding.primary : (cals[0]?.color || "#2563eb") },
-        services: cals.map((c) => ({ slug: c.slug, name: c.name, description: c.description, durationMin: c.durationMin, price: c.price, currency: c.currency, color: c.color, location: locationLabel(c.locationType, c.locationType === "onsite" ? "" : c.locationDetail), image: g.images[c.id] || c.image || "", staff: ws.staff.filter((s) => c.staffIds.includes(s.id)).slice(0, 6).map((s) => ({ name: s.name.split("|")[0].trim(), avatar: avatar(s.avatar) })) })),
+        services: cals.map((c) => ({ slug: c.slug, name: c.name, description: c.description, durationMin: c.durationMin, price: c.price, deposit: c.deposit || 0, currency: c.currency, color: c.color, location: locationLabel(c.locationType, c.locationType === "onsite" ? "" : c.locationDetail), image: g.images[c.id] || c.image || "", staff: ws.staff.filter((s) => c.staffIds.includes(s.id)).slice(0, 6).map((s) => ({ name: s.name.split("|")[0].trim(), avatar: avatar(s.avatar) })) })),
       });
     }
     const info = await publicInfo(str(url.searchParams.get("cal"), 64));
@@ -130,7 +136,8 @@ export async function POST(request: Request) {
         attribution: (body.attribution && typeof body.attribution === "object" ? body.attribution : {}) as Record<string, string>, pageUrl: str(body.page, 500),
         source: "public", workspace: { ownerId: info.ws.ownerId, agencyName: info.ws.agencyName, clients: info.ws.clients, staff: info.ws.staff },
       });
-      return json({ ok: true, manageUrl: `${deps.baseUrl}/f/book/manage?t=${result.manageToken}`, start: result.booking.start, staff: result.booking.staffIds.map((id) => info.ws.staff.find((s) => s.id === id)?.name).filter(Boolean), meetLink: result.booking.meetLink, redirectUrl: info.cal.redirectUrl });
+      const deposit = info.cal.deposit > 0 ? await import("@/lib/scheduling/deposit").then(({ requestBookingDeposit }) => requestBookingDeposit(info.cal, { id: result.booking.id, name: result.booking.name, email: result.booking.email, start: result.booking.start }, deps.baseUrl)).catch((e) => { console.error("booking deposit", e); return null; }) : null;
+      return json({ ok: true, deposit, manageUrl: `${deps.baseUrl}/f/book/manage?t=${result.manageToken}`, start: result.booking.start, staff: result.booking.staffIds.map((id) => info.ws.staff.find((s) => s.id === id)?.name).filter(Boolean), meetLink: result.booking.meetLink, redirectUrl: info.cal.redirectUrl });
     }
     if (body.action === "review") {
       if (str(body.website)) return json({ ok: true }); // honeypot

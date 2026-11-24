@@ -82,7 +82,13 @@ export async function GET(request: Request) {
       // For the chat box: booking pages and calendar links this person can send.
       const base = `${schedulingDeps(request).baseUrl}/f/book/`;
       const [cals, groups] = await Promise.all([listCalendars(db, ctx.ws.ownerId, ctx.scope), listGroups(db, ctx.ws.ownerId, ctx.scope).catch(() => [])]);
-      return json({ pages: groups.filter((g) => g.active).map((g) => ({ name: g.name, url: base + g.slug, clientId: g.clientId })), calendars: cals.filter((c) => c.active).map((c) => ({ name: c.name, url: base + c.slug, clientId: c.clientId, durationMin: c.durationMin })), staff: ctx.staff.filter((x) => x.email).map((x) => ({ id: x.id, name: x.name.split("|")[0].trim() })), canCreate: ctx.canManage });
+      return json({ pages: groups.filter((g) => g.active).map((g) => ({ name: g.name, url: base + g.slug, clientId: g.clientId })), calendars: cals.filter((c) => c.active).map((c) => ({ name: c.name, url: base + c.slug, clientId: c.clientId, durationMin: c.durationMin, price: c.price, deposit: c.deposit || 0, currency: c.currency })), staff: ctx.staff.filter((x) => x.email).map((x) => ({ id: x.id, name: x.name.split("|")[0].trim() })), canCreate: ctx.canManage });
+    }
+    if (view === "stripe") {
+      // The client's own Stripe (deposits/payments go straight to the business). Sub-accounts only.
+      if (!ctx.scope) return json({ connected: false, mode: "live", account: "", agency: true });
+      const { clientStripeStatus } = await import("@/lib/scheduling/client-stripe");
+      return json(await clientStripeStatus(ctx.ws.ownerId, ctx.scope));
     }
     if (view === "calendars") return json({ calendars: (await listCalendars(db, ctx.ws.ownerId, ctx.scope)).map((c) => ({ id: c.id, name: c.name, clientId: c.clientId })) });
     if (view === "slots") {
@@ -123,6 +129,13 @@ export async function POST(request: Request) {
   const deps = schedulingDeps(request);
   try {
     switch (body.action) {
+      case "saveStripe": {
+        // Agency admins, or the sub-account's own Admin, can connect that business's Stripe.
+        if (!ctx.scope) return fail("Open the client's account to connect their Stripe.");
+        if (!(ctx.admin || ctx.me?.role === "Sub-account Admin")) return fail("Only an admin can connect Stripe.", 403);
+        const { saveClientStripe } = await import("@/lib/scheduling/client-stripe");
+        return json(await saveClientStripe(ownerId, ctx.scope, { key: str(body.key, 300), disconnect: body.disconnect === true }));
+      }
       case "saveCalendar": {
         if (!ctx.canManage) return fail("Only an admin or sub-account manager can change booking calendars.", 403);
         const input = (body.calendar || {}) as Record<string, unknown>;

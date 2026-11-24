@@ -9,7 +9,7 @@ import { BrandIcon as BrandIco } from "./brand-icon";
 import { useCallback, useEffect, useState } from "react";
 import { BrandIcon } from "./brand-icon";
 import { ChannelIcon } from "./channel-icon";
-import { appConfirm } from "./app-dialog";
+import { appConfirm, appPrompt } from "./app-dialog";
 
 type ChannelSet = { whatsapp: string[]; sms: string[]; messenger: string[]; instagram: string[] };
 type StaffMsg = { channels: Record<string, boolean>; emailName: string; emailReplyTo: string; signature: string; notify: boolean };
@@ -109,11 +109,26 @@ export function MessagingLaunchpad({ clients, onOpenWhatsApp, onNavigate, team =
   const rows: Client[] = scopeClientId ? clients.filter((c) => c.id === scopeClientId) : [{ id: "", name: "F2B Media (agency)" }, ...clients];
   const people = team.filter((m) => !m.isBot && !(scopeClientId && isAiTeammate(m)) && (!scopeClientId || (Array.isArray(m.clientAccessIds) && m.clientAccessIds.includes(scopeClientId))));
   const disconnect = async (p: Page) => { if (!(await appConfirm(`Disconnect ${p.pageName}${p.igUsername ? ` and @${p.igUsername}` : ""}? New messages will stop coming into Conversations.`))) return; setBusy(true); try { await call("/api/meta-messaging", { action: "disconnect", clientId: p.clientId || "agency", pageId: p.pageId }); await load(); } catch (e) { setError(e instanceof Error ? e.message : "Couldn't disconnect."); } finally { setBusy(false); } };
+  // The business's own Stripe (deposits and payments from their customers go straight to them). Sub-accounts only.
+  const [stripe, setStripe] = useState<null | { connected: boolean; mode: string; account: string }>(null);
+  const loadStripe = useCallback(async () => { if (!scopeClientId) return; try { setStripe(await call<{ connected: boolean; mode: string; account: string }>(`/api/scheduling?view=stripe&clientId=${encodeURIComponent(scopeClientId)}`)); } catch { setStripe({ connected: false, mode: "live", account: "" }); } }, [scopeClientId]);
+  useEffect(() => { void loadStripe(); }, [loadStripe]);
+  const connectStripe = async () => {
+    const key = await appPrompt("Paste the business's Stripe secret key (Stripe → Developers → API keys → Secret key, starts with sk_live_). Deposits and payments from their customers go straight into this Stripe account.", "");
+    if (!key?.trim()) return;
+    setBusy(true); setError("");
+    try { setStripe(await call<{ connected: boolean; mode: string; account: string }>(`/api/scheduling?clientId=${encodeURIComponent(scopeClientId)}`, { action: "saveStripe", key: key.trim() })); } catch (e) { setError(e instanceof Error ? e.message : "Couldn't connect Stripe."); } finally { setBusy(false); }
+  };
+  const disconnectStripe = async () => {
+    if (!(await appConfirm("Disconnect Stripe? Customers won't be able to pay deposits online until it's connected again."))) return;
+    setBusy(true);
+    try { setStripe(await call<{ connected: boolean; mode: string; account: string }>(`/api/scheduling?clientId=${encodeURIComponent(scopeClientId)}`, { action: "saveStripe", disconnect: true })); } catch (e) { setError(e instanceof Error ? e.message : "Couldn't disconnect."); } finally { setBusy(false); }
+  };
   const connectHref = (clientId: string) => `/api/meta-messaging/connect?clientId=${encodeURIComponent(clientId || "agency")}`;
     return <section className="lp-msg" aria-label="Messaging connections">
-    <div className="lp-msg-head"><div><h2>Connections</h2><p className="muted">{tab === "business" ? "Every business: ads, Google, website and messaging. Red dots need linking — click one to set it up." : "Each person’s own connections: calendar and the channels they reply on."}</p><div className="lp-msg-tabs" role="tablist"><button type="button" role="tab" aria-selected={tab === "business"} className={tab === "business" ? "on" : ""} onClick={() => setTab("business")}>Businesses</button><button type="button" role="tab" aria-selected={tab === "team"} className={tab === "team" ? "on" : ""} onClick={() => setTab("team")}>Team</button></div></div><button type="button" className="secondary-button" onClick={() => setShowSetup(!showSetup)}>{showSetup ? "Hide" : "Meta app"} setup</button></div>
+    <div className="lp-msg-head"><div><h2>Connections</h2><p className="muted">{tab === "business" ? "Every business: ads, Google, website and messaging. Red dots need linking — click one to set it up." : "Each person’s own connections: calendar and the channels they reply on."}</p><div className="lp-msg-tabs" role="tablist"><button type="button" role="tab" aria-selected={tab === "business"} className={tab === "business" ? "on" : ""} onClick={() => setTab("business")}>Businesses</button><button type="button" role="tab" aria-selected={tab === "team"} className={tab === "team" ? "on" : ""} onClick={() => setTab("team")}>Team</button></div></div>{!scopeClientId && <button type="button" className="secondary-button" onClick={() => setShowSetup(!showSetup)}>{showSetup ? "Hide" : "Meta app"} setup</button>}</div>
     {error && <div className="cv-error" role="alert">{error}</div>}
-    {showSetup && data && <div className="lp-msg-setup"><p>One-off, in the Meta developer app (the same app as Meta Ads): add <b>Messenger</b> and <b>Instagram</b>, request <code>pages_messaging</code> and <code>instagram_manage_messages</code>, then set the webhook for both <i>Page</i> and <i>Instagram</i> (field <code>messages</code>):</p><div className="lp-msg-copy"><span>Callback URL</span><code>{data.webhook.url}</code><button type="button" onClick={() => void navigator.clipboard?.writeText(data.webhook.url)}>Copy</button></div><div className="lp-msg-copy"><span>Verify token</span><code>{data.webhook.verifyToken || "Add META_APP_SECRET first"}</code><button type="button" disabled={!data.webhook.verifyToken} onClick={() => void navigator.clipboard?.writeText(data.webhook.verifyToken)}>Copy</button></div>{!data.configured && <p className="iv-small">The server is missing the Meta app settings, so Connect won't work yet.</p>}</div>}
+    {showSetup && !scopeClientId && data && <div className="lp-msg-setup"><p>One-off, in the Meta developer app (the same app as Meta Ads): add <b>Messenger</b> and <b>Instagram</b>, request <code>pages_messaging</code> and <code>instagram_manage_messages</code>, then set the webhook for both <i>Page</i> and <i>Instagram</i> (field <code>messages</code>):</p><div className="lp-msg-copy"><span>Callback URL</span><code>{data.webhook.url}</code><button type="button" onClick={() => void navigator.clipboard?.writeText(data.webhook.url)}>Copy</button></div><div className="lp-msg-copy"><span>Verify token</span><code>{data.webhook.verifyToken || "Add META_APP_SECRET first"}</code><button type="button" disabled={!data.webhook.verifyToken} onClick={() => void navigator.clipboard?.writeText(data.webhook.verifyToken)}>Copy</button></div>{!data.configured && <p className="iv-small">The server is missing the Meta app settings, so Connect won't work yet.</p>}</div>}
     {tab === "team" ? <div className="lp-msg-cards"><style>{MSG_CARDS_CSS}</style>{people.length ? people.map((m) => <article className="lp-msg-card" key={m.id}><header>{m.avatar && /^(data:image\/|https:\/\/)/.test(m.avatar) ? <img src={m.avatar} alt="" style={{ borderRadius: "50%" }} /> : <i style={{ borderRadius: "50%" }}>{m.name.slice(0, 1)}</i>}<b title={m.name}>{m.name.split("|")[0].trim()}</b><small className="lp-msg-role">{(m.role || "").replace(/^Sub-account /, "")}</small></header><StaffConnectionIcons member={m} /></article>) : <p className="iv-small">No one on this account yet.</p>}</div> : !data ? <p className="iv-small">Loading…</p> : <div className={scopeClientId ? "lp-sub" : "lp-msg-cards"}>
       <style>{MSG_CARDS_CSS}</style>
       {rows.map((c) => { const ch = data.channels[c.id] || { whatsapp: [], sms: [], messenger: [], instagram: [] }; const pages = data.pages.filter((p) => p.clientId === c.id && p.status === "connected"); const logo = (c as Client).logo;
@@ -126,10 +141,12 @@ export function MessagingLaunchpad({ clients, onOpenWhatsApp, onNavigate, team =
         ];
         // Business integrations (the same checks as the client cards); not shown for the agency row.
         const biz = c.id ? CONNECTIONS.map((k) => ({ key: k.key, label: k.label, page: k.page, icon: k.icon, ok: k.ok(c as OpsClient, Boolean(c.website || c.wordpressSiteUrl)) })) : [];
-        const done = items.filter((i) => i.ok).length + biz.filter((b) => b.ok).length, total = items.length + biz.length, pct = Math.round(done / total * 100);
+        const stripeCount = scopeClientId && c.id && stripe ? 1 : 0, stripeOk = stripeCount && stripe?.connected ? 1 : 0;
+        const done = items.filter((i) => i.ok).length + biz.filter((b) => b.ok).length + stripeOk, total = items.length + biz.length + stripeCount, pct = Math.round(done / total * 100);
         // Inside a client's own account: big cards like the agency Launchpad (no logo), one per connection, filling the width.
         if (scopeClientId && c.id) {
-          const cards = [...biz.map((b) => ({ key: b.key, label: b.label, ok: b.ok, info: b.ok ? `Linked to ${c.name}` : `Not linked to ${c.name} yet`, brand: <BrandIco id={b.key} size={24} fallback={b.icon} />, act: () => onNavigate?.(b.page), href: "" })),
+          const pay = stripe ? [{ key: "stripe", label: "Stripe", ok: stripe.connected, info: stripe.connected ? `Deposits and payments go to ${stripe.account || c.name}${stripe.mode === "test" ? " · TEST MODE" : ""}` : `Not connected — take deposits and payments into ${c.name}'s own Stripe`, brand: <BrandIco id="stripe" size={24} fallback="💳" />, act: () => void connectStripe(), href: "" }] : [];
+          const cards = [...pay, ...biz.map((b) => ({ key: b.key, label: b.label, ok: b.ok, info: b.ok ? `Linked to ${c.name}` : `Not linked to ${c.name} yet`, brand: <BrandIco id={b.key} size={24} fallback={b.icon} />, act: () => onNavigate?.(b.page), href: "" })),
             ...items.map((i) => ({ key: i.key, label: i.label, ok: i.ok, info: i.ok ? (i.info || "Connected") : i.key === "email" ? "Not set up yet" : `Not connected — messages from ${i.label} won't reach Conversations`, brand: <ChannelIcon channel={i.key as "whatsapp"} size={24} />, act: i.act, href: i.href }))]
             .sort((a, b) => Number(a.ok) - Number(b.ok));
           return <div key={c.id} className="lp-sub-wrap">
@@ -139,7 +156,7 @@ export function MessagingLaunchpad({ clients, onOpenWhatsApp, onNavigate, team =
               <div className="lp-body"><h3>{k.label}</h3><p>{k.info}</p></div>
               <div className="lp-action">{k.ok ? <span className="lp-done" role="img" aria-label="Connected">✓ Connected</span> : k.href ? <a className="lp-button" href={k.href}>Connect</a> : k.act ? <button className="lp-button" type="button" onClick={k.act}>Set up</button> : null}</div>
             </article>)}</section>
-            {pages.length > 0 && <div className="lp-msg-pages-on">{pages.map((p) => <small key={p.pageId}>{p.pageName}<button type="button" aria-label={`Disconnect ${p.pageName}`} title="Disconnect" disabled={busy} onClick={() => void disconnect(p)}>×</button></small>)}</div>}
+            {(pages.length > 0 || stripe?.connected) && <div className="lp-msg-pages-on">{stripe?.connected && <small>Stripe{stripe.account ? ` · ${stripe.account}` : ""}<button type="button" aria-label="Disconnect Stripe" title="Disconnect" disabled={busy} onClick={() => void disconnectStripe()}>×</button></small>}{pages.map((p) => <small key={p.pageId}>{p.pageName}<button type="button" aria-label={`Disconnect ${p.pageName}`} title="Disconnect" disabled={busy} onClick={() => void disconnect(p)}>×</button></small>)}</div>}
           </div>;
         }
         return <article className="lp-msg-card" key={c.id || "agency"}>

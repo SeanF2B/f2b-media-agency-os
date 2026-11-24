@@ -89,6 +89,9 @@ export const publicLink = (origin: string, inv: any) => `${origin}/api/marketing
 /** Returns a checkout URL for the invoice. Reuses the existing link while the amount is unchanged. */
 export async function invoicePaymentUrl(inv: any, origin: string, provider?: "revolut" | "stripe") {
   if (!payable(inv)) throw new Error(inv?.status === "paid" ? "This invoice is already paid." : "This invoice can't be paid online.");
+  // A client sub-account's booking deposit is always paid into that client's own Stripe, never the agency's accounts.
+  const dep = await import("@/lib/scheduling/deposit");
+  if (dep.isClientDeposit(inv)) return dep.depositPayUrl(inv, origin);
   const settings = await loadPaymentSettings(inv.owner_id);
   const use = provider || (settings.preferred === "none" ? null : settings.preferred);
   if (!use || (use === "revolut" && !settings.revolut.connected) || (use === "stripe" && !settings.stripe.ready)) throw new Error("Online payment isn't set up yet. Please pay by bank transfer using the details on the invoice.");
@@ -128,6 +131,7 @@ export async function markInvoicePaidOnline(invoiceId: string, ownerId: string, 
   const r = await db().prepare("UPDATE inv_invoices SET status='paid', paid_at=?2, notes=?3, sent_at=CASE WHEN sent_at='' THEN ?4 ELSE sent_at END WHERE id=?1 AND status<>'paid' AND status<>'void'").bind(inv.id, today, note, new Date().toISOString()).run();
   if (!r.meta.changes) return false;
   await settleCreditInvoice(db() as never, inv.id, true);
+  await import("@/lib/scheduling/deposit").then(({ markBookingDepositPaid }) => markBookingDepositPaid(inv)).catch((e) => console.error("booking deposit paid", e));
   return true;
 }
 
