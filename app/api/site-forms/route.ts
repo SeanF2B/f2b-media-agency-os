@@ -75,6 +75,16 @@ export async function GET(request: Request) {
 }
 
 /** Save a form (creates the registry row for a discovered form). Every save keeps a history snapshot. */
+// Admin: push a TEST lead through a client's real website-lead flow (email only to the agency, tagged TEST).
+export async function POST(request: Request) {
+  const ctx = await context();
+  if ("response" in ctx) return ctx.response;
+  const body = await request.json().catch(() => null) as { action?: string; clientId?: string } | null;
+  if (body?.action !== "testLead" || !body.clientId || !ctx.clients.some((c) => c.id === body.clientId)) return reply("Choose a client to test.");
+  const { runTestLead } = await import("../../../worker/site-lead");
+  return Response.json(await runTestLead(env as never, body.clientId), { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function PUT(request: Request) {
   const ctx = await context();
   if ("response" in ctx) return ctx.response;

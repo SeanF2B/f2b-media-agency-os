@@ -166,7 +166,9 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
   const subKey = `site:${site.siteKeyId}:${submissionId}`;
 
   const keyRow = await db.prepare("SELECT pipeline_id, stage_id FROM lead_site_keys WHERE id=?1").bind(site.siteKeyId).first<{ pipeline_id: string; stage_id: string }>();
-  const acct = await db.prepare("SELECT owner_id FROM client_accounts WHERE client_id=?1").bind(site.clientId).first<{ owner_id: string }>();
+  // Sub-accounts without a client login record still belong to the agency workspace owner.
+  const acct = await db.prepare("SELECT owner_id FROM client_accounts WHERE client_id=?1").bind(site.clientId).first<{ owner_id: string }>()
+    || await db.prepare("SELECT owner_id FROM workspace_documents WHERE id='f2b-agency'").first<{ owner_id: string }>();
   if (!acct) return json({ ok: false, error: "no_account" }, 500);
   const owner = acct.owner_id;
   const dup = await db.prepare("SELECT id, contact_id FROM crm_opportunities WHERE owner_id=?1 AND source_submission_id=?2").bind(owner, subKey).first<{ id: string; contact_id: string }>();
@@ -266,6 +268,18 @@ export async function emailBusiness(env: Env, site: SiteConfig, o: { ownerId: st
     return res.ok ? `sent to ${to.join(", ")} (${out?.id || "accepted"})` : `failed: HTTP ${res.status} ${out?.message || ""}`.trim();
   } catch (e) { return `failed: ${e instanceof Error ? e.message : "error"}`; }
 }
+/** Admin "send test lead": the full real flow (contact, pipeline card, branded email filed in the client's own
+ * Conversations / System emails) but the email goes only to the agency test inbox and the card is tagged TEST. */
+export async function runTestLead(env: Env, clientId: string) {
+  const site = await resolveSite(env, new URL(`https://x/?client=${encodeURIComponent(clientId)}`));
+  if (!site || !env.DB) return { ok: false, error: "unknown_site" };
+  const id = `test-${Date.now().toString(36)}`;
+  const body = { kind: "quote", test: true, submissionId: id, name: "TEST Lead (F2B check)", email: "sean@f2bmedia.com", phone: "0870000000", jobLabel: "Test quote request", town: "Test town",
+    details: "Automatic end-to-end test from the F2B OS. Safe to delete.", answers: { "Heard About": "Google" }, page: site.website || "", attribution: { utm_source: "f2b-test" } };
+  const res = await saveLead(new Request("https://x/internal/site-lead", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }), env, site);
+  return { site: site.name, ...(await res.json().catch(() => ({ ok: false }))) as Record<string, unknown> };
+}
+
 /** Site settings for a client by id (any client, including future ones). */
 export function siteForClient(env: Env, clientId: string) {
   return resolveSite(env, new URL(`https://x/?client=${encodeURIComponent(clientId)}`));
