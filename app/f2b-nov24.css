@@ -465,3 +465,29 @@ html body .app-shell:not(#_a) .cv-list > .cv-rows { flex: 1 1 auto; min-height: 
   html body .app-shell:not(#_a) .cv-list > .cv-filters { padding: 12px 10px 8px !important; align-items: center !important; }
   html body .app-shell:not(#_a) .cv-list > .cv-filters > button { height: 40px !important; min-height: 40px !important; }
 }
+@media (max-width: 860px) {
+  /* Conversation list fills the space down to the New conversation button; the rows scroll inside it */
+  html body .app-shell:not(#_a):not(#_b) .cv-grid.cv-grid:not(.has-thread) { height: calc(var(--cv-fit-h, 520px) - 64px) !important; max-height: none !important; min-height: 240px !important; display: flex !important; flex-direction: column; }
+  html body .app-shell:not(#_a):not(#_b) .cv-grid:not(.has-thread) > .cv-list { flex: 1 1 auto !important; min-height: 0 !important; height: 100% !important; max-height: none !important; }
+  html body .app-shell:not(#_a):not(#_b) .cv-grid:not(.has-thread) .cv-rows { flex: 1 1 auto !important; min-height: 0 !important; max-height: none !important; overflow-y: auto !important; }
+}
+
+/* ---------- 19. Delete a conversation / notification (24 Nov): trash icon top right of the open chat ---------- */
+html body .app-shell .cv-chat-head { position: relative; }
+html body .app-shell .cv-chat-head .cv-delete-btn { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; padding: 0; border: 1px solid #e4e7ec; border-radius: 10px; background: #fff; color: #b42318; display: inline-grid; place-items: center; cursor: pointer; z-index: 2; }
+html body .app-shell .cv-chat-head:has(.cv-close-x) .cv-delete-btn, html body .app-shell .cv-chat-head:has(.cv-chat-actions .secondary-button) .cv-delete-btn { right: 50px; }
+html body .app-shell .cv-chat-head .cv-delete-btn:hover { background: #fef3f2; border-color: #fda29b; }
+html body .app-shell.dark-mode .cv-chat-head .cv-delete-btn { background: #222b31; border-color: #2f3a41; color: #fda29b; }
+html body .app-shell .cv-chat-head > div:first-of-type { padding-right: 92px; }
+
+/* ---------- 20. Contacts toolbar on phones (24 Nov): one tidy row of icon buttons that fits the screen ---------- */
+@media (max-width: 860px) {
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-toolbar { display: flex !important; flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; overflow: visible !important; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-toolbar > button.cm-tool { font-size: 0 !important; width: 38px; height: 38px; padding: 0 !important; justify-content: center; flex: none; gap: 0 !important; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-toolbar > button.cm-tool svg { width: 18px; height: 18px; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-toolbar > .cm-sort { flex: none; width: 38px; height: 38px; padding: 0 !important; justify-content: center; position: relative; overflow: hidden; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-toolbar > .cm-sort select { position: absolute; inset: 0; opacity: 0; width: 100% !important; height: 100% !important; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-toolbar > .cm-cols { display: none !important; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-toolbar > .cm-count { order: -1; margin-right: auto; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-toolbar > .cm-spacer { display: none !important; }
+}

@@ -259,6 +259,8 @@ export async function POST(request: Request) {
       if (error) return respond({ error, messageId: m.id }, 502);
       return respond({ ok: true, messageId: m.id });
     }
+    // Delete a conversation or notification (thread + its messages) for good.
+    if (action === "delete") { await env.DB!.batch([env.DB!.prepare("DELETE FROM conv_messages WHERE thread_id=?1").bind(id), env.DB!.prepare("DELETE FROM conv_threads WHERE id=?1 AND owner_id=?2").bind(id, auth.ownerId)]); return respond({ ok: true }); }
     if (action === "toggle-bot") { await env.DB!.prepare("UPDATE conv_threads SET bot_on=?2, status=CASE WHEN ?2=1 AND status='handoff' THEN 'open' ELSE status END WHERE id=?1").bind(id, b.on ? 1 : 0).run(); return respond({ ok: true }); }
     if (action === "status") { const s = ["open", "handoff", "closed"].includes(b.status) ? b.status : "open"; await env.DB!.prepare("UPDATE conv_threads SET status=?2 WHERE id=?1").bind(id, s).run(); return respond({ ok: true }); }
     if (action === "rename") { await env.DB!.prepare("UPDATE conv_threads SET contact_name=?2 WHERE id=?1").bind(id, String(b.name || "").slice(0, 80)).run(); return respond({ ok: true }); }
