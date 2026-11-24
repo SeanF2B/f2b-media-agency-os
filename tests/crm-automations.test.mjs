@@ -281,7 +281,12 @@ test("before / after appointment triggers fire once per booking, skip cancelled 
 });
 
 test("template library: every template is valid, ready and portable", async () => {
-  const { AUTOMATION_TEMPLATES, TEMPLATE_CATEGORIES } = await import("../lib/crm-automations/templates.ts");
+  const { AUTOMATION_TEMPLATES, TEMPLATE_CATEGORIES, TEMPLATE_FOLDERS, folderFor } = await import("../lib/crm-automations/templates.ts");
+  const { needsDetails, hasPlaceholder } = await import("../lib/crm-automations/model.ts");
+  assert.equal(folderFor("leads"), "01. Incoming leads");
+  assert.equal(TEMPLATE_FOLDERS.length, TEMPLATE_CATEGORIES.length);
+  assert.ok(hasPlaceholder("Link: [Add your Google review link here]"));
+  assert.ok(!hasPlaceholder("Hi {{contact.first_name}}, see you at 10"));
   const keys = new Set(), names = new Set(), cats = new Set(TEMPLATE_CATEGORIES.map((c) => c.key));
   assert.ok(AUTOMATION_TEMPLATES.length >= 25);
   assert.equal(SCHEDULING_TEMPLATES, AUTOMATION_TEMPLATES);
@@ -291,7 +296,10 @@ test("template library: every template is valid, ready and portable", async () =
     assert.ok(cats.has(t.category), `${t.key} has a known category`);
     const out = sanitizeDefinition(t.build());
     assert.ok(out.ok, `${t.key} sanitizes: ${out.ok ? "" : out.error}`);
-    assert.deepEqual(readinessProblems(out.definition), [], `${t.key} is ready to switch on`);
+    // Ready to switch on, except that wording with [placeholders] (review link, offer…) must be filled in first.
+    const problems = readinessProblems(out.definition);
+    assert.ok(problems.every((p) => p.includes("[square brackets]")), `${t.key}: ${problems.join(" ")}`);
+    assert.equal(problems.length > 0, needsDetails(out.definition), `${t.key} needs-details flag matches`);
     // Portable: nothing tied to one account's pipelines, calendars or staff.
     for (const node of out.definition.nodes) {
       assert.notEqual(node.type, "move_stage", `${t.key} avoids account-specific stages`);

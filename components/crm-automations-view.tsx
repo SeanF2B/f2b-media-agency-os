@@ -2,20 +2,20 @@
 
 import "./crm-automations.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { readFocusClient, useFocusClient } from "@/lib/focus-client";
-import { AlertTriangle, Bell, PhoneMissed, Star, Megaphone, Sprout, CreditCard, Briefcase, Brush, Send, CalendarCheck, CalendarClock, CalendarX, ChevronRight, CircleCheck, Columns3, Copy, Euro, FileInput, GitBranch, Hourglass, ListTodo, Mail, PhoneCall, Plus, Search, ShieldAlert, Tag, Trash2, UserPlus, UserX, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { readFocusClient, setFocusClient, useFocusClient } from "@/lib/focus-client";
+import { AlertTriangle, Bell, PhoneMissed, Star, Megaphone, Sprout, CreditCard, Briefcase, Brush, Send, CalendarCheck, CalendarClock, CalendarX, ChevronRight, ChevronDown, Folder, FolderInput, CircleCheck, Columns3, Copy, Euro, FileInput, GitBranch, Hourglass, ListTodo, Mail, PhoneCall, Plus, Search, ShieldAlert, Tag, Trash2, UserPlus, UserX, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { AutomationBuilder } from "@/components/crm-automation-builder";
 import { nodeSummary, triggerLabel, type AutomationNode } from "@/lib/crm-automations/model";
 import { AUTOMATION_TEMPLATES, TEMPLATE_CATEGORIES } from "@/lib/crm-automations/templates";
 
-type Item = { id: string; name: string; status: "on" | "off"; triggerType: string; trigger: AutomationNode | null; steps?: Array<{ type: string; label: string; summary: string }>; sendsEmail: boolean; lastRunAt: string | null; totalRuns: number; updatedAt: string };
+type Item = { id: string; folder?: string; templateKey?: string; needsDetails?: boolean; name: string; status: "on" | "off"; triggerType: string; trigger: AutomationNode | null; steps?: Array<{ type: string; label: string; summary: string }>; sendsEmail: boolean; lastRunAt: string | null; totalRuns: number; updatedAt: string };
 type FormRuleSet = { formId: string; formIds?: string[]; formName: string; clientId: string; clientName: string; status: string; notify: string[]; rules: Array<{ when: string; then: string[]; kinds?: string[] }> };
-type Payload = { others?: Array<Item & { clientName: string; scopeId?: string }>; formRules?: FormRuleSet[]; scope: string; clients: Array<{ id: string; name: string }>; automations: Item[]; killSwitch: { paused: boolean; pausedBy: string | null; pausedAt: string | null }; notifications: Array<{ id: string; title: string; body: string; read_at: string | null; created_at: string }> };
-type Dialog = { kind: "new" } | { kind: "confirm-email"; id: string; name: string; subjects: string[]; scope?: string } | { kind: "problems"; problems: string[] } | { kind: "delete"; id: string; name: string } | { kind: "bulk-delete"; rows: Row[] } | { kind: "kill"; paused: boolean } | null;
+type Payload = { templateCounts?: Array<{ clientId: string; clientName: string; live: number; total: number }>; others?: Array<Item & { clientName: string; scopeId?: string }>; formRules?: FormRuleSet[]; scope: string; clients: Array<{ id: string; name: string }>; automations: Item[]; killSwitch: { paused: boolean; pausedBy: string | null; pausedAt: string | null }; notifications: Array<{ id: string; title: string; body: string; read_at: string | null; created_at: string }> };
+type Dialog = { kind: "new" } | { kind: "confirm-email"; id: string; name: string; subjects: string[]; scope?: string } | { kind: "problems"; problems: string[] } | { kind: "delete"; id: string; name: string } | { kind: "bulk-delete"; rows: Row[] } | { kind: "kill"; paused: boolean } | { kind: "folder-confirm"; clientId: string; folder: string; names: string[] } | { kind: "skipped"; changed: number; skipped: Array<{ name: string; problems: string[] }> } | { kind: "move"; row: Row; folders: string[] } | null;
 
 type ClientInfo = { id: string; name: string; logo?: string; color?: string; branding?: { primary?: string; logo?: string } };
 type Step = { icon: LucideIcon; text: string; when?: string };
-type Row = { key: string; kind: "workflow" | "form"; id: string; formIds: string[]; name: string; clientId: string; clientName: string; on: boolean; triggerIcon: LucideIcon; triggerText: string; triggerDetail: string; steps: Step[]; lastRunAt: string | null; totalRuns: number | null; sendsEmail: boolean };
+type Row = { key: string; kind: "workflow" | "form"; folder: string; needsDetails: boolean; id: string; formIds: string[]; name: string; clientId: string; clientName: string; on: boolean; triggerIcon: LucideIcon; triggerText: string; triggerDetail: string; steps: Step[]; lastRunAt: string | null; totalRuns: number | null; sendsEmail: boolean };
 
 const TRIGGER_ICONS: Record<string, LucideIcon> = { appointment_before: Hourglass, appointment_after: CalendarCheck, form_lead: FileInput, onboarding_started: FileInput, tag_added: Tag, stage_changed: Columns3, task_completed: CircleCheck, audit_completed: CircleCheck, appointment_completed: CircleCheck, schedule: CalendarClock, appointment_rescheduled: CalendarClock, appointment_booked: CalendarCheck, appointment_cancelled: CalendarX, payment_failed: CalendarX, missed_call: PhoneMissed, appointment_no_show: UserX, guidance_requested: Bell, checkout_completed: Euro };
 const STEP_ICONS: Record<string, LucideIcon> = { send_email: Mail, set_value: Euro, add_tag: Tag, remove_tag: Tag, move_stage: Columns3, create_task: ListTodo, notify: Bell, ai_call: PhoneCall, wait: Hourglass, if_else: GitBranch, tag: Tag, urgent: AlertTriangle, stage: Columns3 };
@@ -44,6 +44,8 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
   // (no refetch, the list just updates). Agency-level automations always show.
   const [focusClient, setFocusClientState] = useState(() => controlled && clientId ? "" : readFocusClient());
   useFocusClient(setFocusClientState, !scope);
+  // The account whose automations are listed: the sub-account, else the client picked in the top bar, else the agency.
+  const view = scope || focusClient || "";
   const data = useMemo(() => !rawData || scope || !focusClient ? rawData : { ...rawData, others: (rawData.others || []).filter((item) => item.scopeId === focusClient), formRules: (rawData.formRules || []).filter((form) => form.clientId === focusClient) }, [rawData, scope, focusClient]);
   const [error, setError] = useState("");
   const [openId, setOpenId] = useState("");
@@ -57,16 +59,16 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
   const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
-    const response = await fetch(`/api/crm-automations?scope=${encodeURIComponent(scope)}`, { cache: "no-store" });
+    const response = await fetch(`/api/crm-automations?scope=${encodeURIComponent(view)}`, { cache: "no-store" });
     const payload = await response.json().catch(() => ({ error: "Could not load automations." })) as Payload & { error?: string };
     if (!response.ok) { setError(payload.error || "Could not load automations."); return; }
     setError(""); setData(payload);
-  }, [scope]);
+  }, [view]);
   useEffect(() => { setOpenId(""); void load(); }, [load]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(""), 4200); return () => clearTimeout(timer); }, [toast]);
 
   const post = async (body: Record<string, unknown>, scopeOverride?: string) => {
-    const response = await fetch("/api/crm-automations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: scopeOverride ?? scope, ...body }) });
+    const response = await fetch("/api/crm-automations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope: scopeOverride ?? view, ...body }) });
     const payload = await response.json().catch(() => ({})) as Record<string, unknown> & { error?: string };
     return { response, payload };
   };
@@ -101,17 +103,17 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
     if (!data) return [];
     const nameOf = (id: string) => (id ? clientList.find((client) => client.id === id)?.name || data.clients.find((client) => client.id === id)?.name || "Client" : "Agency");
     const workflow = (item: Item, owner: string, ownerName: string): Row => ({
-      key: `w:${item.id}`, kind: "workflow", id: item.id, formIds: [], name: item.name, clientId: owner, clientName: ownerName, on: item.status === "on",
+      key: `w:${item.id}`, kind: "workflow", folder: item.folder || "My automations", needsDetails: Boolean(item.needsDetails), id: item.id, formIds: [], name: item.name, clientId: owner, clientName: ownerName, on: item.status === "on",
       triggerIcon: TRIGGER_ICONS[String(item.trigger?.config?.type || "")] || Zap, triggerText: triggerLabel(item.trigger?.config?.type),
       triggerDetail: item.trigger?.config?.type ? nodeSummary(item.trigger) : "",
       steps: (item.steps || []).map((step) => ({ icon: STEP_ICONS[step.type] || Zap, text: step.summary && step.summary !== step.label ? `${step.label}: ${step.summary}` : step.label })),
       lastRunAt: item.lastRunAt, totalRuns: item.totalRuns, sendsEmail: item.sendsEmail,
     });
     const list: Row[] = [
-      ...data.automations.map((item) => workflow(item, scope, nameOf(scope))),
+      ...data.automations.map((item) => workflow(item, view, nameOf(view))),
       ...(data.others || []).map((item) => workflow(item, item.scopeId || "", item.clientName || nameOf(item.scopeId || ""))),
       ...(data.formRules || []).map((form): Row => ({
-        key: `f:${form.formId}`, kind: "form", id: form.formId, formIds: form.formIds?.length ? form.formIds : [form.formId], name: form.formName, clientId: form.clientId, clientName: form.clientName, on: form.status === "live",
+        key: `f:${form.formId}`, kind: "form", folder: "Website forms", needsDetails: false, id: form.formId, formIds: form.formIds?.length ? form.formIds : [form.formId], name: form.formName, clientId: form.clientId, clientName: form.clientName, on: form.status === "live",
         triggerIcon: FileInput, triggerText: "Website form sent", triggerDetail: "Every submission",
         steps: [
           { icon: UserPlus, text: "Create lead in Leads" },
@@ -121,8 +123,8 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
         lastRunAt: null, totalRuns: null, sendsEmail: form.notify.length > 0,
       })),
     ];
-    return list.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.name.localeCompare(b.name));
-  }, [data, scope, clientList]);
+    return list.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
+  }, [data, view, clientList]);
   const counts = { templates: AUTOMATION_TEMPLATES.length, all: rows.length, workflow: rows.filter((row) => row.kind === "workflow").length, form: rows.filter((row) => row.kind === "form").length };
   const needle = query.trim().toLowerCase();
   const shown = rows.filter((row) => (kindFilter === "all" || row.kind === kindFilter) && (!needle || `${row.name} ${row.clientName} ${row.triggerText} ${row.steps.map((step) => step.text).join(" ")}`.toLowerCase().includes(needle)));
@@ -137,7 +139,7 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
     setToast(failed ? "Some couldn't be deleted. Try again." : list.length === 1 ? "Deleted." : `${list.length} deleted.`);
     await load();
   };
-  const templateScope = scope || focusClient || "";
+  const templateScope = view;
   const templateClient = templateScope ? clientList.find((client) => client.id === templateScope)?.name || data?.clients.find((client) => client.id === templateScope)?.name || "this client" : "the agency";
   const useTemplate = async (key: string) => {
     const { response, payload } = await post({ action: "create", template: key }, templateScope);
@@ -157,7 +159,29 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
     } finally { setBusy(""); }
   };
 
-  if (openId) return <div className="ca-root"><AutomationBuilder id={openId} scope={openScope ?? scope} onBack={() => { setOpenId(""); setOpenScope(null); void load(); }} onToggle={(id, next) => toggle(id, next, false, openScope ?? scope)} onChanged={() => void load()} />{dialog && renderDialog()}{toast && <div className="ca-toast" role="status">{toast}</div>}</div>;
+  const [openFolders, setOpenFolders] = useState<Set<string>>(() => new Set());
+  const [moveTo, setMoveTo] = useState("");
+  /** Switch a whole folder on or off for one account. Anything still needing details stays off and is listed. */
+  const toggleFolder = async (clientId: string, folder: string, next: "on" | "off", confirmEmails = false) => {
+    setBusy(`folder:${clientId}|${folder}`);
+    try {
+      const { response, payload } = await post({ action: "setFolderStatus", folder, status: next, confirmEmails }, clientId);
+      if (response.status === 409 && payload.needsConfirmation) { setDialog({ kind: "folder-confirm", clientId, folder, names: (payload.emailNames as string[]) || [] }); return; }
+      if (!response.ok) { setToast(payload.error || "Could not change this folder."); return; }
+      const changed = Number(payload.changed || 0), skipped = (payload.skipped as Array<{ name: string; problems: string[] }>) || [];
+      if (skipped.length) setDialog({ kind: "skipped", changed, skipped });
+      else setToast(next === "on" ? `${changed} automation${changed === 1 ? "" : "s"} switched on.` : `${changed ? `${changed} switched off.` : "Already off."}`);
+      await load();
+    } finally { setBusy(""); }
+  };
+  const moveRow = async (row: Row, folder: string) => {
+    const { response, payload } = await post({ action: "setFolder", id: row.id, folder }, row.clientId);
+    setToast(response.ok ? `Moved to ${folder || "My automations"}.` : payload.error || "Could not move it.");
+    if (response.ok) setOpenFolders((prev) => new Set(prev).add(`${row.clientId}|${folder || "My automations"}`));
+    await load();
+  };
+
+  if (openId) return <div className="ca-root"><AutomationBuilder id={openId} scope={openScope ?? view} onBack={() => { setOpenId(""); setOpenScope(null); void load(); }} onToggle={(id, next) => toggle(id, next, false, openScope ?? view)} onChanged={() => void load()} />{dialog && renderDialog()}{toast && <div className="ca-toast" role="status">{toast}</div>}</div>;
 
   function renderDialog() {
     if (!dialog) return null;
@@ -195,6 +219,25 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
       <p>This can&apos;t be undone.</p>
       <div className="ca-dialog-actions"><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="button" className="primary-button ca-danger" onClick={async () => { const list = dialog.rows; close(); await deleteRows(list); }}>Delete</button></div>
     </>;
+    if (dialog.kind === "folder-confirm") content = <>
+      <h3><Mail size={18} /> Switch on {dialog.folder.replace(/^\d+\.\s*/, "")}?</h3>
+      <p>These will send real emails to {clientList.find((client) => client.id === dialog.clientId)?.name || "this client"}&apos;s contacts as soon as they&apos;re on:</p>
+      <ul className="ca-list">{dialog.names.map((name) => <li key={name}>{name}</li>)}</ul>
+      <p className="ca-muted">Only send to people who agreed to hear from the business.</p>
+      <div className="ca-dialog-actions"><button type="button" className="secondary-button" onClick={close}>Not yet</button><button type="button" className="primary-button" onClick={async () => { const { clientId, folder } = dialog; close(); await toggleFolder(clientId, folder, "on", true); }}>Yes, switch on</button></div>
+    </>;
+    if (dialog.kind === "skipped") content = <>
+      <h3>{dialog.changed ? `${dialog.changed} switched on` : "Nothing switched on yet"}</h3>
+      <p>{dialog.skipped.length === 1 ? "This one needs" : "These need"} a few details first, so {dialog.skipped.length === 1 ? "it stays" : "they stay"} off. Open each one to finish it:</p>
+      <ul className="ca-list">{dialog.skipped.map((item) => <li key={item.name}><b>{item.name}</b><br /><small>{item.problems.join(" ")}</small></li>)}</ul>
+      <div className="ca-dialog-actions"><button type="button" className="primary-button" onClick={close}>OK</button></div>
+    </>;
+    if (dialog.kind === "move") content = <>
+      <h3><FolderInput size={18} /> Move &ldquo;{dialog.row.name}&rdquo;</h3>
+      <label className="ca-field"><span>Folder</span><select value={dialog.folders.includes(moveTo) ? moveTo : "__new"} onChange={(event) => setMoveTo(event.target.value === "__new" ? "" : event.target.value)}>{dialog.folders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}<option value="__new">New folder…</option></select></label>
+      {!dialog.folders.includes(moveTo) && <label className="ca-field"><span>New folder name</span><input autoFocus value={moveTo} onChange={(event) => setMoveTo(event.target.value)} placeholder="e.g. 11. Winter campaign" maxLength={60} /></label>}
+      <div className="ca-dialog-actions"><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="button" className="primary-button" disabled={!moveTo.trim()} onClick={async () => { const row = dialog.row; close(); await moveRow(row, moveTo.trim()); }}>Move</button></div>
+    </>;
     if (dialog.kind === "kill") content = <>
       <h3><ShieldAlert size={18} /> {dialog.paused ? "Pause every automation for this account?" : "Resume automations for this account?"}</h3>
       <p>{dialog.paused ? "Nothing will run for this account until you resume. Anyone part-way through an automation is stopped now and won't continue later." : "Automations that are switched on will start running again for new events. People stopped earlier won't restart."}</p>
@@ -203,8 +246,31 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
     return <div className="ca-dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}><div className="ca-dialog" role="dialog" aria-modal="true">{content}</div></div>;
   }
 
-  const scopeName = scope ? data?.clients.find((client) => client.id === scope)?.name || "This client" : "Agency";
+  const scopeName = view ? clientList.find((client) => client.id === view)?.name || data?.clients.find((client) => client.id === view)?.name || "This client" : "Agency";
   const unread = (data?.notifications || []).filter((note) => !note.read_at).length;
+
+  const renderRow = (row: Row) => {
+          const client = row.clientId ? clientList.find((entry) => entry.id === row.clientId) : undefined;
+          const open = () => { if (row.kind === "workflow") { setOpenScope(row.clientId); setOpenId(row.id); } else onOpenForms?.(); };
+          const TypeIcon = row.kind === "form" ? FileInput : Workflow;
+          const TriggerIcon = row.triggerIcon;
+          return <div key={row.key} className={`cau-row ${row.on ? "" : "off"}`} role="button" tabIndex={0} onClick={open} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); open(); } }} title={row.kind === "form" ? "Open in Forms" : "Open automation"}>
+            <label className="cau-check" onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`Select ${row.name}`} checked={picked.has(row.key)} onChange={(event) => setPicked((prev) => { const next = new Set(prev); if (event.target.checked) next.add(row.key); else next.delete(row.key); return next; })} /></label>
+            <div className="cau-name"><ClientMark client={client} name={row.clientName} /><span><b>{row.name}</b><small>{row.needsDetails && <span className="cau-needs" title="Fill in the [square bracket] parts before switching on">Needs your details</span>}<span className={`cau-type ${row.kind}`}><TypeIcon size={12} />{row.kind === "form" ? "Website form" : "Workflow"}</span>{row.clientName}</small></span></div>
+            <div className="cau-trigger"><span className="cau-ico"><TriggerIcon size={15} /></span><span><b>{row.triggerText}</b>{row.triggerDetail && <small>{row.triggerDetail}</small>}</span></div>
+            <ul className="cau-steps">{row.steps.length === 0 ? <li className="ca-muted">No steps yet</li> : row.steps.map((step, index) => { const StepIcon = step.icon; return <li key={index}>{step.when && <em>If {step.when}</em>}<span><StepIcon size={13} />{step.text}</span></li>; })}</ul>
+            <div className="cau-status" onClick={(event) => event.stopPropagation()}>{row.kind === "workflow"
+              ? <label className={`ca-switch ${row.on ? "on" : ""}`}><input type="checkbox" checked={row.on} disabled={busy === row.id} onChange={(event) => void toggle(row.id, event.target.checked ? "on" : "off", false, row.clientId)} aria-label={`Switch ${row.name} ${row.on ? "off" : "on"}`} /><span className="ca-switch-track"><span /></span>{row.on ? "On" : "Off"}</label>
+              : <span className={`cau-pill ${row.on ? "on" : ""}`}>{row.on ? "Live" : "Paused"}</span>}</div>
+            <div className="cau-runs">{row.totalRuns === null ? <small>—</small> : <><b>{row.totalRuns.toLocaleString("en-IE")}</b><small>{row.lastRunAt ? `Last ${when(row.lastRunAt)}` : "Not run yet"}</small></>}</div>
+            <div className="cau-actions" onClick={(event) => event.stopPropagation()}>
+              {row.kind === "workflow" && <button type="button" className="ca-icon-btn" title="Duplicate" aria-label={`Duplicate ${row.name}`} onClick={async () => { const { response, payload } = await post({ action: "duplicate", id: row.id }, row.clientId); setToast(response.ok ? "Copy created (switched off)." : payload.error || "Could not duplicate."); await load(); }}><Copy size={15} /></button>}
+              {row.kind === "workflow" && <button type="button" className="ca-icon-btn" title="Move to folder" aria-label={`Move ${row.name} to a folder`} onClick={() => { const folders = [...new Set(rows.filter((other) => other.kind === "workflow" && other.clientId === row.clientId).map((other) => other.folder))].sort(); setMoveTo(row.folder); setDialog({ kind: "move", row, folders }); }}><FolderInput size={15} /></button>}
+              <button type="button" className="ca-icon-btn" title="Delete" aria-label={`Delete ${row.name}`} onClick={() => setDialog({ kind: "bulk-delete", rows: [row] })}><Trash2 size={15} /></button>
+              <button type="button" className="ca-icon-btn" title={row.kind === "form" ? "Open in Forms" : "Open"} aria-label={`Open ${row.name}`} onClick={open}><ChevronRight size={16} /></button>
+            </div>
+          </div>;
+  };
 
   return <div className="ca-root">
     <div className="page-heading ca-heading">
@@ -218,6 +284,10 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
     {error && <div className="ca-banner danger">{error}</div>}
     {data?.killSwitch.paused && <div className="ca-banner danger"><ShieldAlert size={18} /><span><b>All automations are paused for {scopeName}.</b> Nothing will run until you resume.{data.killSwitch.pausedBy ? ` Paused by ${data.killSwitch.pausedBy} on ${when(data.killSwitch.pausedAt)}.` : ""}</span><button type="button" className="secondary-button" onClick={() => setDialog({ kind: "kill", paused: false })}>Resume</button></div>}
 
+    {data && !view && (data.templateCounts?.length || 0) > 0 && <section className="cau-clients-strip">
+      <div><b>Every client has the full automation set, switched off</b><small>Pick a client to see their folders and switch on what they need. Only automations that are on are listed below.</small></div>
+      <div className="cau-client-chips">{data.templateCounts!.map((item) => { const client = clientList.find((entry) => entry.id === item.clientId); return <button key={item.clientId} type="button" className="cau-client-chip" onClick={() => setFocusClient(item.clientId)}><ClientMark client={client} name={item.clientName} /><span><b>{item.clientName}</b><small>{item.live ? `${item.live} of ${item.total} on` : `${item.total} ready · all off`}</small></span></button>; })}</div>
+    </section>}
     {!data && !error && <div className="ca-empty"><p>Loading automations…</p></div>}
     {data && kindFilter !== "templates" && data.automations.length === 0 && !(data.others?.length) && !(data.formRules?.length) && <div className="ca-empty-card">
       <span className="ca-empty-icon"><Zap size={26} /></span>
@@ -252,27 +322,36 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
       </div> : <div className="cau-list">
         <div className="cau-head"><label className="cau-check" onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label="Select all" checked={shown.length > 0 && shown.every((row) => picked.has(row.key))} onChange={(event) => setPicked(event.target.checked ? new Set(shown.map((row) => row.key)) : new Set())} /></label><span>Automation</span><span>Starts when</span><span>What it does</span><span>Status</span><span>Runs</span><span /></div>
         {shown.length === 0 && <p className="ca-muted cau-none">No automations match.</p>}
-        {shown.map((row) => {
-          const client = row.clientId ? clientList.find((entry) => entry.id === row.clientId) : undefined;
-          const open = () => { if (row.kind === "workflow") { setOpenScope(row.clientId); setOpenId(row.id); } else onOpenForms?.(); };
-          const TypeIcon = row.kind === "form" ? FileInput : Workflow;
-          const TriggerIcon = row.triggerIcon;
-          return <div key={row.key} className={`cau-row ${row.on ? "" : "off"}`} role="button" tabIndex={0} onClick={open} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); open(); } }} title={row.kind === "form" ? "Open in Forms" : "Open automation"}>
-            <label className="cau-check" onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`Select ${row.name}`} checked={picked.has(row.key)} onChange={(event) => setPicked((prev) => { const next = new Set(prev); if (event.target.checked) next.add(row.key); else next.delete(row.key); return next; })} /></label>
-            <div className="cau-name"><ClientMark client={client} name={row.clientName} /><span><b>{row.name}</b><small><span className={`cau-type ${row.kind}`}><TypeIcon size={12} />{row.kind === "form" ? "Website form" : "Workflow"}</span>{row.clientName}</small></span></div>
-            <div className="cau-trigger"><span className="cau-ico"><TriggerIcon size={15} /></span><span><b>{row.triggerText}</b>{row.triggerDetail && <small>{row.triggerDetail}</small>}</span></div>
-            <ul className="cau-steps">{row.steps.length === 0 ? <li className="ca-muted">No steps yet</li> : row.steps.map((step, index) => { const StepIcon = step.icon; return <li key={index}>{step.when && <em>If {step.when}</em>}<span><StepIcon size={13} />{step.text}</span></li>; })}</ul>
-            <div className="cau-status" onClick={(event) => event.stopPropagation()}>{row.kind === "workflow"
-              ? <label className={`ca-switch ${row.on ? "on" : ""}`}><input type="checkbox" checked={row.on} disabled={busy === row.id} onChange={(event) => void toggle(row.id, event.target.checked ? "on" : "off", false, row.clientId)} aria-label={`Switch ${row.name} ${row.on ? "off" : "on"}`} /><span className="ca-switch-track"><span /></span>{row.on ? "On" : "Off"}</label>
-              : <span className={`cau-pill ${row.on ? "on" : ""}`}>{row.on ? "Live" : "Paused"}</span>}</div>
-            <div className="cau-runs">{row.totalRuns === null ? <small>—</small> : <><b>{row.totalRuns.toLocaleString("en-IE")}</b><small>{row.lastRunAt ? `Last ${when(row.lastRunAt)}` : "Not run yet"}</small></>}</div>
-            <div className="cau-actions" onClick={(event) => event.stopPropagation()}>
-              {row.kind === "workflow" && <button type="button" className="ca-icon-btn" title="Duplicate" aria-label={`Duplicate ${row.name}`} onClick={async () => { const { response, payload } = await post({ action: "duplicate", id: row.id }, row.clientId); setToast(response.ok ? "Copy created (switched off)." : payload.error || "Could not duplicate."); await load(); }}><Copy size={15} /></button>}
-              <button type="button" className="ca-icon-btn" title="Delete" aria-label={`Delete ${row.name}`} onClick={() => setDialog({ kind: "bulk-delete", rows: [row] })}><Trash2 size={15} /></button>
-              <button type="button" className="ca-icon-btn" title={row.kind === "form" ? "Open in Forms" : "Open"} aria-label={`Open ${row.name}`} onClick={open}><ChevronRight size={16} /></button>
-            </div>
-          </div>;
-        })}
+        {(() => {
+          // Client → folder → automations. Folders start closed (searching opens them).
+          const byClient = new Map<string, { name: string; folders: Map<string, Row[]> }>();
+          for (const row of shown) {
+            const entry = byClient.get(row.clientId) || { name: row.clientName, folders: new Map<string, Row[]>() };
+            entry.folders.set(row.folder, [...(entry.folders.get(row.folder) || []), row]);
+            byClient.set(row.clientId, entry);
+          }
+          const several = byClient.size > 1;
+          return [...byClient.entries()].map(([clientKey, entry]) => <div key={clientKey || "agency"} className="cau-client-group">
+            {several && <div className="cau-client-head"><ClientMark client={clientKey ? clientList.find((c) => c.id === clientKey) : undefined} name={entry.name} /><b>{entry.name}</b>{clientKey && <button type="button" className="ca-text-btn" onClick={() => setFocusClient(clientKey)}>Open all of {entry.name}&apos;s automations</button>}</div>}
+            {[...entry.folders.entries()].sort(([a], [b]) => (a === "Website forms" ? 1 : b === "Website forms" ? -1 : a === "My automations" ? 1 : b === "My automations" ? -1 : a.localeCompare(b))).map(([folder, list]) => {
+              const key = `${clientKey}|${folder}`;
+              const isOpen = Boolean(needle) || openFolders.has(key);
+              const flows = list.filter((row) => row.kind === "workflow");
+              const live = flows.filter((row) => row.on).length;
+              const allOn = flows.length > 0 && live === flows.length;
+              const needs = flows.filter((row) => row.needsDetails && !row.on).length;
+              return <div key={key} className={`cau-folder ${isOpen ? "open" : ""}`}>
+                <div className="cau-folder-head" role="button" tabIndex={0} aria-expanded={isOpen} onClick={() => setOpenFolders((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; })} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); (event.currentTarget as HTMLElement).click(); } }}>
+                  {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}<Folder size={16} className="cau-folder-ico" />
+                  <b>{folder}</b>
+                  <small>{flows.length ? `${live} of ${flows.length} on` : `${list.length} form${list.length === 1 ? "" : "s"}`}{needs ? ` · ${needs} need${needs === 1 ? "s" : ""} your details` : ""}</small>
+                  {flows.length > 0 && <span className="cau-folder-switch" onClick={(event) => event.stopPropagation()}><label className={`ca-switch ${allOn ? "on" : live ? "some" : ""}`} title={allOn ? "Switch the whole folder off" : "Switch the whole folder on"}><input type="checkbox" checked={allOn} disabled={busy === `folder:${key}`} onChange={() => void toggleFolder(clientKey, folder, allOn ? "off" : "on")} aria-label={`Switch ${folder} ${allOn ? "off" : "on"}`} /><span className="ca-switch-track"><span /></span>{allOn ? "All on" : live ? "Some on" : "Off"}</label></span>}
+                </div>
+                {isOpen && <div className="cau-folder-body">{list.map(renderRow)}</div>}
+              </div>;
+            })}
+          </div>);
+        })()}
       </div>}
     </section>}
 

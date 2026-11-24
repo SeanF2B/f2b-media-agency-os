@@ -185,6 +185,10 @@ export function sanitizeDefinition(raw: unknown): { ok: true; definition: Automa
   return { ok: true, definition: { nodes, edges } };
 }
 
+/** Template wording still waiting for the business's own details, e.g. "[Add your Google review link here]". */
+export function hasPlaceholder(value: string) { return /\[[^\]\n]{3,200}\]/.test(String(value || "")); }
+export function needsDetails(def: AutomationDefinition) { return def.nodes.some((node) => node.type === "send_email" && hasPlaceholder(`${text(node.config?.subject)} ${text(node.config?.body, 20000)}`)); }
+
 /** Plain-English problems that stop an automation from being switched on. */
 export function readinessProblems(def: AutomationDefinition): string[] {
   const problems: string[] = [];
@@ -198,6 +202,7 @@ export function readinessProblems(def: AutomationDefinition): string[] {
   for (const node of def.nodes) {
     const c = node.config || {}; const name = actionLabel(node.type);
     if (node.type === "send_email" && (!text(c.subject) || !text(c.body, 20000))) problems.push(`${name}: add a subject and a message.`);
+    if (node.type === "send_email" && hasPlaceholder(`${text(c.subject)} ${text(c.body, 20000)}`)) problems.push(`${name}: fill in the parts in [square brackets] (e.g. your review link or offer).`);
     if (node.type === "send_email" && c.to === "custom" && !parseEmailList(String(c.toEmails || "")).length) problems.push(`${name}: add the email address to send to.`);
     if (node.type === "set_value" && !parsePriceTable(String(c.table || "")).prices.length) problems.push(`${name}: add at least one price.`);
     if ((node.type === "add_tag" || node.type === "remove_tag") && !text(c.tag)) problems.push(`${name}: choose a tag.`);

@@ -24,6 +24,15 @@ export const TEMPLATE_CATEGORIES: Array<{ key: TemplateCategory; label: string; 
   { key: "outreach", label: "Cold outreach", help: "Simple cold follow-up for a tagged list." },
 ];
 
+/** Bump when templates are added, so every account gets the new ones (existing ones are never touched). */
+export const TEMPLATE_VERSION = 1;
+/** Folder name a template lands in, numbered like the GoHighLevel snapshot ("01. Incoming leads"). */
+export function folderFor(category: TemplateCategory) {
+  const index = TEMPLATE_CATEGORIES.findIndex((item) => item.key === category);
+  return `${String(index + 1).padStart(2, "0")}. ${TEMPLATE_CATEGORIES[index]?.label || "Other"}`;
+}
+export const TEMPLATE_FOLDERS = TEMPLATE_CATEGORIES.map((item) => folderFor(item.key));
+
 export type AutomationTemplate = { key: string; category: TemplateCategory; name: string; help: string; build: () => AutomationDefinition };
 
 // ---------- tiny flow builder ----------

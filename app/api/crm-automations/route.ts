@@ -1,8 +1,8 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { ensureAutomationTables, emitAutomationEvent, firstFireAt, simulateRun, startRunStatements, type Db } from "../../../lib/crm-automations/engine.ts";
-import { actionLabel, blankDefinition, nextNodeId, nodeById, nodeSummary, normalizeTag, readinessProblems, sanitizeDefinition, sendsEmail, triggerOf, type AutomationDefinition } from "../../../lib/crm-automations/model.ts";
-import { AUTOMATION_TEMPLATES, findTemplate } from "../../../lib/crm-automations/templates.ts";
+import { actionLabel, blankDefinition, needsDetails, nextNodeId, nodeById, nodeSummary, normalizeTag, readinessProblems, sanitizeDefinition, sendsEmail, triggerOf, type AutomationDefinition } from "../../../lib/crm-automations/model.ts";
+import { AUTOMATION_TEMPLATES, TEMPLATE_VERSION, findTemplate, folderFor } from "../../../lib/crm-automations/templates.ts";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "no-store" };
@@ -12,7 +12,7 @@ const clean = (value: unknown, max = 500) => (typeof value === "string" ? value.
 
 type Staff = { id: string; name: string; email?: string; role?: string; isBot?: boolean };
 type WorkspaceData = { ownerId?: string; clients?: Array<{ id: string; name: string }>; staff?: Staff[] };
-type AutomationRow = { id: string; scope_id: string; name: string; status: "on" | "off"; trigger_type: string; definition: string; sends_email: number; next_fire_at: string | null; last_run_at: string | null; total_runs: number; enabled_by: string | null; enabled_at: string | null; created_at: string; updated_at: string };
+type AutomationRow = { id: string; scope_id: string; folder?: string; template_key?: string | null; name: string; status: "on" | "off"; trigger_type: string; definition: string; sends_email: number; next_fire_at: string | null; last_run_at: string | null; total_runs: number; enabled_by: string | null; enabled_at: string | null; created_at: string; updated_at: string };
 
 // Same access rule as /api/crm: owners and admins only (the sidebar also hides this page from everyone else).
 async function context() {
@@ -32,7 +32,49 @@ async function context() {
   if (!isAdmin) return { response: reply("Only an agency owner or admin can manage automations.", 403) };
   const db = env.DB as unknown as Db;
   await ensureAutomationTables(db);
+  await ensureTemplateColumns(env.DB);
   return { db, raw: env.DB, ownerId: String(workspace.ownerId || ""), workspace, user, isAdmin };
+}
+
+// Folders + template tracking (added after the first release, so added in place once per isolate).
+let templateColumnsReady: Promise<void> | null = null;
+function ensureTemplateColumns(raw: D1Database) {
+  templateColumnsReady ??= (async () => {
+    for (const sql of ["ALTER TABLE crm_automations ADD COLUMN folder TEXT NOT NULL DEFAULT ''", "ALTER TABLE crm_automations ADD COLUMN template_key TEXT"]) await raw.prepare(sql).run().catch(() => undefined); // already there
+    await raw.prepare("CREATE TABLE IF NOT EXISTS crm_automation_template_installs (owner_id TEXT NOT NULL, scope_id TEXT NOT NULL, version INTEGER NOT NULL, installed_at TEXT NOT NULL, PRIMARY KEY (owner_id, scope_id))").run();
+  })().catch((error) => { templateColumnsReady = null; throw error; });
+  return templateColumnsReady;
+}
+
+/**
+ * Every client account gets the full template library, switched off, sorted into folders.
+ * Runs once per account (and again only when TEMPLATE_VERSION goes up, adding just the new ones).
+ * Templates already added by hand are adopted into their folder instead of being duplicated.
+ */
+async function installTemplates(raw: D1Database, ownerId: string, scopes: string[], stamp: string) {
+  const wanted = [...new Set(scopes.filter(Boolean))].slice(0, 90);
+  if (!wanted.length || !ownerId) return;
+  const marks = await raw.prepare("SELECT scope_id, version FROM crm_automation_template_installs WHERE owner_id=?1").bind(ownerId).all<{ scope_id: string; version: number }>();
+  const done = new Map((marks.results || []).map((row) => [row.scope_id, Number(row.version) || 0]));
+  const due = wanted.filter((scope) => (done.get(scope) || 0) < TEMPLATE_VERSION);
+  if (!due.length) return;
+  const existing = await raw.prepare(`SELECT id, scope_id, name, template_key FROM crm_automations WHERE owner_id=?1 AND scope_id IN (${due.map((_, i) => `?${i + 2}`).join(",")})`).bind(ownerId, ...due).all<{ id: string; scope_id: string; name: string; template_key: string | null }>();
+  const statements: D1PreparedStatement[] = [];
+  for (const scope of due) {
+    const mine = (existing.results || []).filter((row) => row.scope_id === scope);
+    for (const template of AUTOMATION_TEMPLATES) {
+      if (mine.some((row) => row.template_key === template.key)) continue;
+      const adopt = mine.find((row) => !row.template_key && row.name.toLowerCase() === template.name.toLowerCase());
+      if (adopt) { statements.push(raw.prepare("UPDATE crm_automations SET template_key=?1, folder=CASE WHEN folder='' THEN ?2 ELSE folder END WHERE id=?3 AND owner_id=?4").bind(template.key, folderFor(template.category), adopt.id, ownerId)); continue; }
+      const cleaned = sanitizeDefinition(template.build());
+      if (!cleaned.ok) continue;
+      const definition = cleaned.definition;
+      statements.push(raw.prepare("INSERT INTO crm_automations (id, owner_id, scope_id, folder, template_key, name, status, trigger_type, definition, sends_email, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,'off',?7,?8,?9,?10,?10)")
+        .bind(crypto.randomUUID(), ownerId, scope, folderFor(template.category), template.key, template.name, String(definition.nodes[0]?.config?.type || ""), JSON.stringify(definition), definition.nodes.some((n) => n.type === "send_email") ? 1 : 0, stamp));
+    }
+    statements.push(raw.prepare("INSERT INTO crm_automation_template_installs (owner_id, scope_id, version, installed_at) VALUES (?1,?2,?3,?4) ON CONFLICT(owner_id, scope_id) DO UPDATE SET version=excluded.version, installed_at=excluded.installed_at").bind(ownerId, scope, TEMPLATE_VERSION, stamp));
+  }
+  for (let i = 0; i < statements.length; i += 80) await raw.batch(statements.slice(i, i + 80));
 }
 
 function scopeFrom(value: unknown, workspace: WorkspaceData) {
@@ -55,7 +97,7 @@ function listItem(row: AutomationRow) {
     steps.push({ type: node.type, label: actionLabel(node.type), summary });
     cursor = nextNodeId(definition, node.id) || nextNodeId(definition, node.id, "yes");
   }
-  return { id: row.id, scopeId: row.scope_id, name: row.name, status: row.status, triggerType: row.trigger_type, trigger: start || null, steps, sendsEmail: Boolean(row.sends_email), nextFireAt: row.next_fire_at, lastRunAt: row.last_run_at, totalRuns: Number(row.total_runs) || 0, updatedAt: row.updated_at, enabledBy: row.enabled_by, enabledAt: row.enabled_at };
+  return { id: row.id, scopeId: row.scope_id, folder: row.folder || "", templateKey: row.template_key || "", needsDetails: needsDetails(definition), name: row.name, status: row.status, triggerType: row.trigger_type, trigger: start || null, steps, sendsEmail: Boolean(row.sends_email), nextFireAt: row.next_fire_at, lastRunAt: row.last_run_at, totalRuns: Number(row.total_runs) || 0, updatedAt: row.updated_at, enabledBy: row.enabled_by, enabledAt: row.enabled_at };
 }
 
 export async function GET(request: Request) {
@@ -109,17 +151,22 @@ export async function GET(request: Request) {
         runs: runs.results || [],
       });
     }
+    await installTemplates(raw, ownerId, scope ? [scope] : (workspace.clients || []).map((client) => String(client.id)), new Date().toISOString()).catch((error) => console.error("automation templates install", error));
     const [rows, setting, notifications] = await Promise.all([
-      raw.prepare("SELECT * FROM crm_automations WHERE owner_id=?1 AND scope_id=?2 ORDER BY updated_at DESC LIMIT 200").bind(ownerId, scope).all<AutomationRow>(),
+      raw.prepare("SELECT * FROM crm_automations WHERE owner_id=?1 AND scope_id=?2 ORDER BY updated_at DESC LIMIT 300").bind(ownerId, scope).all<AutomationRow>(),
       raw.prepare("SELECT paused, paused_by, paused_at FROM crm_automation_scope_settings WHERE owner_id=?1 AND scope_id=?2").bind(ownerId, scope).first<{ paused: number; paused_by: string | null; paused_at: string | null }>(),
       raw.prepare("SELECT id, automation_id, title, body, read_at, created_at FROM crm_automation_notifications WHERE owner_id=?1 AND scope_id=?2 ORDER BY created_at DESC LIMIT 20").bind(ownerId, scope).all(),
     ]);
     // Agency view also lists every client's automations and the rules built into website forms, so nothing is hidden.
     const clientName = (id: string) => String((workspace.clients || []).find((client) => String(client.id) === id)?.name || "Client");
     let others: Array<ReturnType<typeof listItem> & { clientName: string }> = [];
+    let templateCounts: Array<{ clientId: string; clientName: string; live: number; total: number }> = [];
     let formRules: Array<{ formId: string; formIds: string[]; formName: string; clientId: string; clientName: string; status: string; notify: string[]; rules: Array<{ when: string; then: string[]; kinds: string[] }> }> = [];
     if (!scope) {
-      const otherRows = await raw.prepare("SELECT * FROM crm_automations WHERE owner_id=?1 AND scope_id<>'' ORDER BY updated_at DESC LIMIT 300").bind(ownerId).all<AutomationRow>();
+      // Switched-off templates stay out of the all-clients list (every client has the full set); pick a client to see theirs.
+      const otherRows = await raw.prepare("SELECT * FROM crm_automations WHERE owner_id=?1 AND scope_id<>'' AND NOT (template_key IS NOT NULL AND status='off') ORDER BY updated_at DESC LIMIT 300").bind(ownerId).all<AutomationRow>();
+      const counts = await raw.prepare("SELECT scope_id, SUM(CASE WHEN status='on' THEN 1 ELSE 0 END) AS live, COUNT(*) AS total FROM crm_automations WHERE owner_id=?1 AND scope_id<>'' AND template_key IS NOT NULL GROUP BY scope_id").bind(ownerId).all<{ scope_id: string; live: number; total: number }>();
+      templateCounts = (counts.results || []).filter((row) => (workspace.clients || []).some((client) => String(client.id) === row.scope_id)).map((row) => ({ clientId: row.scope_id, clientName: clientName(row.scope_id), live: Number(row.live) || 0, total: Number(row.total) || 0 }));
       others = (otherRows.results || []).filter((row) => (workspace.clients || []).some((client) => String(client.id) === row.scope_id)).map((row) => ({ ...listItem(row), clientName: clientName(row.scope_id) }));
       const forms = await raw.prepare("SELECT id, client_id, form_key, name, definition, settings FROM site_forms WHERE owner_id=?1 ORDER BY name LIMIT 100").bind(ownerId).all<{ id: string; client_id: string; form_key: string; name: string; definition: string; settings: string }>().catch(() => ({ results: [] as Array<{ id: string; client_id: string; form_key: string; name: string; definition: string; settings: string }> }));
       const verb: Record<string, string> = { tag: "Add tag", urgent: "Mark urgent", stage: "Move to stage", notify: "Also email" };
@@ -146,6 +193,7 @@ export async function GET(request: Request) {
       scope,
       others,
       formRules,
+      templateCounts,
       clients: (workspace.clients || []).map((client) => ({ id: String(client.id), name: String(client.name || "Client") })),
       automations: (rows.results || []).map(listItem),
       killSwitch: { paused: Boolean(setting?.paused), pausedBy: setting?.paused_by || null, pausedAt: setting?.paused_at || null },
@@ -183,7 +231,7 @@ export async function POST(request: Request) {
       const cleaned = template ? sanitizeDefinition(template.build()) : null;
       const definition = cleaned && cleaned.ok ? cleaned.definition : blankDefinition();
       const triggerType = cleaned && cleaned.ok ? String(definition.nodes[0]?.config?.type || "") : "";
-      await raw.prepare("INSERT INTO crm_automations (id, owner_id, scope_id, name, status, trigger_type, definition, sends_email, created_at, updated_at) VALUES (?1,?2,?3,?4,'off',?5,?6,?7,?8,?8)").bind(id, ownerId, scope, name, triggerType, JSON.stringify(definition), definition.nodes.some((n) => n.type === "send_email") ? 1 : 0, stamp).run();
+      await raw.prepare("INSERT INTO crm_automations (id, owner_id, scope_id, folder, name, status, trigger_type, definition, sends_email, created_at, updated_at) VALUES (?1,?2,?3,?9,?4,'off',?5,?6,?7,?8,?8)").bind(id, ownerId, scope, name, triggerType, JSON.stringify(definition), definition.nodes.some((n) => n.type === "send_email") ? 1 : 0, stamp, template ? folderFor(template.category) : clean(body.folder, 60)).run();
       return ok({ ok: true, id });
     }
 
@@ -192,15 +240,15 @@ export async function POST(request: Request) {
       const category = clean(body.category, 30);
       const picked = AUTOMATION_TEMPLATES.filter((t) => !category || category === "all" || t.category === category);
       if (!picked.length) return reply("Choose which templates to add.");
-      const existing = await raw.prepare("SELECT name FROM crm_automations WHERE owner_id=?1 AND scope_id=?2").bind(ownerId, scope).all<{ name: string }>();
-      const have = new Set((existing.results || []).map((row) => row.name.toLowerCase()));
+      const existing = await raw.prepare("SELECT name, template_key FROM crm_automations WHERE owner_id=?1 AND scope_id=?2").bind(ownerId, scope).all<{ name: string; template_key: string | null }>();
+      const have = new Set((existing.results || []).flatMap((row) => [row.name.toLowerCase(), `key:${row.template_key || ""}`]));
       const statements = [];
       for (const template of picked) {
-        if (have.has(template.name.toLowerCase())) continue;
+        if (have.has(template.name.toLowerCase()) || have.has(`key:${template.key}`)) continue;
         const cleaned = sanitizeDefinition(template.build());
         if (!cleaned.ok) continue;
         const definition = cleaned.definition;
-        statements.push(raw.prepare("INSERT INTO crm_automations (id, owner_id, scope_id, name, status, trigger_type, definition, sends_email, created_at, updated_at) VALUES (?1,?2,?3,?4,'off',?5,?6,?7,?8,?8)").bind(crypto.randomUUID(), ownerId, scope, template.name, String(definition.nodes[0]?.config?.type || ""), JSON.stringify(definition), definition.nodes.some((n) => n.type === "send_email") ? 1 : 0, stamp));
+        statements.push(raw.prepare("INSERT INTO crm_automations (id, owner_id, scope_id, folder, template_key, name, status, trigger_type, definition, sends_email, created_at, updated_at) VALUES (?1,?2,?3,?9,?10,?4,'off',?5,?6,?7,?8,?8)").bind(crypto.randomUUID(), ownerId, scope, template.name, String(definition.nodes[0]?.config?.type || ""), JSON.stringify(definition), definition.nodes.some((n) => n.type === "send_email") ? 1 : 0, stamp, folderFor(template.category), template.key));
       }
       if (statements.length) await raw.batch(statements);
       return ok({ ok: true, added: statements.length, skipped: picked.length - statements.length });
@@ -256,6 +304,46 @@ export async function POST(request: Request) {
       return ok({ ok: true, status: "on" });
     }
 
+    if (action === "setFolder") {
+      const current = await load(body.id);
+      if (!current) return reply("That automation could not be found.", 404);
+      await raw.prepare("UPDATE crm_automations SET folder=?1, updated_at=?2 WHERE id=?3 AND owner_id=?4").bind(clean(body.folder, 60), stamp, current.id, ownerId).run();
+      return ok({ ok: true });
+    }
+
+    if (action === "renameFolder") {
+      const from = clean(body.from, 60), to = clean(body.to, 60);
+      if (!from || !to) return reply("Give the folder a name.");
+      await raw.prepare("UPDATE crm_automations SET folder=?1, updated_at=?2 WHERE owner_id=?3 AND scope_id=?4 AND folder=?5").bind(to, stamp, ownerId, scope, from).run();
+      return ok({ ok: true });
+    }
+
+    if (action === "setFolderStatus") {
+      // Switch a whole folder on or off for this account. Anything that still needs details is left off and listed.
+      const folder = clean(body.folder, 60);
+      const list = (await raw.prepare("SELECT * FROM crm_automations WHERE owner_id=?1 AND scope_id=?2 AND folder=?3 LIMIT 100").bind(ownerId, scope, folder).all<AutomationRow>()).results || [];
+      if (!list.length) return reply("That folder is empty.");
+      if (body.status === "off") {
+        const live = list.filter((row) => row.status === "on");
+        if (live.length) await raw.batch(live.flatMap((row) => [raw.prepare("UPDATE crm_automations SET status='off', next_fire_at=NULL, updated_at=?1 WHERE id=?2 AND owner_id=?3").bind(stamp, row.id, ownerId), cancelActive(row.id, "The automation was switched off.")]));
+        return ok({ ok: true, changed: live.length, skipped: [] });
+      }
+      const ready: Array<{ row: AutomationRow; definition: AutomationDefinition }> = [], skipped: Array<{ name: string; problems: string[] }> = [];
+      for (const row of list.filter((item) => item.status === "off")) {
+        const definition = JSON.parse(row.definition) as AutomationDefinition;
+        const problems = readinessProblems(definition);
+        if (triggerOf(definition)?.config?.type === "schedule" && !firstFireAt(definition, now)) problems.push("The scheduled date has already passed.");
+        if (problems.length) skipped.push({ name: row.name, problems }); else ready.push({ row, definition });
+      }
+      const emailing = ready.filter((item) => sendsEmail(item.definition));
+      if (emailing.length) {
+        if (!env.RESEND_API_KEY || !env.TASK_NOTIFICATION_FROM) return reply("Email sending isn't set up yet. Add RESEND_API_KEY and TASK_NOTIFICATION_FROM to the Worker first.", 422);
+        if (body.confirmEmails !== true) return reply("Please confirm these automations may send emails to contacts.", 409, { needsConfirmation: true, emailNames: emailing.map((item) => item.row.name), skipped });
+      }
+      if (ready.length) await raw.batch(ready.map(({ row, definition }) => raw.prepare("UPDATE crm_automations SET status='on', next_fire_at=?1, enabled_by=?2, enabled_at=?3, updated_at=?3 WHERE id=?4 AND owner_id=?5").bind(firstFireAt(definition, now), clean(user.email, 254), stamp, row.id, ownerId)));
+      return ok({ ok: true, changed: ready.length, skipped });
+    }
+
     if (action === "rename") {
       const current = await load(body.id);
       if (!current) return reply("That automation could not be found.", 404);
@@ -267,7 +355,7 @@ export async function POST(request: Request) {
       const current = await load(body.id);
       if (!current) return reply("That automation could not be found.", 404);
       const id = crypto.randomUUID();
-      await raw.prepare("INSERT INTO crm_automations (id, owner_id, scope_id, name, status, trigger_type, definition, sends_email, created_at, updated_at) VALUES (?1,?2,?3,?4,'off',?5,?6,?7,?8,?8)").bind(id, ownerId, scope, `${current.name} (copy)`.slice(0, 120), current.trigger_type, current.definition, current.sends_email, stamp).run();
+      await raw.prepare("INSERT INTO crm_automations (id, owner_id, scope_id, folder, name, status, trigger_type, definition, sends_email, created_at, updated_at) VALUES (?1,?2,?3,?9,?4,'off',?5,?6,?7,?8,?8)").bind(id, ownerId, scope, `${current.name} (copy)`.slice(0, 120), current.trigger_type, current.definition, current.sends_email, stamp, current.folder || "").run();
       return ok({ ok: true, id });
     }
 
