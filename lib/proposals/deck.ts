@@ -178,8 +178,8 @@ export function buildDeck(input: {
     notificationText: "You have received a new enquiry.",
   });
   // Kept simple like the original proposals: cover, goal, one slide per service, timeline, CRM, investment.
-  // Every selected service gets its own page, in story order — except WhatsApp and AI call answering, which appear on the one AI Team slide.
-  const slideServices = coreServices.filter((item) => !["whatsapp", "ai-calls"].includes(item.key));
+  // Every selected service gets its own page, in story order — except AI Reviews, WhatsApp and AI call answering, which appear together on the one AI Team slide.
+  const slideServices = coreServices.filter((item) => !["whatsapp", "ai-calls", "reviews"].includes(item.key));
   const chosen = new Set(coreServices.map((item) => item.key));
   slideServices.forEach((item, index) => {
     const copy = aiService(item.key);
@@ -209,7 +209,8 @@ export function buildDeck(input: {
     const team = aiTeamData(name, model);
     // The AI Team shows the helpers that come with every plan, plus Conversation AI / the receptionist when WhatsApp / AI call answering are chosen.
     team.columns = team.columns.filter((col) => (col.title !== "Conversation AI" || chosen.has("whatsapp")) && (!/^AI Receptionist/.test(col.title) || chosen.has("ai-calls")));
-    team.intro = team.intro.replace(/^Four AI helpers/, ["", "One AI helper", "Two AI helpers", "Three AI helpers", "Four AI helpers"][team.columns.length] || "Your AI helpers");
+    if (chosen.has("reviews")) team.columns.splice(2, 0, aiReviewsColumn(model));
+    team.intro = team.intro.replace(/^Four AI helpers/, ["", "One AI helper", "Two AI helpers", "Three AI helpers", "Four AI helpers", "Five AI helpers"][team.columns.length] || "Your AI helpers");
     add("aiteam", team);
   }
   add("cycle", cycleData(coreServices.map((item) => item.key), model));
@@ -366,6 +367,11 @@ export function aiTeamData(name: string, model: BusinessModel = "jobs") {
       aiCallColumn(model),
     ],
   };
+}
+/** AI Reviews on the AI Team slide. */
+export function aiReviewsColumn(model: BusinessModel = "jobs") {
+  const appt = model === "appointments";
+  return { title: "AI Reviews", body: `${appt ? "When an appointment is marked complete" : "When a job is marked won"} it asks how it went. Happy customers get your Google review link; unhappy ones get a private email so you can put it right.`, bullets: ["Asks every customer automatically", "Happy → Google review link", "Unhappy → private email to you", "Drafts every review reply"] };
 }
 /** The inbound AI call agent column on the AI Team slide. */
 export function aiCallColumn(model: BusinessModel = "jobs") {
