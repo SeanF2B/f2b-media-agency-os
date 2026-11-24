@@ -177,7 +177,9 @@ export function buildDeck(input: {
     notificationText: "You have received a new enquiry.",
   });
   // Kept simple like the original proposals: cover, goal, one slide per service, timeline, CRM, investment.
-  coreServices.forEach((item, index) => {
+  // Services shown elsewhere don't get a look-alike slide of their own: WhatsApp and AI calls are on the AI Team slide, AI Reviews on the Google Business Profile slide.
+  const slideServices = coreServices.filter((item) => !["whatsapp", "ai-calls"].includes(item.key) && !(item.key === "reviews" && coreServices.some((other) => other.key === "gbp")));
+  slideServices.forEach((item, index) => {
     const copy = aiService(item.key);
     add("service", {
       serviceKey: item.key,
