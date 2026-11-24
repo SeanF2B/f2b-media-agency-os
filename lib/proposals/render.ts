@@ -208,9 +208,8 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         <div class="sd-card sd-post"><div class="sd-h">${icon("mail")}<b>Advice posts on your website</b></div>
           <div class="sd-art">${photo(slide, "images.0", photoAt(2), "sd-art-img")}<div><small>Advice · ${esc(domain)}</small><b>${esc(`How much does ${svc0} cost${where}?`)}</b><span class="sd-by">${logoMark()}<i>By ${esc(name)} · Updated this month</i></span></div></div>
           <ul class="sd-qs">${[`What affects the price of ${svc0}?`, `How long does ${svc0} take?`].map((q) => `<li>${icon("check")}${esc(q)}</li>`).join("")}</ul></div>
-        <div class="sd-card sd-ai"><div class="sd-h">${icon("spark")}<b>AI search (AEO &amp; GEO)</b></div>
-          <div class="sd-ask">${icon("chat")}<span>${esc(`Best ${svc0}${area ? ` in ${area}` : " near me"}?`)}</span></div>
-          ${[["ChatGPT", "#1", "Recommended"], ["Google AI Overview", "✓", "Cited as a source"], ["Gemini", "#2", "Recommended"], ["Perplexity", "#1", "Recommended"]].map(([e, p, s]) => `<div class="sd-eng"><span>${e}</span><i>${s}</i><b>${p}</b></div>`).join("")}</div>
+        <div class="sd-card sd-ai"><div class="sd-h">${icon("search")}<b>A page for each of your services</b></div>
+          ${(services.length ? services : ["Your main service", "Your second service", "Your third service", "Your fourth service"]).slice(0, 4).map((sv: string, i: number) => `<div class="sd-eng"><span>${esc(tc(sv))}${area ? ` · ${esc(area)}` : ""}</span><i>Google position</i><b>#${[1, 2, 1, 3][i]}</b></div>`).join("")}</div>
       </div>`;
       }
       case "maps": {
@@ -238,7 +237,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   const osFrame = (page: string, section: string, kind: "d" | "m", tab = "", extra: Record<string, string> = {}) => {
     const colours = (brand.colours || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
     const lum = (c: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-    const primary = (brand.colours || []).find((c) => { if (!/^#[0-9a-f]{6}$/i.test(c)) return false; const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(r, g, b) - Math.min(r, g, b) > 40 && Math.max(r, g, b) < 245 && !/^#25d366$/i.test(c); }) || accent;
+    const primary = (brand.colours || []).find((c) => { if (!/^#[0-9a-f]{6}$/i.test(c)) return false; const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(r, g, b) - Math.min(r, g, b) > 40 && Math.max(r, g, b) < 245 && !/^#25d366$/i.test(c); }) || colours[0] || accent; // all-neutral brands (e.g. black) keep their own colour, never our blue
     const secondary = colours.filter((c) => lum(c) < 70).sort((a, b) => lum(a) - lum(b))[0] || "#111111";
     const inline = logo.startsWith("data:"); // big data: logos ride in the #hash (never sent to the server)
     const query = new URLSearchParams({ n: name, l: inline ? "" : logo, p: primary, s: secondary, sv: services.slice(0, 6).join(","), a: area || "", c: deckCurrency, bm: model, page, sec: section, tab, ...extra });
@@ -247,8 +246,8 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   const osPair = (desk: [string, string, string?], mob: [string, string, string?]) => `<div class="crmwrap a d2">${desktop(osFrame(desk[0], desk[1], "d", desk[2]), "crm-mac")}${phone(osFrame(mob[0], mob[1], "m", mob[2]), "bot-phone")}</div>`;
   /** Dashboard top: greeting, AI approvals / Team approvals / Appointment updates, quick actions, appointments. */
   const crmGraphic = () => osPair(["Overview", ""], ["Overview", ""]);
-  /** Sales pipeline: opportunity value by stage, recent enquiries and leads by source. */
-  const pipelineGraphic = () => osPair(["Overview", "Opportunity value"], ["Overview", "Opportunity value"]);
+  /** Job-based: opportunity value by stage, recent enquiries and leads by source. Appointment-based: the team calendar, with staff hours & earnings on the phone. */
+  const pipelineGraphic = () => model === "appointments" ? osPair(["Scheduling", ""], ["Bookkeeping", "Staff hours", "Payslips"]) : osPair(["Overview", "Opportunity value"], ["Overview", "Opportunity value"]);
   /** Marketing: overall, organic, Google Ads (and email). */
   const marketingGraphic = () => osPair(["Overview", "Marketing"], ["Overview", "Marketing"]);
   /** Books: income, expenses & tax estimate on the desktop, Payslips on the phone. */
@@ -342,7 +341,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     }
   };
 
-  const brandColour = (brand.colours || []).find((c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); const max = Math.max(r, g, b), min = Math.min(r, g, b); return max - min > 40 && max < 245 && !/^#25d366$/i.test(c); }) || accent;
+  const brandColour = (brand.colours || []).find((c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); const max = Math.max(r, g, b), min = Math.min(r, g, b); return max - min > 40 && max < 245 && !/^#25d366$/i.test(c); }) || colours[0] || accent; // all-neutral brands (e.g. black) keep their own colour, never our blue
   const brandInk = (() => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(brandColour.slice(i, i + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.62 ? "#111" : "#fff"; })();
   const visible = deck.slides.filter((slide) => !slide.hidden || edit);
   const body = visible.map((slide, index) => slideHtml(slide, index).replace('<section class="slide', `<section${slide.hidden ? ' data-hidden="1"' : ""} class="slide`)).join("\n");
