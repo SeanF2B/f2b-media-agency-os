@@ -661,3 +661,10 @@ html body .app-shell.dark-mode .sch-dash-panel-tools .sch-seg button.on{backgrou
 .sch-share-codebox:hover textarea{border-color:var(--brand-secondary,var(--brand-primary,#1479b8));box-shadow:0 4px 14px rgba(16,24,40,.08)}
 .sch-share-copytag{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:var(--brand-primary,#1479b8);color:#fff;font-size:11.5px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.15)}
 .sch-share-codebox.copied .sch-share-copytag{background:#16a34a}
+
+/* Staff members' own Google Calendar events on the Scheduling calendar (read-only) */
+.sch-gblock{--c:#94a3b8;background:repeating-linear-gradient(135deg,#f8fafc,#f8fafc 6px,#f1f5f9 6px,#f1f5f9 12px);border-left-style:dashed;text-decoration:none;display:flex;flex-direction:column;cursor:default;z-index:1}
+.sch-gblock[href]{cursor:pointer}
+.app-shell.dark-mode .sch-gblock{background:repeating-linear-gradient(135deg,#1e252b,#1e252b 6px,#232b32 6px,#232b32 12px)}
+.sch-gday{display:block;margin-top:3px;max-width:100%;font-size:10.5px;font-weight:700;line-height:1.3;padding:1px 6px;border-radius:6px;background:#f1f5f9;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none}
+.app-shell.dark-mode .sch-gday{background:#232b32;color:#cbd5e1}

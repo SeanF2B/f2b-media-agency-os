@@ -112,7 +112,16 @@ export async function GET(request: Request) {
       return { ...s, timezone: av?.timezone, weekly: av?.weekly, blocked: av?.blocked, dailyLimit: av?.dailyLimit || 0, google: google[s.id] || "", profile: profiles[s.id] || null, feedUrl: mine(s.id) && av?.icsToken ? `${deps.baseUrl}/api/marketing-public/scheduling?ics=${av.icsToken}` : "", canEdit: mine(s.id) };
     });
     const clients = (ctx.scope === null ? ctx.ws.clients : ctx.ws.clients.filter((c) => c.id === ctx.scope)).map((c) => ({ id: c.id, name: c.name, logo: c.logo || "" }));
-    return json({ calendars, groups, bookings, staff, clients, scope: ctx.scope, canManage: ctx.canManage, ownOnly: ctx.ownOnly, isAdmin: ctx.admin, ownTeamIds: (ctx as { ownTeamIds?: string[] }).ownTeamIds || [], meId: ctx.me?.id || "", googleAvailable: googleSchedulingAvailable(), emailReady: Boolean(deps.sendEmail), publicBase: `${deps.baseUrl}/f/book/` });
+    // Each connected staff member's own Google Calendar events (read-only on the calendar). Staff who only see
+    // their own diary get only their own; nobody sees another sub-account's people (ctx.staff is already scoped).
+    const googleEvents: Array<{ id: string; staffId: string; summary: string; start: string; end: string; allDay: boolean; location: string; link: string }> = [];
+    const googleErrors: Record<string, string> = {};
+    if (deps.google?.events) {
+      const who = staffIds.filter((id) => google[id] && (!ctx.ownOnly || id === ctx.me?.id)).slice(0, 12);
+      const evTo = new Date(Math.min(to, from + 62 * 86_400_000)).toISOString();
+      await Promise.all(who.map(async (id) => { try { for (const e of await deps.google!.events!(ctx.ws.ownerId, id, new Date(from).toISOString(), evTo)) googleEvents.push({ ...e, staffId: id }); } catch (e) { googleErrors[id] = e instanceof Error ? e.message : "Google Calendar couldn't be read."; } }));
+    }
+    return json({ googleEvents, googleErrors, calendars, groups, bookings, staff, clients, scope: ctx.scope, canManage: ctx.canManage, ownOnly: ctx.ownOnly, isAdmin: ctx.admin, ownTeamIds: (ctx as { ownTeamIds?: string[] }).ownTeamIds || [], meId: ctx.me?.id || "", googleAvailable: googleSchedulingAvailable(), emailReady: Boolean(deps.sendEmail), publicBase: `${deps.baseUrl}/f/book/` });
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Scheduling could not load.", error instanceof SchedulingError ? error.status : 500);
   }

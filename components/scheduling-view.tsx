@@ -25,7 +25,8 @@ type StaffReview = { id: string; author: string; rating: number; text: string; s
 type StaffProfile = { showReviews: boolean; showPhotos: boolean; title: string; bio: string; reviews: StaffReview[]; photos: Array<{ url: string; caption: string }>; payType?: "none" | "hourly" | "commission" | "salary"; payRate?: number; color?: string };
 type Staff = { id: string; name: string; email?: string; role?: string; avatar?: string; profile?: StaffProfile | null; timezone?: string; weekly?: Partial<Record<DayKey, Window[]>>; blocked?: string[]; dailyLimit: number; google: string; feedUrl: string; canEdit: boolean };
 type Booking = { id: string; clientId: string; calendarId: string; start: string; end: string; status: "booked" | "cancelled" | "completed" | "no_show"; staffIds: string[]; contactId: string | null; name: string; email: string; phone: string; answers: Array<{ label: string; value: string }>; notes: string; source: string; channel: string; meetLink: string; createdBy: string; createdAt: string };
-type Data = { calendars: Calendar[]; groups?: BookingGroup[]; bookings: Booking[]; staff: Staff[]; clients: Array<{ id: string; name: string; logo: string }>; scope: string | null; canManage: boolean; isAdmin: boolean; ownTeamIds?: string[]; meId: string; googleAvailable: boolean; emailReady: boolean; publicBase: string };
+type GoogleEv = { id: string; staffId: string; summary: string; start: string; end: string; allDay: boolean; location: string; link: string };
+type Data = { googleEvents?: GoogleEv[]; googleErrors?: Record<string, string>; calendars: Calendar[]; groups?: BookingGroup[]; bookings: Booking[]; staff: Staff[]; clients: Array<{ id: string; name: string; logo: string }>; scope: string | null; canManage: boolean; isAdmin: boolean; ownTeamIds?: string[]; meId: string; googleAvailable: boolean; emailReady: boolean; publicBase: string };
 type Slot = { start: string; end: string; staffIds: string[] };
 
 const DAY_LIST: Array<[DayKey, string]> = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
@@ -168,6 +169,8 @@ export function SchedulingView({ scopeClientId, onAddStaff, onEditStaff, content
   const personOf = (id: string) => { const p = staffById.get(id); return p ? { name: p.name.split("|")[0].trim(), avatar: p.avatar } : { name: "?" }; };
   const clientName = (id: string) => (id ? data?.clients.find((c) => c.id === id)?.name || "Client" : "Agency");
   const visible = useMemo(() => (data?.bookings || []).filter((b) => (!staffFilter || b.staffIds.includes(staffFilter)) && (!calFilter || b.calendarId === calFilter)), [data, staffFilter, calFilter]);
+  // Staff members' own Google Calendar events (read-only), hidden when filtering to one booking calendar.
+  const gVisible = useMemo(() => calFilter ? [] : (data?.googleEvents || []).filter((g) => !staffFilter || g.staffId === staffFilter), [data, staffFilter, calFilter]);
 
   const stats = useMemo(() => {
     const now = Date.now(), monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
@@ -255,7 +258,7 @@ export function SchedulingView({ scopeClientId, onAddStaff, onEditStaff, content
       {isPhone && <div className="sch-m-views" role="tablist" aria-label="Calendar view">{(["day", "week", "month"] as const).map((v) => <button key={v} type="button" role="tab" aria-selected={phoneView === v} className={phoneView === v ? "on" : ""} onClick={() => setPhoneView(v)}>{v === "day" ? "Day" : v === "week" ? "Week" : "Month"}</button>)}</div>}
       {isPhone && phoneView === "month" && (() => {
         const first = new Date(phoneDay.getFullYear(), phoneDay.getMonth(), 1); const start = mondayOf(first);
-        const counts = new Map<string, number>(); for (const b of visible) { if (b.status === "cancelled") continue; const k = ymd(new Date(b.start)); counts.set(k, (counts.get(k) || 0) + 1); }
+        const counts = new Map<string, number>(); for (const b of visible) { if (b.status === "cancelled") continue; const k = ymd(new Date(b.start)); counts.set(k, (counts.get(k) || 0) + 1); } for (const g of gVisible) { const k = ymd(new Date(g.start)); counts.set(k, (counts.get(k) || 0) + 1); }
         return <div className="sch-month" role="grid" aria-label="Month">
           {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <span key={`h${i}`} className="sch-month-h">{d}</span>)}
           {Array.from({ length: 42 }, (_, i) => addDays(start, i)).map((d) => { const k = ymd(d); const n = counts.get(k) || 0; const out = d.getMonth() !== first.getMonth();
@@ -265,8 +268,10 @@ export function SchedulingView({ scopeClientId, onAddStaff, onEditStaff, content
       <div className="sch-week" ref={weekRef} style={{ ["--sch-h" as string]: `${(HOURS_TO - HOURS_FROM) * 60 * PX_PER_MIN}px` }}>
         <div className="sch-hours">{Array.from({ length: HOURS_TO - HOURS_FROM }, (_, i) => <span key={i} style={{ top: i * 60 * PX_PER_MIN }}>{String(HOURS_FROM + i).padStart(2, "0")}:00</span>)}</div>
         {days.map((d) => { const key = ymd(d); const dayBookings = visible.filter((b) => ymd(new Date(b.start)) === key);
+          const dayStartMs = new Date(`${key}T00:00:00`).getTime(), dayEndMs = dayStartMs + 86_400_000;
+          const gDay = gVisible.filter((g) => g.allDay ? new Date(g.start).getTime() < dayEndMs && new Date(g.end).getTime() > dayStartMs : ymd(new Date(g.start)) === key);
           return <div key={key} className={`sch-day${key === todayKey ? " today" : ""}`}>
-            <div className="sch-day-head"><small>{d.toLocaleDateString("en-IE", { weekday: "short" })}</small><b>{d.getDate()}</b></div>
+            <div className="sch-day-head"><small>{d.toLocaleDateString("en-IE", { weekday: "short" })}</small><b>{d.getDate()}</b>{gDay.filter((g) => g.allDay).map((g) => <a key={g.id} className="sch-gday" href={g.link || undefined} target="_blank" rel="noopener noreferrer" title={`Google Calendar · ${g.summary} · ${staffById.get(g.staffId)?.name || ""}`}>{g.summary}</a>)}</div>
             <div className="sch-day-body"
               onDragOver={(e) => { if (!dragRef.current) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect(); const m = Math.max(HOURS_FROM * 60, Math.min(HOURS_TO * 60 - 15, Math.round(((e.clientY - rect.top) / PX_PER_MIN - dragRef.current.grabMin) / 15) * 15 + HOURS_FROM * 60)); if (!dropHint || dropHint.day !== key || dropHint.min !== m) setDropHint({ day: key, min: m }); }}
               onDragLeave={(e) => { if (e.currentTarget === e.target) setDropHint(null); }}
@@ -292,6 +297,10 @@ export function SchedulingView({ scopeClientId, onAddStaff, onEditStaff, content
                   onDragEnd={(ev) => { (ev.currentTarget as HTMLElement).classList.remove("dragging"); dragRef.current = null; setDropHint(null); }}
                   onClick={() => setDetail(b)} title={`${time(b.start)} ${cal?.name || ""} · ${b.name}`}>
                   <span className="sch-block-avs">{b.staffIds.slice(0, 3).map((id) => <Avatar key={id} person={staffById.get(id) || { name: "?" }} size={20} />)}</span><b>{time(b.start)} {b.name}</b><span>{cal?.name}</span><em>{b.staffIds.map((id) => staffById.get(id)?.name.split(" ")[0]).filter(Boolean).join(", ")}</em>{height >= 72 && (() => { const pic = bookingPhoto(b); return pic ? <img className="sch-block-img" src={pic} alt="" loading="lazy" draggable={false} onError={(ev) => { (ev.currentTarget as HTMLImageElement).style.display = "none"; }} /> : null; })()}</button>; })}
+              {gDay.filter((g) => !g.allDay).map((g) => { const s = new Date(g.start), e = new Date(g.end); const top = Math.max(0, (s.getHours() * 60 + s.getMinutes() - HOURS_FROM * 60) * PX_PER_MIN); const height = Math.max(22, ((e.getTime() - s.getTime()) / 60000) * PX_PER_MIN - 2); const who = staffById.get(g.staffId);
+                return <a key={`g-${g.staffId}-${g.id}`} className={`sch-block sch-gblock${height < 44 ? " short" : ""}`} style={{ top, height }} href={g.link || undefined} target="_blank" rel="noopener noreferrer" title={`Google Calendar · ${time(g.start)}–${time(g.end)} ${g.summary}${who ? ` · ${who.name}` : ""}`}>
+                  <span className="sch-block-avs">{who && <Avatar person={who} size={20} />}</span><b>{time(g.start)} {g.summary}</b><span>Google Calendar{g.location ? ` · ${g.location}` : ""}</span>
+                </a>; })}
             </div></div>; })}
       </div>
     </div>}

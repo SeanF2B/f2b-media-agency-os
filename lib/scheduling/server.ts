@@ -16,6 +16,8 @@ export type GoogleEvent = { summary: string; description: string; location: stri
 export type GoogleOps = {
   connected(ownerId: string, staffIds: string[]): Promise<Record<string, string>>;
   busy(ownerId: string, staffId: string, fromIso: string, toIso: string): Promise<Array<{ start: number; end: number }>>;
+  /** Events on the staff member's own Google Calendar (not OS bookings), to show on the Scheduling calendar. */
+  events?(ownerId: string, staffId: string, fromIso: string, toIso: string): Promise<Array<{ id: string; summary: string; start: string; end: string; allDay: boolean; location: string; link: string }>>;
   create(ownerId: string, staffId: string, event: GoogleEvent): Promise<{ id: string; meetLink?: string } | null>;
   patch(ownerId: string, staffId: string, eventId: string, event: Partial<GoogleEvent> & { cancelled?: boolean }): Promise<void>;
   remove(ownerId: string, staffId: string, eventId: string): Promise<void>;

@@ -42,6 +42,7 @@ async function accessToken(ownerId: string, staffId: string) {
 }
 
 const busyCache = new Map<string, { at: number; value: Array<{ start: number; end: number }> }>();
+const eventCache = new Map<string, { at: number; value: Array<{ id: string; summary: string; start: string; end: string; allDay: boolean; location: string; link: string }> }>();
 const api = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
 function body(event: Partial<GoogleEvent>) {
@@ -92,6 +93,34 @@ export function createGoogleOps(): GoogleOps {
       }
       busyCache.set(cacheKey, { at: Date.now(), value: out });
       if (busyCache.size > 300) busyCache.delete(busyCache.keys().next().value as string);
+      return out;
+    },
+    async events(ownerId, staffId, fromIso, toIso) {
+      const cacheKey = `ev|${ownerId}|${staffId}|${fromIso}|${toIso}`;
+      const hit = eventCache.get(cacheKey);
+      if (hit && Date.now() - hit.at < 60_000) return hit.value;
+      const token = await accessToken(ownerId, staffId);
+      if (!token) return [];
+      const out: Array<{ id: string; summary: string; start: string; end: string; allDay: boolean; location: string; link: string }> = [];
+      let pageToken = "";
+      for (let page = 0; page < 4; page++) {
+        const url = new URL(api);
+        url.search = new URLSearchParams({ timeMin: fromIso, timeMax: toIso, singleEvents: "true", orderBy: "startTime", maxResults: "250", fields: "nextPageToken,items(id,status,summary,location,htmlLink,start,end,extendedProperties/private/f2bBooking)", ...(pageToken ? { pageToken } : {}) }).toString();
+        const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12_000) });
+        if (!res.ok) throw new Error(`Google Calendar returned HTTP ${res.status}`);
+        const data = await res.json() as { nextPageToken?: string; items?: Array<{ id?: string; status?: string; summary?: string; location?: string; htmlLink?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string }; extendedProperties?: { private?: { f2bBooking?: string } } }> };
+        for (const item of data.items || []) {
+          if (!item.id || item.status === "cancelled" || item.extendedProperties?.private?.f2bBooking) continue; // OS bookings already show
+          const allDay = !item.start?.dateTime;
+          const start = item.start?.dateTime || (item.start?.date ? `${item.start.date}T00:00:00` : ""), end = item.end?.dateTime || (item.end?.date ? `${item.end.date}T00:00:00` : "");
+          if (!start || !end) continue;
+          out.push({ id: item.id, summary: String(item.summary || "Busy").slice(0, 140), start, end, allDay, location: String(item.location || "").slice(0, 140), link: String(item.htmlLink || "") });
+        }
+        if (!data.nextPageToken) break;
+        pageToken = data.nextPageToken;
+      }
+      eventCache.set(cacheKey, { at: Date.now(), value: out });
+      if (eventCache.size > 200) eventCache.delete(eventCache.keys().next().value as string);
       return out;
     },
     async create(ownerId, staffId, event) {
