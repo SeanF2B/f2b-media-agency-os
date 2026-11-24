@@ -282,3 +282,17 @@ html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs.workflow-revi
   html body .app-shell:not(#_a):not(#_b):not(#_c) .page-content [class*="-tabs"] > button > .lbl-short { display: none !important; }
 }
 html body .app-shell:not(#_a):not(#_b):not(#_c) .page-content [class*="-tabs"] > button > .lbl-short { background: transparent !important; border-radius: 0 !important; min-width: 0 !important; padding: 0 !important; font-weight: inherit !important; color: inherit !important; }
+
+/* ---------- 15. Scheduling on phones (24 Nov): the section tab bar never disappears; Calendars actions dock ---------- */
+@media (max-width: 640px) {
+  /* The toolbar used to be display:none when it held no filters, which also hid the fixed tab bar (e.g. on Calendars). */
+  html body .app-shell:not(#_a):not(#_b) .sch.is-phone .sch-toolbar:not(:has(.sch-filters)) { display: block !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+}
+@media (max-width: 860px) {
+  html body .app-shell .sch-cal-dock .sch-cal-dock-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; flex: 1; min-width: 0; }
+  html body .app-shell .sch-cal-dock .sch-cal-dock-seg button { height: 40px; min-width: 0; padding: 0 10px; border: 0; border-radius: 11px; background: transparent; color: inherit; font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  html body .app-shell .sch-cal-dock .sch-cal-dock-seg button small { font-size: 11px; opacity: .75; }
+  html body .app-shell .sch-cal-dock .sch-cal-dock-seg button.on { background: var(--brand-primary, #1f6feb); color: #fff; }
+  html body .app-shell .sch-cal-dock .sch-cal-dock-add { flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--brand-primary, #1f6feb); color: #fff; display: inline-grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.14); }
+  html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked.sch-cal-dock { right: 76px; max-width: none; }
+}
