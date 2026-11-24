@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { ensureAutomationTables, emitAutomationEvent, firstFireAt, simulateRun, startRunStatements, type Db } from "../../../lib/crm-automations/engine.ts";
-import { SCHEDULING_TEMPLATES, actionLabel, blankDefinition, nextNodeId, nodeById, nodeSummary, normalizeTag, readinessProblems, sanitizeDefinition, sendsEmail, triggerOf, type AutomationDefinition } from "../../../lib/crm-automations/model.ts";
+import { actionLabel, blankDefinition, nextNodeId, nodeById, nodeSummary, normalizeTag, readinessProblems, sanitizeDefinition, sendsEmail, triggerOf, type AutomationDefinition } from "../../../lib/crm-automations/model.ts";
+import { AUTOMATION_TEMPLATES, findTemplate } from "../../../lib/crm-automations/templates.ts";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "no-store" };
@@ -177,13 +178,32 @@ export async function POST(request: Request) {
     }
     if (action === "create") {
       const id = crypto.randomUUID();
-      const template = SCHEDULING_TEMPLATES.find((t) => t.key === clean(body.template, 40));
+      const template = findTemplate(clean(body.template, 40));
       const name = clean(body.name, 120) || template?.name || "Untitled automation";
       const cleaned = template ? sanitizeDefinition(template.build()) : null;
       const definition = cleaned && cleaned.ok ? cleaned.definition : blankDefinition();
       const triggerType = cleaned && cleaned.ok ? String(definition.nodes[0]?.config?.type || "") : "";
       await raw.prepare("INSERT INTO crm_automations (id, owner_id, scope_id, name, status, trigger_type, definition, sends_email, created_at, updated_at) VALUES (?1,?2,?3,?4,'off',?5,?6,?7,?8,?8)").bind(id, ownerId, scope, name, triggerType, JSON.stringify(definition), definition.nodes.some((n) => n.type === "send_email") ? 1 : 0, stamp).run();
       return ok({ ok: true, id });
+    }
+
+    if (action === "createPack") {
+      // Add a whole category of templates (or all of them) to this account in one go. Skips any already added by name.
+      const category = clean(body.category, 30);
+      const picked = AUTOMATION_TEMPLATES.filter((t) => !category || category === "all" || t.category === category);
+      if (!picked.length) return reply("Choose which templates to add.");
+      const existing = await raw.prepare("SELECT name FROM crm_automations WHERE owner_id=?1 AND scope_id=?2").bind(ownerId, scope).all<{ name: string }>();
+      const have = new Set((existing.results || []).map((row) => row.name.toLowerCase()));
+      const statements = [];
+      for (const template of picked) {
+        if (have.has(template.name.toLowerCase())) continue;
+        const cleaned = sanitizeDefinition(template.build());
+        if (!cleaned.ok) continue;
+        const definition = cleaned.definition;
+        statements.push(raw.prepare("INSERT INTO crm_automations (id, owner_id, scope_id, name, status, trigger_type, definition, sends_email, created_at, updated_at) VALUES (?1,?2,?3,?4,'off',?5,?6,?7,?8,?8)").bind(crypto.randomUUID(), ownerId, scope, template.name, String(definition.nodes[0]?.config?.type || ""), JSON.stringify(definition), definition.nodes.some((n) => n.type === "send_email") ? 1 : 0, stamp));
+      }
+      if (statements.length) await raw.batch(statements);
+      return ok({ ok: true, added: statements.length, skipped: picked.length - statements.length });
     }
 
     if (action === "save") {

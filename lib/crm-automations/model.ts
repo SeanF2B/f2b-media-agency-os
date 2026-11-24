@@ -1,7 +1,7 @@
 // Shared model for native CRM Automations (used by the builder UI, the API and the runner).
 // Only erasable TypeScript syntax is used so `node --test` can load this file directly.
 
-export type TriggerType = "form_lead" | "tag_added" | "stage_changed" | "task_completed" | "schedule" | "appointment_booked" | "appointment_rescheduled" | "appointment_cancelled" | "appointment_no_show" | "appointment_completed" | "appointment_before" | "appointment_after" | "onboarding_started" | "audit_completed" | "guidance_requested" | "checkout_completed" | "payment_failed";
+export type TriggerType = "form_lead" | "tag_added" | "stage_changed" | "task_completed" | "schedule" | "appointment_booked" | "appointment_rescheduled" | "appointment_cancelled" | "appointment_no_show" | "appointment_completed" | "appointment_before" | "appointment_after" | "onboarding_started" | "audit_completed" | "guidance_requested" | "checkout_completed" | "payment_failed" | "missed_call";
 export type ActionType = "send_email" | "set_value" | "add_tag" | "remove_tag" | "move_stage" | "create_task" | "notify" | "ai_call" | "wait" | "if_else";
 export type NodeType = "trigger" | ActionType;
 export type Branch = "yes" | "no";
@@ -38,6 +38,7 @@ export const TRIGGERS: Array<{ type: TriggerType; label: string; help: string; i
   { type: "guidance_requested", label: "Guidance requested", help: "Starts when a prospect finishes the “I need some guidance” survey.", icon: "Bell" },
   { type: "checkout_completed", label: "Online payment completed", help: "Starts when a customer pays through online checkout.", icon: "Euro" },
   { type: "payment_failed", label: "Payment failed", help: "Starts when an online payment or subscription renewal fails.", icon: "CalendarX" },
+  { type: "missed_call", label: "Missed call", help: "Starts when a call to the business number isn't answered (busy or no answer).", icon: "PhoneMissed" },
 ];
 
 export const ACTIONS: Array<{ type: ActionType | "sms"; label: string; help: string; icon: string; comingSoon?: boolean }> = [
@@ -236,6 +237,7 @@ export function nodeSummary(node: AutomationNode, lookup: Lookup = {}): string {
       if (c.type === "appointment_before" || c.type === "appointment_after") { const h = Number(c.hours) || 24; const when = h % 24 === 0 && h >= 24 ? `${h / 24} day${h === 24 ? "" : "s"}` : `${h} hour${h === 1 ? "" : "s"}`; return `${when} ${c.type === "appointment_before" ? "before" : "after"} · ${text(c.calendarName) || "any calendar"}`; }
       if (typeof c.type === "string" && c.type.startsWith("appointment_")) return text(c.calendarName) ? `Calendar · ${text(c.calendarName)}` : "Any booking calendar";
       if (c.type === "schedule") return c.mode === "recurring" ? `Every ${c.repeat === "weekly" ? "week" : c.repeat === "monthly" ? "month" : "day"} at ${text(c.time) || "09:00"}` : text(c.at) ? `Once · ${text(c.at).replace("T", " at ")}` : "Choose a date and time";
+      if (c.type === "missed_call") return "Any missed call to the business number";
       return "Click to choose what starts this automation";
     case "send_email": return text(c.subject) ? `${c.to === "custom" && text(c.toEmails) ? `Email ${text(c.toEmails, 40)}` : "Send email"} · ${text(c.subject, 60)}` : "Write the email";
     case "set_value": { const n = parsePriceTable(String(c.table || "")).prices.length; return n ? `Set value from ${n} price${n === 1 ? "" : "s"}` : "Add prices"; }
@@ -375,20 +377,5 @@ export function parseEmailList(value: string) {
   return String(value || "").split(/[,;\s]+/).map((item) => item.trim().toLowerCase()).filter((item) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(item)).slice(0, 10);
 }
 
-/** Ready-made scheduling automations (like GHL recipes). They're created switched off so the wording can be checked first. */
-export const SCHEDULING_TEMPLATES: Array<{ key: string; name: string; help: string; build: () => AutomationDefinition }> = [
-  { key: "prep", name: "Prep email 2 days before", help: "What to expect, how to prepare, and a link to reschedule.", build: () => { let d = blankDefinition(); d.nodes[0].config = { type: "appointment_before", hours: 48 };
-    d = insertNode(d, "trigger", { id: "email", type: "send_email", config: { subject: "Getting ready for your {{appointment.service}} on {{appointment.date}}", body: "Hi {{contact.first_name}},\n\nJust a note before your {{appointment.service}} on {{appointment.date}} at {{appointment.time}}.\n\nIf anything changes, you can reschedule or cancel here: {{appointment.manage_link}}\n\nSee you soon!" } }); return d; } },
-  { key: "review", name: "Review request after the appointment", help: "Thanks them 2 hours after it ends and asks for a Google review. Skips no-shows.", build: () => { let d = blankDefinition(); d.nodes[0].config = { type: "appointment_after", hours: 2 };
-    d = insertNode(d, "trigger", { id: "tag", type: "add_tag", config: { tag: "Customer" } });
-    d = insertNode(d, "tag", { id: "email", type: "send_email", config: { subject: "Thanks for coming in, {{contact.first_name}}", body: "Hi {{contact.first_name}},\n\nThanks for choosing us for your {{appointment.service}} today. If you were happy, a quick Google review would mean a lot to us.\n\n[Add your Google review link here]\n\nThank you!" } }); return d; } },
-  { key: "noshow", name: "No-show: rebook", help: "Sends a friendly rebook link and adds a call-back task for the team.", build: () => { let d = blankDefinition(); d.nodes[0].config = { type: "appointment_no_show" };
-    d = insertNode(d, "trigger", { id: "email", type: "send_email", config: { subject: "We missed you, {{contact.first_name}}", body: "Hi {{contact.first_name}},\n\nSorry we missed you for your {{appointment.service}} today. No problem at all, you can pick a new time here: {{appointment.booking_link}}\n\nTalk soon!" } });
-    d = insertNode(d, "email", { id: "task", type: "create_task", config: { title: "Call {{contact.first_name}} to rebook (no-show)", notes: "Missed their {{appointment.service}} on {{appointment.date}}." } }); return d; } },
-  { key: "cancel", name: "Cancelled: win back", help: "Waits a day, then invites them to book again.", build: () => { let d = blankDefinition(); d.nodes[0].config = { type: "appointment_cancelled" };
-    d = insertNode(d, "trigger", { id: "wait", type: "wait", config: { amount: 1, unit: "days" } });
-    d = insertNode(d, "wait", { id: "email", type: "send_email", config: { subject: "Still want to book your {{appointment.service}}?", body: "Hi {{contact.first_name}},\n\nWe saw your appointment was cancelled. Whenever suits you, you can book a new time here: {{appointment.booking_link}}" } }); return d; } },
-  { key: "booked", name: "New booking: alert me + tag", help: "Get notified for every new booking and tag the contact.", build: () => { let d = blankDefinition(); d.nodes[0].config = { type: "appointment_booked" };
-    d = insertNode(d, "trigger", { id: "tag", type: "add_tag", config: { tag: "Booked" } });
-    d = insertNode(d, "tag", { id: "notify", type: "notify", config: { message: "New booking: {{contact.full_name}} · {{appointment.service}} on {{appointment.date}} at {{appointment.time}}", email: true } }); return d; } },
-];
+/** Ready-made automations now live in ./templates.ts (AUTOMATION_TEMPLATES). Kept for older imports. */
+export { AUTOMATION_TEMPLATES as SCHEDULING_TEMPLATES } from "./templates.ts";

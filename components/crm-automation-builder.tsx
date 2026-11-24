@@ -3,7 +3,7 @@
 import { appAlert, appConfirm, appPrompt } from "./app-dialog";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeft, Bell, PhoneCall, Euro, CalendarCheck, CalendarClock, CalendarX, UserX, CircleCheck, Columns3, Copy, FileInput, FlaskConical, GitBranch, History, Hourglass, ListTodo,
+  ArrowLeft, Bell, PhoneCall, PhoneMissed, Euro, CalendarCheck, CalendarClock, CalendarX, UserX, CircleCheck, Columns3, Copy, FileInput, FlaskConical, GitBranch, History, Hourglass, ListTodo,
   Mail, Maximize, MessageSquare, Minus, Plus, Search, Tag, Trash2, X, Zap,
 } from "lucide-react";
 import {
@@ -17,7 +17,7 @@ type RunRow = { id: string; status: string; dry_run: number; trigger_summary: st
 type StepRow = { node_id: string; title: string; status: string; detail: string; created_at: string; updated_at: string };
 type Loaded = { automation: { id: string; name: string; status: "on" | "off"; sendsEmail: boolean; definition: AutomationDefinition }; options: Options; runs: RunRow[] };
 
-const ICONS: Record<string, typeof Mail> = { Euro, FileInput, Tag, Columns3, CircleCheck, CalendarCheck, CalendarClock, CalendarX, UserX, Mail, Bell, PhoneCall, Hourglass, GitBranch, MessageSquare, ListTodo, TagRemove: Tag };
+const ICONS: Record<string, typeof Mail> = { Euro, FileInput, Tag, Columns3, CircleCheck, CalendarCheck, CalendarClock, CalendarX, UserX, Mail, Bell, PhoneCall, PhoneMissed, Hourglass, GitBranch, MessageSquare, ListTodo, TagRemove: Tag };
 const iconFor = (node: AutomationNode) => {
   if (node.type === "trigger") return ICONS[TRIGGERS.find((item) => item.type === node.config?.type)?.icon || ""] || Zap;
   if (node.type === "remove_tag") return Tag;

@@ -314,3 +314,18 @@
 .cau-template b { font-size: 14px; }
 .cau-template small { color: var(--ca-muted); font-size: 12.5px; line-height: 1.4; }
 .cau-template > svg { flex: none; color: var(--ca-muted); margin-top: 4px; }
+
+/* Template library (categories) */
+.cau-tpl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cau-tpl-head p { margin: 0; flex: 1; min-width: 240px; }
+.cau-tpl-cats { display: flex; gap: 6px; flex-wrap: wrap; }
+.cau-tpl-cats button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border: 1px solid var(--ca-border); border-radius: 999px; background: var(--ca-panel); color: var(--ca-ink); font: inherit; font-size: 13px; cursor: pointer; transition: transform .15s, border-color .15s; }
+.cau-tpl-cats button:hover { transform: translateY(-1px); border-color: var(--brand-secondary, var(--ca-blue)); }
+.cau-tpl-cats button.on { background: var(--brand-secondary, var(--ca-blue)); border-color: transparent; color: #fff; }
+.cau-tpl-cats button span { font-size: 11.5px; opacity: .75; }
+.cau-tpl-group { display: grid; gap: 10px; }
+.cau-tpl-group-head { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.cau-tpl-group-head > span:last-child { display: grid; gap: 1px; }
+.cau-tpl-group-head b { font-size: 14px; }
+.cau-tpl-group-head small { color: var(--ca-muted); font-size: 12.5px; }
+.cau-template > span:first-child:not(.cau-ico) { display: grid; gap: 3px; flex: 1; min-width: 0; }

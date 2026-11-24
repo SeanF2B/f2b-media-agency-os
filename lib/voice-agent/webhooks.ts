@@ -95,6 +95,11 @@ export async function status(request: Request) {
     if (outcome && !call.outcome) patch.outcome = outcome;
     if (!call.ended_at) patch.ended_at = new Date().toISOString();
     await updateCall(call.id, patch);
+    // Missed inbound call (busy / no answer): starts any "Missed call" automations for that account.
+    if (call.direction === "inbound" && call.contact_id && (outcome === "busy" || outcome === "no_answer")) {
+      const { emitAutomationEvent } = await import("@/lib/crm-automations/engine");
+      await emitAutomationEvent(env.DB as never, { ownerId: call.owner_id, scopeId: call.client_id || "", type: "missed_call", contactId: call.contact_id, payload: { callId: call.id, number: call.contact_number }, dedupeKey: `missed:${call.id}` }).catch((e) => console.error("missed_call event", e));
+    }
     // With recording on, the voice note is posted when the recording is saved (so it has audio); otherwise now.
     const agent = await getAgent(call.owner_id, call.client_id);
     if (!agent.recordCalls || st !== "completed" || !Number(params.CallDuration || 0)) await postCallToConversation(call.id);

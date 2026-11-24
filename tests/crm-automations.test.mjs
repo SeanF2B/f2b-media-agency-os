@@ -280,11 +280,24 @@ test("before / after appointment triggers fire once per booking, skip cancelled 
   assert.deepEqual(sent.slice(1).map((m) => m.subject), ["Thanks Bob"]);
 });
 
-test("scheduling templates are valid, ready automations", () => {
-  for (const t of SCHEDULING_TEMPLATES) {
+test("template library: every template is valid, ready and portable", async () => {
+  const { AUTOMATION_TEMPLATES, TEMPLATE_CATEGORIES } = await import("../lib/crm-automations/templates.ts");
+  const keys = new Set(), names = new Set(), cats = new Set(TEMPLATE_CATEGORIES.map((c) => c.key));
+  assert.ok(AUTOMATION_TEMPLATES.length >= 25);
+  assert.equal(SCHEDULING_TEMPLATES, AUTOMATION_TEMPLATES);
+  for (const t of AUTOMATION_TEMPLATES) {
+    assert.ok(!keys.has(t.key), `${t.key} unique key`); keys.add(t.key);
+    assert.ok(!names.has(t.name), `${t.name} unique name`); names.add(t.name);
+    assert.ok(cats.has(t.category), `${t.key} has a known category`);
     const out = sanitizeDefinition(t.build());
-    assert.ok(out.ok, `${t.key} sanitizes`);
+    assert.ok(out.ok, `${t.key} sanitizes: ${out.ok ? "" : out.error}`);
     assert.deepEqual(readinessProblems(out.definition), [], `${t.key} is ready to switch on`);
-    assert.match(String(out.definition.nodes[0].config.type), /^appointment_/);
+    // Portable: nothing tied to one account's pipelines, calendars or staff.
+    for (const node of out.definition.nodes) {
+      assert.notEqual(node.type, "move_stage", `${t.key} avoids account-specific stages`);
+      assert.ok(!node.config.pipelineId && !node.config.calendarId && !node.config.assigneeId, `${t.key} has no account-specific ids`);
+    }
+    if (t.category === "scheduling") assert.match(String(out.definition.nodes[0].config.type), /^appointment_/);
   }
+  for (const key of ["prep", "review", "noshow", "cancel", "booked"]) assert.ok(keys.has(key), `old template key ${key} still works`);
 });

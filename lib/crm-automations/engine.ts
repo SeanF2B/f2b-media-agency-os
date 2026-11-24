@@ -89,6 +89,7 @@ export function triggerMatches(automation: { id: string; scope_id: string; trigg
       return payload.automationId === automation.id; // each timed automation picks its own bookings (its own hours / calendar)
     case "onboarding_started": case "audit_completed": case "guidance_requested": case "checkout_completed": case "payment_failed":
       return !config.route || config.route === payload.route;
+    case "missed_call": return true;
     default: return false;
   }
 }

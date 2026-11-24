@@ -3,9 +3,10 @@
 import "./crm-automations.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { readFocusClient, useFocusClient } from "@/lib/focus-client";
-import { AlertTriangle, Bell, CalendarCheck, CalendarClock, CalendarX, ChevronRight, CircleCheck, Columns3, Copy, Euro, FileInput, GitBranch, Hourglass, ListTodo, Mail, PhoneCall, Plus, Search, ShieldAlert, Tag, Trash2, UserPlus, UserX, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bell, PhoneMissed, Star, Megaphone, Sprout, CreditCard, Briefcase, Brush, Send, CalendarCheck, CalendarClock, CalendarX, ChevronRight, CircleCheck, Columns3, Copy, Euro, FileInput, GitBranch, Hourglass, ListTodo, Mail, PhoneCall, Plus, Search, ShieldAlert, Tag, Trash2, UserPlus, UserX, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { AutomationBuilder } from "@/components/crm-automation-builder";
-import { SCHEDULING_TEMPLATES, nodeSummary, triggerLabel, type AutomationNode } from "@/lib/crm-automations/model";
+import { nodeSummary, triggerLabel, type AutomationNode } from "@/lib/crm-automations/model";
+import { AUTOMATION_TEMPLATES, TEMPLATE_CATEGORIES } from "@/lib/crm-automations/templates";
 
 type Item = { id: string; name: string; status: "on" | "off"; triggerType: string; trigger: AutomationNode | null; steps?: Array<{ type: string; label: string; summary: string }>; sendsEmail: boolean; lastRunAt: string | null; totalRuns: number; updatedAt: string };
 type FormRuleSet = { formId: string; formIds?: string[]; formName: string; clientId: string; clientName: string; status: string; notify: string[]; rules: Array<{ when: string; then: string[]; kinds?: string[] }> };
@@ -16,8 +17,9 @@ type ClientInfo = { id: string; name: string; logo?: string; color?: string; bra
 type Step = { icon: LucideIcon; text: string; when?: string };
 type Row = { key: string; kind: "workflow" | "form"; id: string; formIds: string[]; name: string; clientId: string; clientName: string; on: boolean; triggerIcon: LucideIcon; triggerText: string; triggerDetail: string; steps: Step[]; lastRunAt: string | null; totalRuns: number | null; sendsEmail: boolean };
 
-const TRIGGER_ICONS: Record<string, LucideIcon> = { appointment_before: Hourglass, appointment_after: CalendarCheck, form_lead: FileInput, onboarding_started: FileInput, tag_added: Tag, stage_changed: Columns3, task_completed: CircleCheck, audit_completed: CircleCheck, appointment_completed: CircleCheck, schedule: CalendarClock, appointment_rescheduled: CalendarClock, appointment_booked: CalendarCheck, appointment_cancelled: CalendarX, payment_failed: CalendarX, appointment_no_show: UserX, guidance_requested: Bell, checkout_completed: Euro };
+const TRIGGER_ICONS: Record<string, LucideIcon> = { appointment_before: Hourglass, appointment_after: CalendarCheck, form_lead: FileInput, onboarding_started: FileInput, tag_added: Tag, stage_changed: Columns3, task_completed: CircleCheck, audit_completed: CircleCheck, appointment_completed: CircleCheck, schedule: CalendarClock, appointment_rescheduled: CalendarClock, appointment_booked: CalendarCheck, appointment_cancelled: CalendarX, payment_failed: CalendarX, missed_call: PhoneMissed, appointment_no_show: UserX, guidance_requested: Bell, checkout_completed: Euro };
 const STEP_ICONS: Record<string, LucideIcon> = { send_email: Mail, set_value: Euro, add_tag: Tag, remove_tag: Tag, move_stage: Columns3, create_task: ListTodo, notify: Bell, ai_call: PhoneCall, wait: Hourglass, if_else: GitBranch, tag: Tag, urgent: AlertTriangle, stage: Columns3 };
+const CATEGORY_ICONS: Record<string, LucideIcon> = { leads: UserPlus, reputation: Star, nurture: Sprout, promotions: Megaphone, scheduling: CalendarCheck, payments: CreditCard, phone: PhoneMissed, recruitment: Briefcase, admin: Brush, outreach: Send };
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "•";
 
 function ClientMark({ client, name }: { client?: ClientInfo; name: string }) {
@@ -121,7 +123,7 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
     ];
     return list.sort((a, b) => a.clientName.localeCompare(b.clientName) || a.name.localeCompare(b.name));
   }, [data, scope, clientList]);
-  const counts = { templates: SCHEDULING_TEMPLATES.length, all: rows.length, workflow: rows.filter((row) => row.kind === "workflow").length, form: rows.filter((row) => row.kind === "form").length };
+  const counts = { templates: AUTOMATION_TEMPLATES.length, all: rows.length, workflow: rows.filter((row) => row.kind === "workflow").length, form: rows.filter((row) => row.kind === "form").length };
   const needle = query.trim().toLowerCase();
   const shown = rows.filter((row) => (kindFilter === "all" || row.kind === kindFilter) && (!needle || `${row.name} ${row.clientName} ${row.triggerText} ${row.steps.map((step) => step.text).join(" ")}`.toLowerCase().includes(needle)));
 
@@ -143,6 +145,18 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
     await load(); setOpenScope(templateScope); setOpenId(String(payload.id));
   };
 
+  const [catFilter, setCatFilter] = useState<string>("all");
+  const addPack = async (category: string) => {
+    setBusy(`pack:${category}`);
+    try {
+      const { response, payload } = await post({ action: "createPack", category }, templateScope);
+      if (!response.ok) { setToast(payload.error || "Could not add these templates."); return; }
+      const added = Number(payload.added || 0), skipped = Number(payload.skipped || 0);
+      setToast(added ? `${added} automation${added === 1 ? "" : "s"} added for ${templateClient} (switched off).${skipped ? ` ${skipped} already there.` : ""}` : "Already added: nothing new to add.");
+      await load();
+    } finally { setBusy(""); }
+  };
+
   if (openId) return <div className="ca-root"><AutomationBuilder id={openId} scope={openScope ?? scope} onBack={() => { setOpenId(""); setOpenScope(null); void load(); }} onToggle={(id, next) => toggle(id, next, false, openScope ?? scope)} onChanged={() => void load()} />{dialog && renderDialog()}{toast && <div className="ca-toast" role="status">{toast}</div>}</div>;
 
   function renderDialog() {
@@ -153,8 +167,8 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
       <h3>New automation</h3>
       <label className="ca-field"><span>Name</span><input autoFocus value={newName} onChange={(event) => setNewName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void create(); }} placeholder="e.g. Welcome new website leads" maxLength={120} /><small>You can change this later. New automations start switched off.</small></label>
       <div className="ca-dialog-actions"><button type="button" className="secondary-button" onClick={close}>Cancel</button><button type="button" className="primary-button" onClick={() => void create()}>Create and open</button></div>
-      <div className="ca-templates"><b>Or start from a scheduling template</b><small>Created switched off, so you can check the wording first.</small>
-        {SCHEDULING_TEMPLATES.map((t) => <button key={t.key} type="button" className="ca-template" onClick={() => void create(t.key)}><span><b>{t.name}</b><small>{t.help}</small></span><Plus size={15} /></button>)}
+      <div className="ca-templates"><b>Or start from a template</b><small>{AUTOMATION_TEMPLATES.length} ready-made automations: leads, reviews, nurture, offers, appointments and more.</small>
+        <button type="button" className="ca-template" onClick={() => { close(); setKindFilter("templates"); }}><span><b>Browse templates</b><small>Created switched off, so you can check the wording first.</small></span><ChevronRight size={15} /></button>
       </div>
     </>;
     if (dialog.kind === "confirm-email") content = <>
@@ -219,8 +233,22 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
         <label className="cau-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search automations" aria-label="Search automations" /></label>
       </div>
       {kindFilter === "templates" ? <div className="cau-templates">
-        <p className="ca-muted">Ready-made automations. Each one is created for {templateClient} switched off, so you can check the wording before turning it on.{!templateScope ? " Pick a client in the top bar to create it for them." : ""}</p>
-        <div className="cau-template-grid">{SCHEDULING_TEMPLATES.map((template) => <button key={template.key} type="button" className="cau-template" onClick={() => void useTemplate(template.key)}><span className="cau-ico"><CalendarCheck size={15} /></span><span><b>{template.name}</b><small>{template.help}</small></span><Plus size={16} /></button>)}</div>
+        <div className="cau-tpl-head">
+          <p className="ca-muted">Ready-made automations for any business. Each one is created for <b>{templateClient}</b> switched off, so you can check the wording before turning it on.{!templateScope ? " Pick a client in the top bar to add them to that client." : ""}</p>
+          <button type="button" className="secondary-button" disabled={busy.startsWith("pack:")} onClick={() => void addPack(catFilter)}><Plus size={15} /> {catFilter === "all" ? `Add all ${AUTOMATION_TEMPLATES.length}` : `Add all in ${TEMPLATE_CATEGORIES.find((c) => c.key === catFilter)?.label}`}</button>
+        </div>
+        <div className="cau-tpl-cats" role="tablist" aria-label="Template category">
+          {[{ key: "all", label: "All" }, ...TEMPLATE_CATEGORIES].map((cat) => { const n = cat.key === "all" ? AUTOMATION_TEMPLATES.length : AUTOMATION_TEMPLATES.filter((t) => t.category === cat.key).length; return <button key={cat.key} type="button" role="tab" aria-selected={catFilter === cat.key} className={catFilter === cat.key ? "on" : ""} onClick={() => setCatFilter(cat.key)}>{cat.label}<span>{n}</span></button>; })}
+        </div>
+        {TEMPLATE_CATEGORIES.filter((cat) => catFilter === "all" || cat.key === catFilter).map((cat) => {
+          const list = AUTOMATION_TEMPLATES.filter((t) => t.category === cat.key && (!needle || `${t.name} ${t.help}`.toLowerCase().includes(needle)));
+          if (!list.length) return null;
+          const CatIcon = CATEGORY_ICONS[cat.key] || Zap;
+          return <div key={cat.key} className="cau-tpl-group">
+            <div className="cau-tpl-group-head"><span className="cau-ico"><CatIcon size={15} /></span><span><b>{cat.label}</b><small>{cat.help}</small></span></div>
+            <div className="cau-template-grid">{list.map((template) => <button key={template.key} type="button" className="cau-template" onClick={() => void useTemplate(template.key)}><span><b>{template.name}</b><small>{template.help}</small></span><Plus size={16} /></button>)}</div>
+          </div>;
+        })}
       </div> : <div className="cau-list">
         <div className="cau-head"><label className="cau-check" onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label="Select all" checked={shown.length > 0 && shown.every((row) => picked.has(row.key))} onChange={(event) => setPicked(event.target.checked ? new Set(shown.map((row) => row.key)) : new Set())} /></label><span>Automation</span><span>Starts when</span><span>What it does</span><span>Status</span><span>Runs</span><span /></div>
         {shown.length === 0 && <p className="ca-muted cau-none">No automations match.</p>}
