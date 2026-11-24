@@ -167,6 +167,27 @@ function cleanServices(input: unknown, catalogue: CatalogueService[]): SelectedS
   }).filter((item): item is SelectedService => Boolean(item)).slice(0, 20);
 }
 
+/** A CRM client's own logo and brand colours (used when the website doesn't give us them). Logos saved as images (data:) are copied into the proposal's file storage. */
+async function clientBrandFallback(ownerId: string, proposalId: string, client: Row | null | undefined, brand: Pick<ProposalBrand, "logo" | "colours">): Promise<Partial<ProposalBrand>> {
+  if (!client) return {};
+  const out: Partial<ProposalBrand> = {};
+  const logo = String(client.branding?.logo || client.logo || "");
+  if (!brand.logo) {
+    if (/^https:\/\/[^\s"'<>]{4,1500}$/.test(logo)) out.logo = logo;
+    const inline = logo.length < 6_000_000 ? logo.match(/^data:image\/(png|jpe?g|webp|gif);base64,([a-z0-9+/=]+)$/i) : null;
+    if (inline) {
+      try {
+        const bytes = Uint8Array.from(atob(inline[2]), (c) => c.charCodeAt(0));
+        const type = `image/${inline[1].toLowerCase() === "jpg" ? "jpeg" : inline[1].toLowerCase()}`;
+        out.logo = await putAsset(ownerId, proposalId, `logo-client.${inline[1].toLowerCase().replace("jpeg", "jpg")}`, bytes, type);
+      } catch { /* no logo rather than a broken one */ }
+    }
+  }
+  const colours = [client.branding?.primary, client.branding?.secondary, client.color].map((c) => String(c || "")).filter((c) => /^#[0-9a-f]{6}$/i.test(c)).filter((c, i, all) => all.indexOf(c) === i);
+  if (!(brand.colours || []).length && colours.length) out.colours = colours.slice(0, 6);
+  return out;
+}
+
 export async function createProposal(ctx: ProposalContext, input: { clientId?: string; contactId?: string; businessName?: string; website?: string }) {
   const clients = (ctx.workspace.clients || []) as Row[];
   const client = input.clientId ? clients.find((item) => item.id === input.clientId) : null;
@@ -183,13 +204,13 @@ export async function createProposal(ctx: ProposalContext, input: { clientId?: s
   }
   if (!name) throw new ProposalError("Choose a client or prospect, or enter the business name.");
   const brand = emptyBrand(name, website ? (safeHttps(website)?.toString() || "") : "");
-  if (client?.logo && /^https:\/\//.test(client.logo)) brand.logo = client.logo;
+  const id = uid("prop");
+  Object.assign(brand, await clientBrandFallback(ctx.ownerId, id, client, brand));
   const inputs = emptyInputs(client?.currency || ctx.workspace.settings?.currency || "EUR");
   if (notes) inputs.discoveryNotes = notes;
   if (client && typeof (client as { appointmentBased?: boolean }).appointmentBased === "boolean") inputs.businessModel = (client as { appointmentBased?: boolean }).appointmentBased ? "appointments" : "jobs";
   const next = new Date(); next.setMonth(next.getMonth() + 1);
   inputs.startMonth = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
-  const id = uid("prop");
   const now = nowIso();
   await db().prepare("INSERT INTO proposals (id, owner_id, client_id, contact_id, business_name, website, title, status, brand, inputs, services, deck, uploads, created_by, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,'draft',?8,?9,'[]','','[]',?10,?11,?11)")
     .bind(id, ctx.ownerId, client?.id || null, contactId, name, brand.website, `${name} — Proposal`, JSON.stringify(brand), JSON.stringify(inputs), ctx.userName, now).run();
@@ -345,6 +366,8 @@ export async function extractForProposal(ctx: ProposalContext, id: string, websi
     screenshotMobile: mobile || current.brand.screenshotMobile,
     images: [...new Set([...current.brand.images.filter((src) => src.startsWith("r2:upload")), ...images])].slice(0, 24),
   };
+  const linked = current.clientId ? ((ctx.workspace.clients || []) as Row[]).find((item) => item.id === current.clientId) : null;
+  Object.assign(brand, await clientBrandFallback(ctx.ownerId, current.id, linked, brand));
   const siteText = sourceTextOf(profile as never);
   const inputs = { ...current.inputs };
   if (siteText && !inputs.sources.some((source) => source.id === "website")) inputs.sources = [{ id: "website", label: `Website text · ${target.hostname}`, kind: "notes" as const, text: siteText.slice(0, 6000) }, ...inputs.sources].slice(0, 12);

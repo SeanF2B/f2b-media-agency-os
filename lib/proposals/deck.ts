@@ -198,7 +198,7 @@ export function buildDeck(input: {
   const captions = ["In this stage we will be working together closely", "Launch — testing & optimising", "Starting to see an increase in enquiries", "Organic growth supports paid campaigns with a steady flow of enquiries"];
   add("timeline", { heading: "Project Timeline", steps: months.map((month, index) => ({ month, caption: first(ai.timeline?.[index]?.caption || "", captions[index]) })) });
   add("dashboard", { heading: "Your CRM & AI Assistant", cardTitle: "One place for every lead", cardBody: `Every call, form and message lands in one simple app with the ${name} logo. Our AI assistant replies straight away and answers questions day or night, and anything it wants to send, like a ${model === "appointments" ? "booking link" : "site visit booking or quote"}, waits for your OK in AI approvals.`, bullets: ["See every enquiry in one place", "AI replies, you approve", "Calls, forms & WhatsApp together", "Simple monthly results"], labels: ["Lead Count", "Ad Spend", "Pipeline"] });
-  add("pipeline", pipelineData(name));
+  add("pipeline", pipelineData(name, model));
   if (!coreServices.some((item) => item.key === "crm")) add("marketing", marketingData());
   add("books", booksData(name));
   add("aiteam", aiTeamData(name, model));
@@ -269,6 +269,7 @@ export const AI_COPY_INSTRUCTIONS = [
   "goal: 35–55 words. audience: 2–5 short audience groups. phases: one per core service plus tracking and optimisation, title like 'Phase 1 - Google Ads Launch', text one or two sentences.",
   "timeline: exactly 4 captions, max 12 words each, for months 1–4. expect: 2–4 short realistic paragraphs (max 35 words each), no guaranteed numbers unless supplied.",
   "Respect businessModel: appointment-based businesses talk about appointments and bookings; job-based businesses talk about quotes, site visits and jobs won. When Google Business Profile or AI Reviews is selected, say that AI asks every customer for a review automatically (after a completed appointment or a won job), follows up, and drafts review replies for approval, and mention weekly Google Business posts.",
+  "The SEO service is about Google search only: never mention ChatGPT, AI answers, AEO or GEO in it — that is the separate GEO & AEO service.",
   "closing: 20–35 words inviting them to approve and book onboarding. Follow any extra instructions from the agency.",
   "keywords: 6 real Google searches a customer would type to find THIS business — their own services plus their town/area where known (e.g. 'boiler repair dublin', 'emergency plumber near me'). Never marketing terms like 'google ads' or 'seo'.",
   "searchAd: a Google search ad for the business itself — headline max 30 chars per part, can use ' | ' (e.g. 'Heatwise | Boiler Repairs Dublin'); description max 90 chars about their service.",
@@ -295,8 +296,14 @@ export function renumberPhases(deck: ProposalDeck): ProposalDeck {
   });
   return { ...deck, slides };
 }
-/** "Leads & sources" slide: the sales pipeline section of the dashboard. */
-export function pipelineData(name: string) {
+/** "Leads & sources" slide: the sales pipeline (job-based) or the shared diary + staff earnings (appointment-based). */
+export function pipelineData(name: string, model: BusinessModel = "jobs") {
+  if (model === "appointments") return {
+    heading: "Your Diary & Team Earnings",
+    cardTitle: "Every booking in one calendar",
+    cardBody: `Every booking${name ? ` for ${name}` : ""} lands in one shared calendar, by team member, with where the customer found you. See who's busy, fill gaps fast, and see what each of your team has earned without a spreadsheet.`,
+    bullets: ["One calendar for your whole team", "Bookings by team member", "Staff hours & earnings tracked", "Where each booking came from"],
+  };
   return {
     heading: "Every Lead, Every Source",
     cardTitle: "See what every lead is worth",
@@ -318,8 +325,8 @@ export function booksData(name: string) {
   return {
     heading: "Books, Invoicing & Payslips",
     cardTitle: "Your money, sorted",
-    cardBody: `Send invoices and recurring payments from the same app${name ? ` with the ${name} logo` : ""}, get paid by bank, card or Apple Pay, and see your income, expenses and tax estimate all year. Ad spend and our fees are logged for you, and payslips for your team take one click.`,
-    bullets: ["Invoices & recurring payments", "Paid by bank, card or Apple Pay", "Expenses logged for you", "Payslips for your team"],
+    cardBody: `Send invoices from the same app${name ? ` with the ${name} logo` : ""}, get paid by bank, card or Apple Pay, and see your income, expenses and tax estimate all year. Ad spend and our fees are logged for you, and payslips for your team take one click.`,
+    bullets: ["Invoices with your logo", "Paid by bank, card or Apple Pay", "Expenses logged for you", "Payslips for your team"],
   };
 }
 /** "Your AI Team" slide: Telegram briefing bot, AI assistant in the CRM, and Conversation AI that learns from past chats. */
@@ -357,7 +364,7 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
   const slides = raw.slides.slice(0, 40).filter((slide) => slide && kinds.has(slide.kind as SlideKind) && !(slide.kind === "service" && (slide.data as Record<string, unknown>)?.serviceKey === "landing")).map((slide) => ({ id: String(slide.id || sid()).slice(0, 20), kind: slide.kind as SlideKind, hidden: Boolean(slide.hidden), data: (clip(slide.data) || {}) as Record<string, any> }));
   const current = catalogueByKey(SERVICE_CATALOGUE);
   // Copy that was the default before the latest catalogue update (upgraded automatically if untouched).
-  const PREV_COPY: Record<string, { summary: string; deliverables: string[] }> = { gbp: { summary: "Your Google Maps listing kept fresh with posts, photos and a steady stream of 5-star reviews, so you're the business locals call first.", deliverables: ["Your Maps listing fully set up", "Weekly posts and photos", "More 5-star reviews", "Replies to every review"] }, whatsapp: { summary: "When someone gets in touch they get an instant, friendly reply on WhatsApp, and our AI assistant can answer questions and book them in for you.", deliverables: ["Instant WhatsApp replies", "Answers common questions", "Books appointments for you", "Hands over to you anytime"] }, seo: { summary: "We help your website climb Google's free results for the searches your customers make, so new enquiries keep coming in without paying for every click.", deliverables: ["Climb Google's free results", "A page for each of your services", "Website fixes so Google loves it", "Monthly ranking updates"] } };
+  const PREV_COPY: Record<string, { summary: string; deliverables: string[] }> = { gbp: { summary: "Your Google Maps listing kept fresh with posts, photos and a steady stream of 5-star reviews, so you're the business locals call first.", deliverables: ["Your Maps listing fully set up", "Weekly posts and photos", "More 5-star reviews", "Replies to every review"] }, whatsapp: { summary: "When someone gets in touch they get an instant, friendly reply on WhatsApp, and our AI assistant can answer questions and book them in for you.", deliverables: ["Instant WhatsApp replies", "Answers common questions", "Books appointments for you", "Hands over to you anytime"] }, seo: { summary: "We fix the technical side of your website, write advice posts that answer your customers' questions, and get you showing up on Google and in ChatGPT's answers, all tracked in Search Console and Analytics.", deliverables: ["Technical fixes and faster pages", "Advice posts answering real questions", "Found in ChatGPT & Google AI answers", "Search Console & Analytics reports"] } };
   for (const slide of slides) {
     const key = String(slide.data.serviceKey || "");
     const prev = PREV_COPY[key], next = current.get(key);
@@ -375,6 +382,18 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
   const accent = /^#[0-9a-f]{6}$/i.test(String(raw.accent || "")) ? String(raw.accent) : "#1463ff";
   const model: BusinessModel | undefined = raw.model === "appointments" || raw.model === "jobs" ? raw.model : undefined;
   for (const slide of slides) {
+    // Books: no recurring payments in the default copy (clients don't send them).
+    if (slide.kind === "books") {
+      if (typeof slide.data.cardBody === "string") slide.data.cardBody = slide.data.cardBody.replace("Send invoices and recurring payments from the same app", "Send invoices from the same app");
+      if (Array.isArray(slide.data.bullets)) slide.data.bullets = slide.data.bullets.map((item: unknown) => item === "Invoices & recurring payments" ? "Invoices with your logo" : item);
+    }
+    // Appointment businesses: the untouched "Every Lead, Every Source" slide becomes the diary + staff earnings slide.
+    if (slide.kind === "pipeline" && model === "appointments" && slide.data.heading === "Every Lead, Every Source" && slide.data.cardTitle === "See what every lead is worth") {
+      const owner = String(slide.data.cardBody || "").match(/^Every enquiry for (.+?) lands on your pipeline/)?.[1] || "";
+      slide.data = pipelineData(owner, "appointments");
+    }
+  }
+  for (const slide of slides) {
     if (slide.kind !== "aiteam" || !Array.isArray(slide.data.columns) || slide.data.columns.length >= 4) continue;
     slide.data.columns = [...slide.data.columns, aiCallColumn(model)];
     if (typeof slide.data.intro === "string") slide.data.intro = slide.data.intro.replace(/^Three AI helpers/, "Four AI helpers");
@@ -383,7 +402,7 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
   if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "aiteam")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "aiteam", hidden: false, data: aiTeamData("", model) });
   if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "books")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "books", hidden: false, data: booksData("") });
   if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "marketing") && !slides.some((slide) => slide.kind === "service" && slide.data.serviceKey === "crm")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "marketing", hidden: false, data: marketingData() });
-  if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "pipeline")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "pipeline", hidden: false, data: pipelineData("") });
+  if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "pipeline")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "pipeline", hidden: false, data: pipelineData("", model) });
   // GEO and AEO are one service now: old AEO slides go, and the GEO slide takes the combined name.
   const merged = current.get("geo");
   for (let i = slides.length - 1; i >= 0; i--) {
