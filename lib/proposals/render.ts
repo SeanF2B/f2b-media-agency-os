@@ -153,7 +153,8 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   const visualIcon: Record<string, string> = { ads: "social", search: "search", maps: "pin", reviews: "star", seo: "chart", ai: "spark", site: "monitor", landing: "cursor", social: "social", retarget: "repeat", email: "mail", whatsapp: "chat", calls: "phone", dashboard: "gear", handover: "repeat" };
   const serviceVisual = (key: string) => ({ "google-ads": "search", seo: "seo", geo: "ai", aeo: "ai", gbp: "maps", reviews: "reviews", website: "site", landing: "landing", "meta-ads": "ads", retargeting: "retarget", social: "social", email: "email", whatsapp: "whatsapp", "ai-calls": "calls", crm: "dashboard", setup: "handover" } as Record<string, string>)[key] || "site";
   const card = (slide: Slide, iconName: string, titlePath: string, bodyPath: string) => `<div class="icard a"><span class="icard-ico">${icon(iconName)}</span>${t(slide, titlePath, "b")}${t(slide, bodyPath, "p")}</div>`;
-  const browser = (inner: string) => `<div class="browser"><div class="browser-bar"><i></i><i></i><i></i><span>${esc(domain)}</span></div><div class="browser-body">${inner}</div></div>`;
+  let curSlide: Slide | null = null;
+  const browser = (inner: string) => { const own = curSlide && typeof curSlide.data.browserUrl === "string" && curSlide.data.browserUrl.trim() ? curSlide.data.browserUrl : domain; return `<div class="browser"><div class="browser-bar"><i></i><i></i><i></i><span${edit && curSlide ? ` data-e="${attr(curSlide.id)}|browserUrl" contenteditable="plaintext-only" spellcheck="false"` : ""}>${esc(own)}</span></div><div class="browser-body">${inner}</div></div>`; };
 
   /** Google results page for one of THEIR keywords, with their own sponsored ad on top. */
   const searchScreen = (slide: Slide) => {
@@ -260,7 +261,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         const clicks = [8, 12, 11, 18, 22, 21, 30, 36, 41, 50, 58, 70], impr = [20, 24, 26, 31, 35, 40, 44, 52, 58, 66, 74, 86];
         return `<div class="seod a d2"><span class="ex-tag">Example of your monthly report</span>
         <div class="sd-card sd-gsc"><div class="sd-h"><span class="sd-g"><i></i><i></i><i></i><i></i></span><b>Google Search Console</b><em>Last 12 months</em></div>
-          <div class="sd-kpis">${[["Clicks", "1,284", "+162%", "c"], ["Impressions", "48.2K", "+118%", "i"], ["Avg. position", "4.3", "↑ from 19", ""], ["CTR", "2.7%", "+0.9", ""]].map(([k, v, d, c]) => `<span class="${c}"><small>${k}</small><b>${v}</b><em>${d}</em></span>`).join("")}</div>
+          <div class="sd-kpis">${[["Clicks", "1,284", "+162%", "c"], ["Impressions", "19.8K", "+118%", "i"], ["Avg. position", "4.3", "↑ from 19", ""], ["CTR", "6.5%", "+2.1", ""]].map(([k, v, d, c]) => `<span class="${c}"><small>${k}</small><b>${v}</b><em>${d}</em></span>`).join("")}</div>
           <svg class="sd-chart" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line(impr, 40)}" fill="none" stroke="#7c3aed" stroke-width="1.2" vector-effect="non-scaling-stroke"/><polyline points="${line(clicks, 40)}" fill="none" stroke="#1a73e8" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></div>
         <div class="sd-card sd-rank"><div class="sd-h">${icon("search")}<b>Your Google rankings</b></div>
           ${kws.map((kw: string, i: number) => `<div class="sd-kw"><span>${esc(kw)}</span><s>#${moves[i][0]}</s><b class="${moves[i][1] <= 3 ? "top" : ""}">#${moves[i][1]}</b></div>`).join("")}</div>
@@ -322,6 +323,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   </div>`;
 
   const slideHtml = (slide: Slide, index: number) => {
+    curSlide = slide;
     const d = slide.data;
     const n = `<span class="num">${String(index + 1).padStart(2, "0")}</span>`;
     switch (slide.kind) {
@@ -339,9 +341,9 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         <div class="find">${(d.items || []).map((_: unknown, i: number) => `<div class="find-card a" style="--d:${i}"><span class="find-n">${String(i + 1).padStart(2, "0")}</span>${t(slide, `items.${i}.title`, "b")}${t(slide, `items.${i}.detail`, "p")}</div>`).join("")}</div>${swoosh("tl")}${n}</div></section>`;
       case "service": {
         const visual = serviceVisual(String(d.serviceKey || ""));
-        const chapter = STORY_CHAPTER[String(d.serviceKey || "")];
+        const chapter = d.upsell ? "Also available" : STORY_CHAPTER[String(d.serviceKey || "")];
         return `<section class="slide service v-${visual}" id="s-${attr(slide.id)}"><div class="in">${chapter ? `<p class="chapter a">${esc(chapter)}</p>` : ""}${t(slide, "heading", "h2", "title a")}
-        <div class="svc"><div class="svc-panel a">${card(slide, visualIcon[visual] || "spark", "cardTitle", "cardBody")}<ul class="ticks">${(d.bullets || []).map((_: string, i: number) => `<li class="a" style="--d:${i + 2}">${icon("check")}${t(slide, `bullets.${i}`)}</li>`).join("")}</ul></div><div class="svc-visual">${serviceGraphic(slide)}</div></div>${n}</div></section>`;
+        <div class="svc"><div class="svc-panel a">${card(slide, visualIcon[visual] || "spark", "cardTitle", "cardBody")}<ul class="ticks">${(d.bullets || []).map((_: string, i: number) => `<li class="a" style="--d:${i + 2}">${icon("check")}${t(slide, `bullets.${i}`)}</li>`).join("")}</ul>${d.upsell && d.price !== undefined ? `<div class="upsell-price">${t(slide, "price")}</div>` : ""}</div><div class="svc-visual">${serviceGraphic(slide)}</div></div>${n}</div></section>`;
       }
       case "examples": return `<section class="slide examples" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}
         <div class="ex"><div class="ex-panel a">${card(slide, "search", "cardTitle", "cardBody")}</div>
@@ -400,6 +402,15 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         shots.push(`<div class="ait-screen airev"><div class="rv-chat"><p class="out">${esc(model === "appointments" ? "Thanks for coming in! How did we do?" : "Thanks for choosing us! How did we do?")}</p><p class="in"><span class="rv-stars">${[0, 1, 2, 3, 4].map(() => `<i class="on">${icon("star")}</i>`).join("")}</span></p><p class="out">Brilliant! Would you leave us a Google review? <u>Leave a review</u></p></div><div class="airev-bad">${icon("mail")}<span>2 stars? A private email goes to you instead.</span></div><div class="airev-reply"><b>New Google review ★★★★★</b><span>“Brilliant work, so friendly!”</span><i>${icon("spark")} AI reply: Thanks a million — see you next time!</i></div></div>`);
         return `<section class="slide aiteam" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}${t(slide, "intro", "p", "lead a")}
         <div class="ait${cols.length >= 5 ? " five" : ""}" style="--cols:${cols.length}">${cols.map((_: unknown, i: number) => `<div class="ait-col a" style="--d:${i + 1}">${shots[shotFor(cols[i], i)] || ""}${t(slide, `columns.${i}.title`, "b", "ait-t")}${t(slide, `columns.${i}.body`, "p", "ait-p")}<ul class="ticks dark">${((cols[i] || {}).bullets || []).map((__: string, k: number) => `<li>${icon("check")}${t(slide, `columns.${i}.bullets.${k}`)}</li>`).join("")}</ul></div>`).join("")}</div>${n}</div></section>`;
+      }
+      case "offers": {
+        const rating = String(brand.description || "").match(/(\d(?:\.\d)?)\s*★?\s*(?:stars?\s*)?from\s*([\d,]+\+?)\s*(?:Google\s*)?reviews/i);
+        const igBadge = `<span class="of-badge ig"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="#fff" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2" fill="#fff"/></svg></span>`;
+        const fbBadge = `<span class="of-badge fb"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M13.5 22v-8h2.7l.4-3.2h-3.1V8.8c0-.9.3-1.5 1.6-1.5h1.7V4.4c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.1v2.4H7.7V14h2.7v8z"/></svg></span>`;
+        const ad = (i: number) => `<div class="of-ad"><div class="ad-top"><i class="ad-av">${logoMark()}</i><span><b>${esc(name)}</b><small>Sponsored</small></span></div><div class="of-creative">${photo(slide, `images.${i}`, photoAt(i + 4), "of-img")}<div class="of-shade"></div>${t(slide, `offers.${i}.tag`, "span", "of-tag")}${t(slide, `offers.${i}.headline`, "b", "of-head")}${t(slide, `offers.${i}.sub`, "small", "of-sub")}${rating ? `<span class="of-rate">${[0, 1, 2, 3, 4].map(() => icon("star")).join("")}<em>${esc(rating[1])} · ${esc(rating[2])} Google reviews</em></span>` : ""}</div><div class="of-cta"><span>${esc(domain)}</span><i>${model === "appointments" ? "Book now" : "Get offer"}</i></div></div>`;
+        return `<section class="slide offers" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}
+          <div class="of-row a d2"><div class="of-phone">${igBadge}${phone(ad(0), "sm")}</div><span class="arrow">→</span><div class="of-phone">${fbBadge}${phone(ad(1), "sm")}</div></div>
+          <div class="of-foot a d3"><span class="of-ltd"><b>Limited</b><b>offer</b></span>${t(slide, "body", "p")}</div>${n}</div></section>`;
       }
       case "investment": {
         // Big packages (full service) switch to a two-column layout without the phone so nothing runs off the slide.
@@ -678,8 +689,23 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .v-retarget .svc-panel{order:2;margin:0 -90u -80u;padding:28u 90u 34u;flex-direction:row;align-items:center;gap:44u}
 .v-retarget .svc-panel>*:first-child{flex:1.2;margin:0}.v-retarget .svc-panel .ticks{flex:1;grid-template-columns:1fr 1fr;gap:12u 24u}
 .v-retarget .rt{grid-template-columns:auto auto auto auto auto;grid-template-rows:auto;gap:22u}
-.v-retarget .rt>.arrow{display:block}.v-retarget .rt>.rt-step:nth-of-type(n){grid-row:1;grid-column:auto}
+.v-retarget .rt>.arrow{display:block}.v-retarget .rt>*{grid-row:1!important;grid-column:auto!important}
 .v-retarget .rt-mac{width:440u}.v-retarget .rt .phone.sm{width:240u}.v-retarget .rt-card{width:330u}
+.upsell-price{margin-top:6u;align-self:flex-start;background:#fff;color:#111;border-radius:999px;padding:8u 18u;font-weight:800;font-size:18u}
+.service .chapter:first-child{letter-spacing:.12em}
+.offers .in{display:flex;flex-direction:column;align-items:center}
+.of-row{display:flex;align-items:center;justify-content:center;gap:60u;margin-top:24u}.of-phone{position:relative}.of-phone .phone.sm{width:300u}
+.of-badge{position:absolute;top:-26u;right:-34u;z-index:5;width:96u;height:96u;border-radius:26u;display:grid;place-items:center;box-shadow:0 14u 30u rgba(0,0,0,.25)}.of-badge svg{width:58u;height:58u}.of-badge.ig{background:radial-gradient(circle at 30% 107%,#fdf497 0%,#fd5949 45%,#d6249f 60%,#285AEB 90%)}.of-badge.fb{background:#1877f2;border-radius:50%}
+.of-ad{height:100%;display:flex;flex-direction:column;padding-top:46u;background:#fff}
+.of-creative{position:relative;flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:6u;padding:14u;color:#fff}
+.offers .slot.of-img{position:absolute;inset:0;width:100%;height:100%;border-radius:0}.of-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.1),rgba(0,0,0,.2) 40%,rgba(0,0,0,.85));z-index:1}
+.of-tag,.of-head,.of-sub,.of-rate{position:relative;z-index:2}
+.of-tag{align-self:flex-start;background:var(--brand);color:var(--brand-ink);font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:11u;padding:5u 10u;border-radius:6u;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+.of-head{font-size:21u;line-height:1.12;font-weight:800;text-transform:uppercase}.of-sub{font-size:12u;opacity:.9}
+.of-rate{display:flex;align-items:center;gap:2u}.of-rate svg{width:13u;height:13u;fill:#fbbc04;color:#fbbc04}.of-rate em{font-style:normal;font-size:10.5u;margin-left:6u}
+.of-cta{display:flex;justify-content:space-between;align-items:center;padding:9u 12u;background:#f0f2f5;font-size:11u;color:#65676b}.of-cta i{font-style:normal;background:var(--brand);color:var(--brand-ink);font-weight:800;padding:7u 12u;border-radius:6u}
+.of-foot{display:flex;align-items:center;gap:30u;margin-top:34u;max-width:1100u}.of-foot p{font-size:24u;line-height:1.4;color:#374151;margin:0}
+.of-ltd{display:flex;flex-direction:column;transform:rotate(-8deg);background:#111;color:#fff;padding:10u 20u;border-radius:10u;text-transform:uppercase;font-weight:900;line-height:1;flex:none;box-shadow:6u 6u 0 #1463ff}.of-ltd b{font-size:26u}.of-ltd b+b{color:#60a5fa}
 .slot{position:relative;overflow:hidden;display:block;background:#eef1f5}
 .slot>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:1}
 .site-slot{position:absolute;inset:0}.site-slot>img.shotimg{object-position:top;z-index:3}
