@@ -39,7 +39,9 @@ async function context(request: Request) {
     const clientTeam = scope ? ws.staffRaw.filter((s) => isClientOwn(s) && (s.clientAccessIds || []).includes(scope)).map(({ id, name, email, role, avatar }) => ({ id, name, email, role, avatar })) : [];
     // The sub-account's own people (not agency staff who merely have access) — sample data uses only these.
     const ownTeamIds = scope ? ws.staffRaw.filter((s) => isClientOwn(s) && (s.clientAccessIds || []).includes(scope)).map((s) => s.id) : [];
-    return { user, ws, me, admin, canManage: true, ownOnly: false, scope, ownTeamIds, staff: scope ? clientTeam : ws.staff };
+    // Agency view: only agency staff (you and your team) — a client's own people stay inside that client's account.
+    const agencyTeam = ws.staffRaw.filter((s) => !isClientOwn(s)).map(({ id, name, email, role, avatar }) => ({ id, name, email, role, avatar }));
+    return { user, ws, me, admin, canManage: true, ownOnly: false, scope, ownTeamIds, staff: scope ? clientTeam : agencyTeam };
   }
   // Everyone else goes by their Scheduling permissions (Team → permissions).
   const perms = me ? getMemberPermissions(me as never, ws.ownerId) : null;

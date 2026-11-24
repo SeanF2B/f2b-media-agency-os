@@ -4,6 +4,7 @@
 import { env } from "cloudflare:workers";
 import { configuredMetaApiVersion, decryptMetaToken, encryptMetaToken } from "@/lib/meta-ads-direct";
 import { hmacSha256Hex, type MetaChannel } from "./meta-rules";
+import { metaAppId, metaAppSecret, metaApiVersion } from "@/lib/meta-app-config";
 
 export type MetaPage = { pageId: string; pageName: string; igId: string; igUsername: string; clientId: string; status: "pending" | "connected"; connectedAt: string; picture: string };
 
@@ -21,9 +22,9 @@ export async function ensureMetaTables() {
   ready = true;
 }
 
-export function metaMessagingConfigured() { return Boolean(env.META_APP_ID && env.META_APP_SECRET && env.META_TOKEN_ENCRYPTION_KEY && env.META_MARKETING_API_VERSION); }
+export function metaMessagingConfigured() { return Boolean(metaAppId() && metaAppSecret() && env.META_TOKEN_ENCRYPTION_KEY && metaApiVersion()); }
 
-async function proof(token: string) { return hmacSha256Hex(String(env.META_APP_SECRET || ""), token); }
+async function proof(token: string) { return hmacSha256Hex(String(metaAppSecret() || ""), token); }
 export async function graph<T = any>(method: "GET" | "POST" | "DELETE", path: string, token: string, params: Record<string, string> = {}, json?: unknown): Promise<T> {
   const url = new URL(`https://graph.facebook.com/${configuredMetaApiVersion()}/${path.replace(/^\//, "")}`);
   const q = new URLSearchParams({ ...params, access_token: token, appsecret_proof: await proof(token) });

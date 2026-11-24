@@ -4,6 +4,7 @@ import { authorizeAdmin, authorizeAdminOrSubAccount, respond } from "@/lib/setti
 import { loadSettings } from "@/lib/conversations/core";
 import { connectPages, disconnectPage, DEFAULT_STAFF_MESSAGING, getStaffMessaging, listMetaPages, metaMessagingConfigured, sanitizeStaffMessaging, saveStaffMessaging } from "@/lib/conversations/meta";
 import { metaVerifyToken } from "@/lib/conversations/meta-rules";
+import { metaAppSecret } from "@/lib/meta-app-config";
 
 export const dynamic = "force-dynamic";
 const clientKey = (v: unknown) => { const s = String(v ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100); return s === "agency" ? "" : s; };
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
     const { map, pages } = await channelMap(auth.ownerId);
     return respond({
       configured: metaMessagingConfigured(),
-      webhook: { url: `${url.origin}/api/marketing-public/meta`, verifyToken: env.META_APP_SECRET ? await metaVerifyToken(env.META_APP_SECRET) : "" },
+      webhook: { url: `${url.origin}/api/marketing-public/meta`, verifyToken: metaAppSecret() ? await metaVerifyToken(metaAppSecret()) : "" },
       channels: map, pages, emailReady: Boolean(env.RESEND_API_KEY && env.TASK_NOTIFICATION_FROM), emailFrom: String(env.TASK_NOTIFICATION_FROM || ""),
     });
   } catch (e) { console.error("meta-messaging overview", e); return respond({ error: e instanceof Error ? e.message : "Could not load messaging connections." }, 503); }

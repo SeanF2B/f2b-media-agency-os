@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { normalizeDirectMetaAdsRow } from "./meta-ads-performance";
 import { extractMetaAdPreviewUrl } from "./meta-ad-preview";
+import { metaAppId, metaAppSecret, metaApiVersion } from "@/lib/meta-app-config";
 
 function toBase64Url(bytes: Uint8Array) {
   let binary = "";
@@ -12,7 +13,7 @@ function fromBase64Url(value: string) {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 function apiVersion() {
-  const version = env.META_MARKETING_API_VERSION?.trim() || "";
+  const version = metaApiVersion()?.trim() || "";
   if (!/^v\d+\.0$/.test(version)) throw new Error("Set META_MARKETING_API_VERSION to the current version enabled in the Meta developer app before connecting.");
   return version;
 }
@@ -36,15 +37,15 @@ export async function metaAdsConnectionExists(ownerId: string) {
   return Boolean(await env.DB.prepare("SELECT owner_id FROM meta_ads_connections WHERE owner_id = ?1").bind(ownerId).first());
 }
 export async function getMetaAdsAccessToken(ownerId: string) {
-  if (!env.DB || !env.META_APP_ID || !env.META_APP_SECRET) throw new Error("Direct Meta Ads OAuth is not configured. Add META_APP_ID and META_APP_SECRET to the Worker settings.");
+  if (!env.DB || !metaAppId() || !metaAppSecret()) throw new Error("Direct Meta Ads OAuth is not configured. Add META_APP_ID and META_APP_SECRET to the Worker settings.");
   const saved = await env.DB.prepare("SELECT encrypted_access_token, token_iv, expires_at FROM meta_ads_connections WHERE owner_id = ?1").bind(ownerId).first<{ encrypted_access_token: string; token_iv: string; expires_at: string }>();
   if (!saved) throw new Error("Meta Ads is not connected directly. Connect it in the Meta Ads workspace or use the existing Windsor connection.");
   if (!saved.expires_at || Date.parse(saved.expires_at) <= Date.now() + 5 * 60_000) throw new Error("The saved Meta Ads authorization has expired or is about to expire. Reconnect Meta Ads.");
   return decryptMetaToken(saved.token_iv, saved.encrypted_access_token);
 }
 async function appSecretProof(token: string) {
-  if (!env.META_APP_SECRET) throw new Error("Meta app secret is not configured.");
-  const hmacKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.META_APP_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  if (!metaAppSecret()) throw new Error("Meta app secret is not configured.");
+  const hmacKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(metaAppSecret()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return [...new Uint8Array(await crypto.subtle.sign("HMAC", hmacKey, new TextEncoder().encode(token)))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 async function graphGet<T>(path: string, token: string, query: Record<string, string>) {

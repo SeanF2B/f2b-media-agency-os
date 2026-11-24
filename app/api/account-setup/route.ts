@@ -10,7 +10,7 @@ import { listMetaPages, metaMessagingConfigured } from "@/lib/conversations/meta
 
 export const dynamic = "force-dynamic";
 
-type Item = { id: string; section: "operations" | "messaging" | "business" | "account"; name: string; detail: string; linked: boolean; required: boolean; available: boolean; href?: string; action?: "createFeed" | "whatsapp" | "connectLink" };
+type Item = { id: string; section: "operations" | "messaging" | "business" | "account"; name: string; detail: string; linked: boolean; required: boolean; available: boolean; href?: string; action?: "createFeed" | "whatsapp" | "connectLink" | "ical" };
 const json = (b: unknown, status = 200) => Response.json(b, { status, headers: { "Cache-Control": "no-store" } });
 
 async function count(sql: string, ...args: unknown[]) {
@@ -37,7 +37,8 @@ export async function GET() {
   const googleKeys = Boolean(env.GOOGLE_ADS_CLIENT_ID && env.GOOGLE_ADS_CLIENT_SECRET);
   const metaReady = metaMessagingConfigured();
 
-  const icalLinked = await count("SELECT COUNT(*) AS n FROM sched_ical_feeds WHERE owner_id = ?1 AND staff_id = ?2", ownerId, me.id).catch(() => 0);
+  const icalRow = await env.DB.prepare("SELECT label, last_error FROM sched_ical_feeds WHERE owner_id = ?1 AND staff_id = ?2").bind(ownerId, me.id).first<{ label: string; last_error: string | null }>().catch(() => null);
+  const icalLinked = icalRow ? 1 : 0;
   const [googleCal, feed, pages, settings, ownerCal] = await Promise.all([
     count("SELECT COUNT(*) AS n FROM sched_google_connections WHERE owner_id = ?1 AND staff_id = ?2", ownerId, me.id),
     count("SELECT COUNT(*) AS n FROM sched_staff_settings WHERE owner_id = ?1 AND staff_id = ?2 AND COALESCE(ics_token,'') <> ''", ownerId, me.id),
@@ -52,7 +53,8 @@ export async function GET() {
   const waNumbers = settings?.hasToken ? (settings.numbers || []).filter((n: any) => n.channel === "whatsapp" && accounts.includes(n.clientId || "")) : [];
 
   const items: Item[] = [
-    { id: "calendar", section: "operations", name: "Your calendar", detail: [googleCal || ownerCal ? "Google Calendar connected" : "", icalLinked ? "iCal calendar linked" : "", feed ? "Apple / Outlook feed on" : ""].filter(Boolean).join(" · ") || "Connect Google Calendar, or paste an iCal link (iPhone / iCloud, Outlook, Fresha…) so your appointments show here.", linked: Boolean(googleCal || feed || ownerCal || icalLinked), required: true, available: true, href: googleKeys ? `/api/scheduling?connect=${encodeURIComponent(me.id)}` : undefined, action: "createFeed" },
+    { id: "ical", section: "operations", name: "iCal calendar", detail: icalRow ? `${icalRow.label || "Calendar"} linked${icalRow.last_error ? ` · ${icalRow.last_error}` : " — appointments show in Scheduling"}` : "iPhone / iCloud, Outlook, Fresha, Booksy… paste the calendar's iCal link so those appointments show here too.", linked: Boolean(icalRow), required: false, available: true, action: "ical" },
+    { id: "calendar", section: "operations", name: "Google Calendar", detail: googleCal || ownerCal ? "Connected — your Google appointments show in Scheduling" : feed ? "Apple / Outlook feed on. Connect Google Calendar too, if you use it." : "Connect Google Calendar so your appointments and bookings stay in sync.", linked: Boolean(googleCal || feed || ownerCal || icalLinked), required: true, available: true, href: googleKeys ? `/api/scheduling?connect=${encodeURIComponent(me.id)}` : undefined, action: "createFeed" },
     { id: "social", section: "operations", name: "Facebook & Instagram for posts", detail: myPages.length ? `Connected: ${myPages.map((p) => p.pageName).join(", ")}` : !metaReady ? "Waiting on F2B: the Facebook app is being set up." : canConnectMeta ? "Connect the business Facebook Page (and its Instagram) so scheduled posts publish." : "Your manager connects the business Facebook Page.", linked: myPages.length > 0, required: canConnectMeta, available: canConnectMeta, href: canConnectMeta ? metaHref : undefined },
     { id: "msg-whatsapp", section: "messaging", name: "WhatsApp", detail: waNumbers.length ? `Live on ${waNumbers.map((n: any) => n.number).join(", ")}` : canSetUpWhatsApp ? "Link your existing WhatsApp number or buy a new one." : "Your manager sets up WhatsApp.", linked: waNumbers.length > 0, required: false, available: canSetUpWhatsApp, action: canSetUpWhatsApp ? "whatsapp" : undefined },
     { id: "msg-instagram", section: "messaging", name: "Instagram messages", detail: myPages.some((p) => p.igId) ? "Instagram DMs come into Conversations" : !metaReady ? "Waiting on F2B: the Facebook app is being set up." : "Comes with the Facebook Page connection.", linked: myPages.some((p) => p.igId), required: false, available: canConnectMeta, href: canConnectMeta ? metaHref : undefined },

@@ -80,6 +80,50 @@ function AllServices() {
   </section>;
 }
 
+/** F2B's Meta (Facebook) app: switches on Facebook / Instagram posting + messages, Meta Ads and WhatsApp signup for every account. */
+function MetaAppCard() {
+  type St = { ready: boolean; appId: string; hasSecret: boolean; version: string; fromServer: boolean; encryptionReady: boolean; redirects: string[]; webhook: string; error?: string };
+  const [st, setSt] = useState<St | null>(null);
+  const [appId, setAppId] = useState("");
+  const [secret, setSecret] = useState("");
+  const [version, setVersion] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [open, setOpen] = useState(false);
+  useEffect(() => { fetch("/api/settings/meta-app", { cache: "no-store" }).then((r) => r.json()).then((d: St) => { setSt(d); setAppId(d.appId || ""); setVersion(d.version || ""); setOpen(!d.ready); }).catch(() => setMsg("Couldn't load the Meta app settings.")); }, []);
+  const save = async (event: FormEvent) => {
+    event.preventDefault(); setBusy(true); setMsg("");
+    try {
+      const r = await fetch("/api/settings/meta-app", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ appId, secret, version }) });
+      const d = await r.json() as St; if (!r.ok) throw new Error(d.error || "Couldn't save.");
+      setSt((cur) => ({ ...(cur as St), ...d })); setSecret(""); setOpen(false); setMsg("Meta app connected ✓ — Facebook & Instagram cards now show Connect.");
+    } catch (e) { setMsg(e instanceof Error ? e.message : "Couldn't save."); } finally { setBusy(false); }
+  };
+  const copy = (t: string) => { void navigator.clipboard?.writeText(t); setMsg("Copied ✓"); };
+  return <section className="apis-card" aria-labelledby="apis-meta">
+    <div className="apis-card-head"><h2 id="apis-meta">Meta app (Facebook &amp; Instagram)</h2><small>One app for every account: Facebook &amp; Instagram posting and messages, Meta Ads and WhatsApp signup.</small></div>
+    <div className="apis-row">
+      <Logo domain="facebook.com" label="Meta" />
+      <span className="apis-row-text"><b>F2B Meta app</b><small>{!st ? "Checking…" : st.ready ? <>App ID <code>{st.appId}</code> · {st.version}{st.fromServer ? " · set on the server" : ""}</> : "Not connected — Facebook and Instagram show “Waiting on F2B” everywhere until this is set."}</small></span>
+      {st?.ready ? <span className="apis-pill on">Connected</span> : st && <span className="apis-pill">Not connected</span>}
+      {st && !st.fromServer && <span className="apis-row-actions"><button type="button" className="secondary-button" onClick={() => setOpen(!open)}>{st.ready ? "Change" : "Set up"}</button></span>}
+    </div>
+    {open && st && !st.fromServer && <form className="apis-meta-form" onSubmit={(e) => void save(e)}>
+      <ol className="apis-meta-steps">
+        <li>Open <a href="https://developers.facebook.com/apps" target="_blank" rel="noreferrer">developers.facebook.com → My Apps</a> → <b>Create app</b> (Business), under F2B Media&apos;s business.</li>
+        <li>In the app: add <b>Facebook Login for Business</b>, <b>Messenger</b> and <b>Instagram</b>. Under Facebook Login → Settings, add these redirect URIs: {st.redirects.map((u) => <code key={u} onClick={() => copy(u)} title="Copy">{u}</code>)}</li>
+        <li>App settings → <b>Basic</b>: copy the App ID and App Secret here.</li>
+      </ol>
+      <label>App ID<input value={appId} onChange={(e) => setAppId(e.target.value.trim())} inputMode="numeric" placeholder="e.g. 1234567890123456" autoComplete="off" /></label>
+      <label>App Secret<input value={secret} onChange={(e) => setSecret(e.target.value.trim())} type="password" placeholder={st.hasSecret ? "Saved — leave empty to keep" : "32 letters and numbers"} autoComplete="new-password" /></label>
+      <label>API version<input value={version} onChange={(e) => setVersion(e.target.value.trim())} placeholder="v23.0" /></label>
+      <div className="apis-meta-actions"><button type="submit" className="primary-button" disabled={busy || !appId}>{busy ? "Checking with Meta…" : "Save & check"}</button></div>
+      <p className="apis-meta-note">Webhook for messages (Messenger + Instagram → Webhooks): <code onClick={() => copy(st.webhook)} title="Copy">{st.webhook}</code> — the verify token is shown in Launchpad → Connections once saved. Clients outside F2B can connect after Meta approves App Review.</p>
+    </form>}
+    {msg && <p className={`apis-status ${/✓/.test(msg) ? "" : "error"}`}>{msg}</p>}
+  </section>;
+}
+
 export function SettingsView() {
   // ---- AI provider (OpenRouter) ----
   const [ai, setAi] = useState<ApiKeyState | null>(null);
@@ -200,6 +244,7 @@ export function SettingsView() {
 
     {message && <p className={`apis-status ${isError ? "error" : "ok"}`} role={isError ? "alert" : "status"}>{message}</p>}
 
+    <MetaAppCard />
     <section className="apis-card" aria-labelledby="apis-ai">
       <div className="apis-card-head"><h2 id="apis-ai">AI provider</h2><small>Powers Grok and Claude for every AI employee. Models are picked per employee in Team.</small></div>
       <div className="apis-row">

@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../../chatgpt-auth";
 import { encryptMetaToken, configuredMetaApiVersion } from "@/lib/meta-ads-direct";
+import { metaAppId, metaAppSecret } from "@/lib/meta-app-config";
 
 export const dynamic = "force-dynamic";
 
@@ -23,18 +24,18 @@ export async function GET(request: Request) {
   const cookie = request.headers.get("cookie")?.split(";").map((item) => item.trim()).find((item) => item.startsWith("f2b_meta_ads_oauth_state="))?.slice("f2b_meta_ads_oauth_state=".length) || "";
   if (url.searchParams.has("error")) return finish(request, "cancelled");
   const code = url.searchParams.get("code") || "";
-  if (!state || !cookie || state !== cookie || !code || !env.META_APP_ID || !env.META_APP_SECRET || !env.META_TOKEN_ENCRYPTION_KEY) return finish(request, "oauth-failed");
+  if (!state || !cookie || state !== cookie || !code || !metaAppId() || !metaAppSecret() || !env.META_TOKEN_ENCRYPTION_KEY) return finish(request, "oauth-failed");
   try {
     const version = configuredMetaApiVersion();
     const redirectUri = `${url.origin}/api/meta-ads/callback`;
     const exchangeUrl = new URL(`https://graph.facebook.com/${version}/oauth/access_token`);
-    exchangeUrl.search = new URLSearchParams({ client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET, redirect_uri: redirectUri, code }).toString();
+    exchangeUrl.search = new URLSearchParams({ client_id: metaAppId(), client_secret: metaAppSecret(), redirect_uri: redirectUri, code }).toString();
     const shortResponse = await fetch(exchangeUrl, { signal: AbortSignal.timeout(15_000) });
     const shortResult = await shortResponse.json() as { access_token?: string; error?: { message?: string } };
     if (!shortResponse.ok || !shortResult.access_token) return finish(request, "oauth-failed");
 
     const longUrl = new URL(`https://graph.facebook.com/${version}/oauth/access_token`);
-    longUrl.search = new URLSearchParams({ grant_type: "fb_exchange_token", client_id: env.META_APP_ID, client_secret: env.META_APP_SECRET, fb_exchange_token: shortResult.access_token }).toString();
+    longUrl.search = new URLSearchParams({ grant_type: "fb_exchange_token", client_id: metaAppId(), client_secret: metaAppSecret(), fb_exchange_token: shortResult.access_token }).toString();
     const longResponse = await fetch(longUrl, { signal: AbortSignal.timeout(15_000) });
     const longResult = await longResponse.json() as { access_token?: string; expires_in?: number };
     const accessToken = longResponse.ok ? longResult.access_token : undefined;

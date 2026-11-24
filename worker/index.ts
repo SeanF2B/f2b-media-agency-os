@@ -253,6 +253,8 @@ const worker = {
       const { handleRelaySocket } = await import("../lib/voice-agent/relay");
       return handleRelaySocket(request, ctx);
     }
+    // F2B's Meta app (Settings → APIs → Meta app) for Facebook / Instagram / Meta Ads, when not set as worker secrets.
+    await import("../lib/meta-app-config").then((m) => m.loadMetaApp()).catch(() => undefined);
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.

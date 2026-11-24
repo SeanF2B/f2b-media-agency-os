@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { authorizeAdminOrSubAccount } from "@/lib/settings-auth";
 import { configuredMetaApiVersion } from "@/lib/meta-ads-direct";
 import { META_MESSAGING_SCOPES, META_POSTING_SCOPES } from "@/lib/conversations/meta-rules";
+import { metaAppId, metaAppSecret } from "@/lib/meta-app-config";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +19,10 @@ export async function GET(request: Request) {
   const clientId = (url.searchParams.get("clientId") || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100);
   // Sub-account staff can only connect their own business's Page; admins can connect any account.
   if (auth.scope && !auth.scope.includes(clientId)) return back(request, "admin-required", clientId);
-  if (!env.META_APP_ID || !env.META_APP_SECRET || !env.META_TOKEN_ENCRYPTION_KEY) return back(request, "not-configured", clientId);
+  if (!metaAppId() || !metaAppSecret() || !env.META_TOKEN_ENCRYPTION_KEY) return back(request, "not-configured", clientId);
   let version: string; try { version = configuredMetaApiVersion(); } catch { return back(request, "version-not-configured", clientId); }
   const state = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
   const dialog = new URL(`https://www.facebook.com/${version}/dialog/oauth`);
-  dialog.search = new URLSearchParams({ client_id: env.META_APP_ID, redirect_uri: `${url.origin}/api/meta-messaging/callback`, response_type: "code", scope: [...META_MESSAGING_SCOPES, ...(url.searchParams.get("posting") === "1" ? META_POSTING_SCOPES : [])].join(","), state, auth_type: "rerequest" }).toString();
+  dialog.search = new URLSearchParams({ client_id: metaAppId(), redirect_uri: `${url.origin}/api/meta-messaging/callback`, response_type: "code", scope: [...META_MESSAGING_SCOPES, ...(url.searchParams.get("posting") === "1" ? META_POSTING_SCOPES : [])].join(","), state, auth_type: "rerequest" }).toString();
   return new Response(null, { status: 302, headers: { Location: dialog.toString(), "Set-Cookie": `f2b_meta_msg_state=${state}.${clientId || "agency"}; Max-Age=600; Path=/api/meta-messaging; Secure; HttpOnly; SameSite=Lax`, "Cache-Control": "no-store" } });
 }

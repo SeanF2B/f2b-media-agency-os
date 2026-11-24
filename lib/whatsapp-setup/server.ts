@@ -4,6 +4,7 @@
 // When Twilio reports the sender ONLINE it's added to Conversations for that client automatically.
 import { env } from "cloudflare:workers";
 import { e164, loadSettings, saveSettings, twilioCredentials } from "@/lib/conversations/core";
+import { metaAppId, metaApiVersion } from "@/lib/meta-app-config";
 
 type Creds = { sid: string; token: string };
 export type WaSender = { sid: string; clientId: string; number: string; displayName: string; wabaId: string; status: string; detail: string; createdAt: string; updatedAt: string };
@@ -173,9 +174,9 @@ async function maybeGoLive(ownerId: string, s: { sid: string; clientId: string; 
 
 /** What the browser needs for Meta's Embedded Signup pop-up (public IDs only). */
 export function embeddedSignupConfig() {
-  const appId = String(env.META_APP_ID || "").trim();
+  const appId = String(metaAppId() || "").trim();
   const configId = String(env.WHATSAPP_ES_CONFIG_ID || "").trim();
   const solutionId = String(env.WHATSAPP_ES_SOLUTION_ID || "").trim();
-  const version = /^v\d+\.\d+$/.test(String(env.META_MARKETING_API_VERSION || "")) ? String(env.META_MARKETING_API_VERSION) : "v21.0";
+  const version = /^v\d+\.\d+$/.test(String(metaApiVersion() || "")) ? String(metaApiVersion()) : "v21.0";
   return { ready: Boolean(appId && configId), appId, configId, solutionId, version };
 }
