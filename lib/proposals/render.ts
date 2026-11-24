@@ -365,7 +365,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
           <div class="inv-to"><small>Employee</small><b>Elena Rossi</b><small>${ie ? "PPS" : "NI"} •••• 4821</small></div>
           <div class="inv-lines">${pay.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}<div class="inv-tot"><span>Net pay</span><b>${cur}${ie ? "2,381.02" : "2,497.50"}</b></div></div>
           <span class="inv-pay apple">Sent to Elena · PDF</span><small class="inv-from">${esc(name)} · made in one click from the hours tracked</small></div>`;
-        const items: Array<[string, string]> = [[phone(invoice, "trio-phone"), "Invoices with your logo"], [phone(osFrame("Bookkeeping", "", "m", "Books", { open: ".client-tax-overview" }), "trio-phone"), "Income, expenses & tax estimate"], [phone(payslip, "trio-phone"), "Payslips for your team"]];
+        const items: Array<[string, string]> = [[phone(invoice, "trio-phone"), "Invoices with your logo"], [phone(osFrame("Bookkeeping", "", "m", "Books", { open: ".client-tax-overview", find: "Taxable profit" }), "trio-phone"), "Income, expenses & tax estimate"], [phone(payslip, "trio-phone"), "Payslips for your team"]];
         return `<section class="slide dashboard books trio-slide" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}${t(slide, "cardBody", "p", "lead trio-lead a")}
         <div class="trio">${items.map(([ph, cap], i) => `<div class="trio-item a" style="--d:${i + 1}">${ph}<span class="pill">${esc(cap)}</span></div>`).join("")}</div>${n}</div></section>`;
       }
@@ -657,6 +657,15 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .lp-head{width:58u;height:58u;border-radius:50%;background:#fff;border:4u solid var(--brand);box-shadow:0 10u 24u rgba(0,0,0,.25);overflow:hidden;display:grid;place-items:center}.lp-head .lg{width:100%;height:100%;object-fit:cover}
 .lp-tail{width:0;height:0;border-left:10u solid transparent;border-right:10u solid transparent;border-top:14u solid var(--brand);margin-top:-2u}
 .phone-screen:has(>.site-slot),.phone-screen:has(.site-slot){background:#0b0d12}.phone-screen .site-slot{inset:44u 0 0 0}
+
+/* Retargeting: the journey runs across the slide, the text sits along the bottom */
+.v-retarget .svc{grid-template-columns:1fr;grid-template-rows:1fr auto;height:900u}
+.v-retarget .svc-visual{order:1;padding:0 0 10u}
+.v-retarget .svc-panel{order:2;margin:0 -90u -80u;padding:28u 90u 34u;flex-direction:row;align-items:center;gap:44u}
+.v-retarget .svc-panel>*:first-child{flex:1.2;margin:0}.v-retarget .svc-panel .ticks{flex:1;grid-template-columns:1fr 1fr;gap:12u 24u}
+.v-retarget .rt{grid-template-columns:auto auto auto auto auto;grid-template-rows:auto;gap:22u}
+.v-retarget .rt>.arrow{display:block}.v-retarget .rt>.rt-step:nth-of-type(n){grid-row:1;grid-column:auto}
+.v-retarget .rt-mac{width:440u}.v-retarget .rt .phone.sm{width:240u}.v-retarget .rt-card{width:330u}
 .slot{position:relative;overflow:hidden;display:block;background:#eef1f5}
 .slot>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:1}
 .site-slot{position:absolute;inset:0}.site-slot>img.shotimg{object-position:top;z-index:3}
