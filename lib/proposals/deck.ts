@@ -189,7 +189,7 @@ export function buildDeck(input: {
       eyebrow: `Phase ${index + 1}`,
       heading: first(copy?.heading || "", `Phase ${index + 1}: ${item.def.name}`),
       cardTitle: first(copy?.cardTitle || "", item.def.name),
-      cardBody: first(copy?.cardBody || "", modelCopy(item.key, model)?.summary || item.def.summary),
+      cardBody: shortCopy(first(copy?.cardBody || "", modelCopy(item.key, model)?.summary || item.def.summary)),
       bullets: (copy?.bullets?.length ? copy.bullets : modelCopy(item.key, model)?.deliverables || item.def.deliverables).slice(0, 4),
       ...(item.def.visual === "search" ? {
         keywords: (ai.keywords?.filter(Boolean).length ? ai.keywords : defaultKeywords(brand)).slice(0, 6),
@@ -220,7 +220,7 @@ export function buildDeck(input: {
   const monthly = core.reduce((sum, item) => sum + item.monthlyFee, 0);
   if (handover) {
     const copy = aiService("setup");
-    add("service", { serviceKey: "setup", heading: "Technical Setup & Handover", cardTitle: first(copy?.cardTitle || "", "We handle everything"), cardBody: first(copy?.cardBody || "", handover.def.summary), bullets: (copy?.bullets?.length ? copy.bullets : handover.def.deliverables).slice(0, 4) });
+    add("service", { serviceKey: "setup", heading: "Technical Setup & Handover", cardTitle: first(copy?.cardTitle || "", "We handle everything"), cardBody: shortCopy(first(copy?.cardBody || "", handover.def.summary)), bullets: (copy?.bullets?.length ? copy.bullets : handover.def.deliverables).slice(0, 4) });
   }
   add("investment", {
     heading: "Investment",
@@ -245,7 +245,7 @@ export function buildDeck(input: {
   const upsell = [...catalogue.values()].filter((def) => !picked.some((item) => item.key === def.key) && !["setup", "aeo", "landing"].includes(def.key));
   upsell.forEach((def) => add("service", {
     serviceKey: def.key, upsell: true, eyebrow: "Also available", heading: def.name,
-    cardTitle: def.name, cardBody: modelCopy(def.key, model)?.summary || def.summary,
+    cardTitle: def.name, cardBody: shortCopy(modelCopy(def.key, model)?.summary || def.summary),
     bullets: (modelCopy(def.key, model)?.deliverables || def.deliverables).slice(0, 4),
     price: def.usage && !def.monthlyFee ? "Usage credits" : `From ${money(def.monthlyFee, currency)}/month`,
     ...(def.visual === "search" ? { keywords: defaultKeywords(brand).slice(0, 6) } : {}),
@@ -287,7 +287,7 @@ export const AI_COPY_INSTRUCTIONS = [
   "Tone: confident, warm, specific to this business. Short punchy slide copy — never generic AI filler, no buzzwords, no emojis, no exclamation marks.",
   "Use ONLY facts from the business profile, website text, imported audits/reports, discovery notes, requirements and uploaded documents. Never invent statistics, results, awards, client names, prices or guarantees.",
   "Findings: up to 4, only from the supplied audits/reports/notes (empty array if none). Each title 2–4 words; detail one sentence with the real number if given.",
-  "services: one entry for every selected core service key, in the order given. heading like 'Phase 1: Paid Search' (max 6 words). cardTitle 1–3 words. cardBody 35–55 words explaining how this service works for THIS business. bullets: 3–4 plain-English benefits, max 7 words each (e.g. 'Your ads at the top of Google'). labels: up to 3 of the business's own services/pages (1–3 words each) to label example screenshots.",
+  "services: one entry for every selected core service key, in the order given. heading like 'Phase 1: Paid Search' (max 6 words). cardTitle 1–3 words. cardBody 15–25 words (one or two short sentences) saying simply what this service does for THIS business — no lists, no jargon. bullets: 3–4 plain-English benefits, max 7 words each (e.g. 'Your ads at the top of Google'). labels: up to 3 of the business's own services/pages (1–3 words each) to label example screenshots.",
   "coverTitle + coverHighlight read as one headline split in two (e.g. 'Your Client' + 'Acquisition System', or 'Bringing Digital Support' + 'to Your Existing Pipeline'). coverSubtitle max 10 words.",
   "goal: 35–55 words. audience: 2–5 short audience groups. phases: one per core service plus tracking and optimisation, title like 'Phase 1 - Google Ads Launch', text one or two sentences.",
   "timeline: exactly 4 captions, max 12 words each, for months 1–4. expect: 2–4 short realistic paragraphs (max 35 words each), no guaranteed numbers unless supplied.",
@@ -333,6 +333,15 @@ export function pipelineData(name: string, model: BusinessModel = "jobs") {
     cardBody: `Every enquiry${name ? ` for ${name}` : ""} lands on your pipeline with its value and where it came from: your website, Google, Instagram, WhatsApp, ChatGPT or a referral. You see at a glance what's open, what's booked and what's won.`,
     bullets: ["Value of every lead and stage", "Where each lead came from", "Which channels win the most work", "Open, booked and won at a glance"],
   };
+}
+/** Card text stays short and simple: anything longer than ~32 words is cut back to its first sentence or two. */
+export function shortCopy(text: string, max = 32) {
+  const clean = String(text || "").trim();
+  if (clean.split(/\s+/).length <= max) return clean;
+  const sentences = clean.match(/[^.!?]+[.!?]+/g) || [clean];
+  let out = "";
+  for (const sentence of sentences) { if ((out + sentence).trim().split(/\s+/).length > max && out) break; out += sentence; }
+  return out.trim() || clean.split(/\s+/).slice(0, max).join(" ") + "…";
 }
 /** "Offer ads (quarterly)": two limited-time offer ads (Instagram + Facebook) in their branding. */
 export function offersData(brand: ProposalBrand, model: BusinessModel = "jobs", currency = "EUR") {
