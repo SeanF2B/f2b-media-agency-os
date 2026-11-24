@@ -433,7 +433,7 @@ function Editor({ proposal, change, flush, setProposal, onUpload, uploadOne, onR
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow) return;
-      if (event.data?.type === "f2b-proposal-strike-none") { window.alert("Select the text on a slide first (e.g. the original price), then press Strike."); return; }
+      if (event.data?.type === "f2b-proposal-strike-none") { window.alert("Select some text on a slide first, then press B, I or Strike."); return; }
       const data = event.data as { type?: string; slide?: string; path?: string; value?: string; key?: string };
       if (data.type === "f2b-proposal-edit" && data.slide && data.path) {
         const slide = deckRef.current.slides.find((item) => item.id === data.slide);
@@ -444,6 +444,13 @@ function Editor({ proposal, change, flush, setProposal, onUpload, uploadOne, onR
       else if (data.type === "f2b-proposal-drop" && data.slide && data.key && (data as { file?: unknown }).file instanceof Blob) {
         const file = (data as unknown as { file: File }).file; const slideId = data.slide, key = data.key;
         uploadOne(file).then(({ proposal: next, asset }) => { setProposal(next); brandLive.current = next.brand; setSlotImage(slideId, key, asset); }).catch((reason) => { window.alert(reason instanceof Error ? reason.message : "Couldn't upload that image."); rerender(); });
+      }
+      else if (data.type === "f2b-proposal-move" && data.slide && data.key) {
+        const slide = deckRef.current.slides.find((item) => item.id === data.slide);
+        const move = data as unknown as { index: number; dir: number };
+        const list = slide && Array.isArray(slide.data[data.key]) ? [...slide.data[data.key]] : null;
+        const to = move.index + move.dir;
+        if (slide && list && to >= 0 && to < list.length) { [list[move.index], list[to]] = [list[to], list[move.index]]; updateSlide(slide.id, { ...slide.data, [data.key]: list }); }
       }
       else if (data.type === "f2b-proposal-select" && data.slide) setSelectedId(data.slide);
       else if (data.type === "f2b-proposal-visible" && data.slide) setVisibleId(data.slide); // scrolling only highlights; the editor panel changes on click, so nothing jumps
@@ -487,8 +494,8 @@ function Editor({ proposal, change, flush, setProposal, onUpload, uploadOne, onR
   return <div className="ps-editor">
     <SendDocumentEmail target={emailTarget} onClose={() => setEmailTarget(null)} onSent={() => { void fetch(`/api/proposals?id=${encodeURIComponent(proposal.id)}`, { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then((payload: { proposal?: Proposal } | null) => { if (payload?.proposal) setProposal(payload.proposal); }).catch(() => undefined); }} />
     <div className="ps-toolbar">
-      <span className="ps-hint">Click any text on a slide to edit it · click an image to swap it · select a price and press Strike for a discount</span>
-      <button type="button" className="secondary-button ps-strike-btn" title="Select text on a slide (e.g. the original price), then press this to strike it through. Press again to remove." onMouseDown={(event) => event.preventDefault()} onClick={() => frame.current?.contentWindow?.postMessage({ type: "f2b-proposal-strike" }, "*")}><s>S</s> Strike</button>
+      <span className="ps-hint">Click any text on a slide to edit it · click an image to swap it · select text and press B, I or Strike (or Ctrl+B / Ctrl+I)</span>
+      <button type="button" className="secondary-button ps-fmt-btn" title="Bold: select text on a slide, then press (or Ctrl+B)" onMouseDown={(event) => event.preventDefault()} onClick={() => frame.current?.contentWindow?.postMessage({ type: "f2b-proposal-wrap", mark: "**" }, "*")}><b>B</b></button><button type="button" className="secondary-button ps-fmt-btn" title="Italic: select text on a slide, then press (or Ctrl+I)" onMouseDown={(event) => event.preventDefault()} onClick={() => frame.current?.contentWindow?.postMessage({ type: "f2b-proposal-wrap", mark: "*" }, "*")}><i>I</i></button><button type="button" className="secondary-button ps-strike-btn" title="Select text on a slide (e.g. the original price), then press this to strike it through. Press again to remove." onMouseDown={(event) => event.preventDefault()} onClick={() => frame.current?.contentWindow?.postMessage({ type: "f2b-proposal-strike" }, "*")}><s>S</s> Strike</button>
       <label className="ps-accent" title="Accent colour">Accent<input type="color" value={deck.accent} onChange={(event) => setDeck({ ...deck, accent: event.target.value })} /></label>
       <button type="button" className="secondary-button" onClick={onRegenerate}><SparkIcon /> Regenerate</button>
       <button type="button" className="secondary-button" onClick={() => void openWindow(false)}>Full screen</button>
