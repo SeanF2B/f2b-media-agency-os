@@ -185,6 +185,16 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
     const st = pipe ? await db.prepare("SELECT id FROM crm_pipeline_stages WHERE owner_id=?1 AND pipeline_id=?2 AND category='open' ORDER BY position LIMIT 1").bind(owner, pipe.id).first<{ id: string }>() : null;
     stage = pipe && st ? { id: st.id, pipeline_id: pipe.id } : null;
   }
+  if (!stage) {
+    // New sub-account with no pipeline yet: give it a simple website-leads pipeline so no lead is ever card-less.
+    const pid = crypto.randomUUID(), at = new Date().toISOString();
+    const names: Array<[string, string]> = [["New lead", "open"], ["Contacted", "open"], ["Quote sent", "open"], ["Won", "won"], ["Lost", "lost"]];
+    const ids = names.map(() => crypto.randomUUID());
+    await db.batch([
+      db.prepare("INSERT INTO crm_pipelines (id, owner_id, client_id, name, description, created_at, updated_at) VALUES (?1,?2,?3,?4,'Created automatically for website leads',?5,?5)").bind(pid, owner, site.clientId, `${site.name} – Website Leads`.slice(0, 120), at),
+      ...names.map(([n, cat], i) => db.prepare("INSERT INTO crm_pipeline_stages (id, owner_id, pipeline_id, name, position, category, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)").bind(ids[i], owner, pid, n, i, cat, at)),
+    ]).then(() => { stage = { id: ids[0], pipeline_id: pid }; }).catch((e) => console.error("Auto pipeline failed", site.clientId, e instanceof Error ? e.message : e));
+  }
 
   const estimate = kind === "quote" ? estimateFor(formCfg, jobType) : 0;
   const now = new Date().toISOString();
