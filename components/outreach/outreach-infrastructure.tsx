@@ -282,7 +282,7 @@ function Domains({ state, act }: { state: OutreachState; act: Act }) {
   if (!state.domains.length) return <div className="ox-empty"><Globe size={28} /><p>Domains appear here once you add mailboxes.</p></div>;
   return <div className="ox-stack">
     <div className="ox-row-between"><p className="ox-muted">Checked against public DNS every 12 hours. Campaigns can't launch unless SPF, DKIM and DMARC all pass.</p>{state.domains.some((domain) => domain.host === "microsoft" && domain.check.dkim !== "pass") && <button type="button" className="secondary-button" onClick={async () => { const result = await act<{ script: string }>("dkim-script"); if (result) setScript(result.script); }}><ShieldCheck size={15} /> DKIM script (all domains)</button>}</div>
-    {script && <div className="ox-panel"><header><h3>Turn on DKIM for every Microsoft domain</h3><button type="button" className="ox-icon" onClick={() => setScript("")} aria-label="Close"><X size={15} /></button></header><p className="ox-muted">Microsoft has no API for this step. Paste into Azure Cloud Shell or Exchange Online PowerShell once; the OS detects DKIM within the hour.</p><pre className="ox-code">{script}</pre><button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(script)}><Copy size={14} /> Copy</button></div>}
+    {script && <div className="ox-panel"><header><h3>Turn on DKIM for every Microsoft domain</h3><button type="button" className="ox-icon" onClick={() => setScript("")} aria-label="Close"><X size={15} /></button></header><p className="ox-muted">Fallback only — Outreach normally switches DKIM on by itself. Paste into Azure Cloud Shell or Exchange Online PowerShell; the OS detects DKIM within minutes.</p><pre className="ox-code">{script}</pre><button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(script)}><Copy size={14} /> Copy</button></div>}
     <div className="ox-domain-grid">{state.domains.map((domain) => <article key={domain.id} className={`ox-domain ${domain.check.allPass ? "ok" : domain.check.checkedAt ? "bad" : ""}`}>
       <header><b>{domain.domain}</b>{domain.protected && <span className="ox-tag" title="Primary business domain — automation never changes its DNS"><Lock size={11} /> protected</span>}</header>
       <div className="ox-auth-row"><AuthDot label="SPF" value={domain.check.spf} /><AuthDot label="DKIM" value={domain.check.dkim} /><AuthDot label="DMARC" value={domain.check.dmarc} /><AuthDot label="MX" value={domain.check.mx} /></div>
@@ -379,7 +379,7 @@ function Provisioning({ state, act, reload }: { state: OutreachState; act: Act; 
       <div className="ox-panel"><h3>3 · Review costs & approve</h3>
         <button type="button" className="secondary-button" disabled={!hostConnected || busy === "review"} onClick={async () => { setBusy("review"); const result = await act<any>("provision-plan", order()); setBusy(""); setReview(result); }}>{busy === "review" ? "Checking…" : "Review"}</button>
         {review && <div className="ox-review">
-          <ul><li><b>{review.plan.domains}</b> domains · <b>{review.plan.mailboxes}</b> mailboxes · {review.plan.steps.length} automated steps</li><li>Upfront: <b>{money(review.costs.upfrontCents, review.costs.currency)}</b> (domain registrations)</li><li>Monthly: <b>{money(review.costs.monthlyCents, review.costs.currency)}</b> ({money(review.costs.mailboxMonthlyCents)} mailboxes + domain renewals ÷ 12)</li>{host === "microsoft" && review.seats?.length > 0 && <li>Free Exchange seats: <b>{review.seats.reduce((total: number, seat: any) => total + seat.free, 0)}</b> (buy more in the Microsoft admin centre; the setup waits for them)</li>}<li>One guided step per domain: DKIM (Microsoft has no API for it).</li></ul>
+          <ul><li><b>{review.plan.domains}</b> domains · <b>{review.plan.mailboxes}</b> mailboxes · {review.plan.steps.length} automated steps</li><li>Upfront: <b>{money(review.costs.upfrontCents, review.costs.currency)}</b> (domain registrations)</li><li>Monthly: <b>{money(review.costs.monthlyCents, review.costs.currency)}</b> ({money(review.costs.mailboxMonthlyCents)} mailboxes + domain renewals ÷ 12)</li>{host === "microsoft" && review.seats?.length > 0 && <li>Free Exchange seats: <b>{review.seats.reduce((total: number, seat: any) => total + seat.free, 0)}</b> (buy more in the Microsoft admin centre; the setup waits for them)</li>}<li>DKIM is switched on automatically (needs the one-time Exchange permission on your Microsoft app).</li></ul>
           {review.buying.length > 0 && <label className="ox-check ox-approve"><input type="checkbox" checked={approve} onChange={(event) => setApprove(event.target.checked)} /> I approve buying {review.buying.length} domain{review.buying.length === 1 ? "" : "s"}: {review.buying.join(", ")}</label>}
           {review.buying.length > 0 && !review.purchasesEnabled && <p className="ox-warn-text"><Lock size={13} /> Purchasing is switched off on the server, so the setup will pause at "Buy domain" and nothing will be charged.</p>}
           <button type="button" className="primary-button ox-launch" disabled={busy === "start" || (review.buying.length > 0 && !approve)} onClick={async () => { setBusy("start"); const result = await act("provision-start", { ...order(), approvePurchase: approve }, "Setup started"); setBusy(""); if (result) { setReview(null); setPicked({}); setOffers([]); await reload(); } }}>Start automatic setup</button>
@@ -407,19 +407,19 @@ function JobTimeline({ job, act }: { job: OutreachState["jobs"][number]; act: Ac
 const STEP_NARRATION: Record<string, (domain: string, email?: string) => string> = {
   purchase: (d) => `Buying ${d}…`, zone: (d) => `Connecting ${d} to Cloudflare…`, "host-domain": (d) => `Adding ${d} to Microsoft 365…`,
   "host-verify": (d) => `Proving to Microsoft that you own ${d}…`, "mail-dns": (d) => `Writing MX, SPF and DMARC records for ${d}…`,
-  dkim: () => "Waiting for DKIM to be switched on in Microsoft…", propagation: (d) => `Checking the world can see ${d}'s records…`,
+  dkim: (d) => `Creating DKIM keys for ${d} and switching signing on…`, propagation: (d) => `Checking the world can see ${d}'s records…`,
   mailbox: (_d, e) => `Creating ${e}…`, license: (_d, e) => `Giving ${e} a Microsoft licence…`, connect: (_d, e) => `Connecting ${e} to Outreach…`,
   test: (_d, e) => `Sending a test email from ${e}…`, warmup: (_d, e) => `Starting warm-up for ${e}…`,
 };
 const STEP_HELP: Record<string, { text: string; href: string; label: string }> = {
-  dkim: { text: "Microsoft makes you flip this one switch yourself.", href: "https://security.microsoft.com/dkimv2", label: "Open DKIM settings" },
   license: { text: "There's no free Microsoft licence. Buy one (or get the held order released) and this carries on by itself.", href: "https://admin.microsoft.com/#/catalog", label: "Buy a licence" },
 };
 
 function SetupPill({ job, email, onOpen }: { job: OutreachState["jobs"][number]; email: string; onOpen: () => void }) {
   const steps = job.steps.filter((step) => !step.email || step.email === email);
   const done = steps.filter((step) => step.status === "done").length;
-  const blocked = steps.some((step) => ["failed", "waiting", "retry"].includes(step.status));
+  // Automatic waits (DNS propagating, Microsoft catching up) aren't "Needs you" — only failures or a missing permission are.
+  const blocked = steps.some((step) => step.status === "failed" || (step.kind === "license" && ["waiting", "retry"].includes(step.status)) || /Exchange access|Exchange\.ManageAsApp/.test(String(step.message || "")));
   const pctDone = Math.round((done / Math.max(1, steps.length)) * 100);
   return <button type="button" className={`ox-setup-pill ${blocked ? "blocked" : ""}`} onClick={onOpen} title="Watch the setup live">
     <span className="ox-setup-ring" style={{ ["--p" as string]: `${pctDone}` }}><Sparkles size={13} /></span>
@@ -440,7 +440,8 @@ function SetupLiveDrawer({ mailbox, job, domain, act, reload, onClose }: { mailb
   const current = steps.find((step) => step.status !== "done") || null;
   const done = steps.filter((step) => step.status === "done").length;
   const pctDone = Math.round((done / Math.max(1, steps.length)) * 100);
-  const help = current && STEP_HELP[current.kind];
+  const needsExchange = Boolean(current && current.kind === "dkim" && /Exchange access|Exchange\.ManageAsApp/.test(String(current.message || "")));
+  const help = current && (needsExchange ? { text: "One-time: give the OS's Microsoft app Exchange access, then DKIM switches on by itself for every domain.", href: "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade", label: "Open Microsoft app permissions" } : STEP_HELP[current.kind]);
   const records: Array<{ key: "mx" | "spf" | "dmarc" | "dkim"; label: string; what: string }> = [
     { key: "mx", label: "MX", what: "Routes replies into the inbox" }, { key: "spf", label: "SPF", what: "Says Microsoft may send for this domain" },
     { key: "dkim", label: "DKIM", what: "Signs every email so it can't be faked" }, { key: "dmarc", label: "DMARC", what: "Tells Gmail & Outlook what to do with fakes" },

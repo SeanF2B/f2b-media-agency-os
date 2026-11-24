@@ -22,6 +22,7 @@ import { aiText, openRouterMonthUsd } from "./ai";
 import { fxRate } from "@/lib/fx-rate";
 import { mailHost, verifyHost, type HostName } from "./hosts";
 import { checkDomainAuth, dohA, planAndApply, rollbackChange } from "./dns";
+import { autoDkim } from "./engine";
 import { audit, cloudflareAccountId, cloudflareToken, db, ensureOutreachSchema, getSettings, listConnections, nowIso, parseJson, purchasesEnabled, removeConnection, saveConnection, saveSettings, telegramConfig, todayUtc, uuid, type OutreachSettings } from "./store";
 
 type Row = Record<string, any>;
@@ -147,7 +148,7 @@ async function repairDomainDns(ctx: Ctx, domain: string, apply: boolean, reason:
 
 const DKIM_HELP: Record<string, string> = {
   google: "Switch on DKIM in Google Admin → Apps → Google Workspace → Gmail → Authenticate email → Generate new record, then Start authentication. Outreach keeps checking and starts warm-up once it's live.",
-  microsoft: "Switch on DKIM in Microsoft Defender → Email & collaboration → Policies → Email authentication settings → DKIM (or run the bulk script from Domains). Outreach keeps checking and starts warm-up once it's live.",
+  microsoft: "This domain is protected, so Outreach won't add the DKIM records. Switch on DKIM in Microsoft Defender → Email authentication settings → DKIM, or turn off protection in Domains and Outreach does it automatically.",
 };
 
 const HANDLERS: Record<string, (ctx: Ctx, body: Row) => Promise<Row>> = {
@@ -344,11 +345,18 @@ const HANDLERS: Record<string, (ctx: Ctx, body: Row) => Promise<Row>> = {
       const details = (check.details || []) as string[];
       if (row.protected && (check.spf !== "pass" || check.dmarc !== "pass" || check.mx !== "pass")) left.push(`${row.domain} is protected, so Outreach won't change its DNS. ${details.filter((detail) => !/DKIM/.test(detail)).join(" ")} Turn off protection in Domains to let Outreach fix it, or add the records yourself.`);
       else if (repair?.error) left.push(repair.error);
-      if (check.dkim !== "pass") left.push(DKIM_HELP[host] || "Publish DKIM for this domain.");
+      let dkimNote = "";
+      if (check.dkim !== "pass" && host === "microsoft" && !row.protected) {
+        // Microsoft DKIM is automatic: keys created in Exchange, CNAMEs published, signing switched on.
+        const outcome: { ok?: boolean; message?: string } = await autoDkim(ctx.ownerId, await mailHost(ctx.ownerId, "microsoft"), row.domain).catch((error) => ({ waiting: true, message: error instanceof Error ? error.message : String(error) }));
+        if (outcome.ok) { check = await checkDomainAuth(ctx.ownerId, row.domain, host as never, selectors); checked.set(row.domain, check); }
+        else if (/Exchange access|Exchange\.ManageAsApp/.test(String(outcome.message))) left.push(String(outcome.message));
+        else dkimNote = `${outcome.message} `;
+      } else if (check.dkim !== "pass") left.push(DKIM_HELP[host] || "Publish DKIM for this domain.");
       const fixedNote = repair?.applied.length ? `Added/updated ${repair.applied.length} DNS record${repair.applied.length === 1 ? "" : "s"}. ` : "";
       results.push(left.length
         ? { email: row.email, state: "needs-you", message: `${fixedNote}${left.join(" ")}` }
-        : { email: row.email, state: "fixing", message: `${fixedNote}Waiting for DNS to update — warm-up starts automatically when SPF, DKIM and DMARC pass.` });
+        : { email: row.email, state: "fixing", message: `${fixedNote}${dkimNote}Waiting for DNS to update — warm-up starts automatically when SPF, DKIM and DMARC pass.` });
     }
     await audit(ctx.ownerId, ctx.actor, "warmup-auto", `${rows.length} mailbox(es)`, { results: results.map((item) => `${item.email}:${item.state}`) });
     return { results };

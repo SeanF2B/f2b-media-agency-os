@@ -21,7 +21,7 @@ import { createRegistrar } from "@/lib/outreach/registrar.mjs";
 import { env } from "cloudflare:workers";
 import { decryptAiCredential } from "@/lib/ai-credentials";
 import { aiText } from "./ai";
-import { mailHost, mailboxPassword, type HostName, type InboundMessage } from "./hosts";
+import { mailHost, mailboxPassword, type HostName, type InboundMessage, type MailHost } from "./hosts";
 import { checkDomainAuth, ensureZone, planAndApply, findZone } from "./dns";
 import { signUnsubscribe } from "./unsubscribe";
 import { beginExternalWarmup, externalWarmupPass, instantlyFor } from "./instantly";
@@ -344,6 +344,7 @@ async function executeStep(ownerId: string, settings: OutreachSettings, job: Row
       return { ok: true, message: applied.length ? applied.join(", ") : "Records already correct." };
     }
     case "dkim": {
+      if (host.dkim) return autoDkim(ownerId, host, step.domain);
       const check = await checkDomainAuth(ownerId, step.domain, host.name, host.dkimSelectors);
       return check.dkim === "pass" ? { ok: true, message: "DKIM verified." } : { waiting: true, message: step.note || "Waiting for DKIM.", retryInMinutes: 60 };
     }
@@ -378,6 +379,34 @@ async function executeStep(ownerId: string, settings: OutreachSettings, job: Row
       return { ok: true, message: "Warm-up started." };
     }
     default: return { permanent: true, message: `Unknown step ${step.kind}.` };
+  }
+}
+
+/** Microsoft: create the DKIM keys in Exchange, publish both CNAMEs in Cloudflare, switch signing on. No portal step. */
+export async function autoDkim(ownerId: string, host: MailHost, domain: string): Promise<{ ok?: boolean; waiting?: boolean; message?: string; retryInMinutes?: number }> {
+  if (!host.dkim) return { waiting: true, message: "This mail host can't switch DKIM on automatically.", retryInMinutes: 60 };
+  try {
+    let config = await host.dkim.get(domain);
+    if (!config?.Selector1CNAME || !config?.Selector2CNAME) config = (await host.dkim.create(domain)) || config;
+    if (!config?.Selector1CNAME || !config?.Selector2CNAME) return { waiting: true, message: "Microsoft is still generating the DKIM keys…", retryInMinutes: 5 };
+    const { plan, applied } = await planAndApply(ownerId, { domain, desired: { dkim: [{ selector: "selector1", type: "CNAME", value: config.Selector1CNAME }, { selector: "selector2", type: "CNAME", value: config.Selector2CNAME }] }, apply: true, actor: "provisioning", reason: "DKIM signing (automatic)" });
+    if (plan.conflicts.length) return { waiting: true, message: plan.conflicts.map((conflict: { message: string }) => conflict.message).join(" "), retryInMinutes: 60 };
+    if (config.Enabled === true) {
+      await checkDomainAuth(ownerId, domain, host.name, host.dkimSelectors).catch(() => undefined);
+      return { ok: true, message: "DKIM signing is on." };
+    }
+    try {
+      const enabled = await host.dkim.enable(domain);
+      await checkDomainAuth(ownerId, domain, host.name, host.dkimSelectors).catch(() => undefined);
+      return enabled?.Enabled === false ? { waiting: true, message: "Switching DKIM on in Microsoft…", retryInMinutes: 5 } : { ok: true, message: "DKIM keys published and signing switched on." };
+    } catch (error: any) {
+      if (error?.needsExchangePermission) throw error;
+      // Usually "CNAME record does not exist" — Microsoft hasn't seen the new records yet.
+      return { waiting: true, message: `${applied.length ? "DKIM records published. " : ""}Waiting for Microsoft to see them before switching signing on (usually 5–15 min).`, retryInMinutes: 5 };
+    }
+  } catch (error: any) {
+    if (error?.needsExchangePermission) return { waiting: true, message: String(error.message), retryInMinutes: 30 };
+    return { waiting: true, message: error instanceof Error ? error.message : String(error), retryInMinutes: 15 };
   }
 }
 
