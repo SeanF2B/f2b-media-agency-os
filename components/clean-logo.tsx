@@ -139,6 +139,19 @@ function parseRgba(text: string): [number, number, number, number] | null {
   const a = m[4] === undefined ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
   return [+m[1], +m[2], +m[3], a];
 }
+/** Colour of the nearest painted surface behind an element (rgb), or null. */
+function surfaceRgb(img: HTMLElement): [number, number, number] | null {
+  let el: HTMLElement | null = img.parentElement;
+  while (el && el !== document.documentElement) {
+    const cs = getComputedStyle(el);
+    const solid = parseRgba(cs.backgroundColor);
+    const grad = cs.backgroundImage && cs.backgroundImage !== "none" ? parseRgba(cs.backgroundImage) : null;
+    const c = solid && solid[3] >= 0.35 ? solid : grad && grad[3] >= 0.35 ? grad : null;
+    if (c) return [c[0], c[1], c[2]];
+    el = el.parentElement;
+  }
+  return null;
+}
 function sitsOnDarkSurface(img: HTMLElement) {
   let el: HTMLElement | null = img.parentElement;
   while (el && el !== document.documentElement) {
@@ -181,8 +194,8 @@ export function DarkLogoFixer({ dark }: { dark: boolean }) {
 // Removes a baked-in card of ANY flat colour (e.g. a navy rounded rectangle), not just white, then crops to the artwork.
 // On a light bar, light/white lettering is turned dark so it stays readable; brand colours (the blue icon) are kept.
 const barCache = new Map<string, Promise<string>>();
-export function barReadyLogo(src: string, dark: boolean, inkAlways = false): Promise<string> {
-  const key = `${dark ? "d" : "l"}${inkAlways ? "i" : ""}|${src}`;
+export function barReadyLogo(src: string, dark: boolean, inkAlways = false, surface: [number, number, number] | null = null): Promise<string> {
+  const key = `${dark ? "d" : "l"}${inkAlways ? "i" : ""}${surface ? surface.join(",") : ""}|${src}`;
   const hit = barCache.get(key); if (hit) return hit;
   const job = (async () => {
     const img = await loadImage(src);
@@ -196,9 +209,11 @@ export function barReadyLogo(src: string, dark: boolean, inkAlways = false): Pro
     // Card colour: opaque points just inside the edges that all agree (works for square cards and rounded ones with transparent corners).
     const ix = Math.max(1, Math.round(w * 0.04)), iy = Math.max(1, Math.round(h * 0.06));
     const probes = [at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1), at(ix, iy), at(w - 1 - ix, iy), at(ix, h - 1 - iy), at(w - 1 - ix, h - 1 - iy), at(ix, h >> 1), at(w - 1 - ix, h >> 1)].filter((i) => px[i + 3] > 200);
-    let removed = false;
+    let removed = false, cardMatchesBar = false;
     if (probes.length >= 4) {
       const [br, bg, bb] = [0, 1, 2].map((c) => { const v = probes.map((i) => px[i + c]).sort((a, b) => a - b); return v[v.length >> 1]; });
+      // The bar is painted in the logo's own card colour (e.g. Lea MUA's tan): the artwork already reads on it as designed.
+      cardMatchesBar = Boolean(surface) && Math.max(Math.abs(br - surface![0]), Math.abs(bg - surface![1]), Math.abs(bb - surface![2])) < 48;
       const dist = (i: number) => Math.max(Math.abs(px[i] - br), Math.abs(px[i + 1] - bg), Math.abs(px[i + 2] - bb));
       if (probes.filter((i) => dist(i) < 40).length >= 4) {
         const seen = new Uint8Array(w * h); const stack: number[] = [];
@@ -218,7 +233,7 @@ export function barReadyLogo(src: string, dark: boolean, inkAlways = false): Pro
       }
     }
     const pixels = removed ? data : ctx.getImageData(0, 0, w, h); const q = pixels.data;
-    if (!dark && (removed || inkAlways)) {
+    if (!dark && (removed || inkAlways) && !cardMatchesBar) {
       // Light bar: white / pale grey lettering (made for the dark card) becomes dark ink. Light shapes enclosed by colour
       // (e.g. white bars inside the blue icon) are left alone; only light shapes that sit on the now-transparent area change.
       const isLight = (i: number) => { if (q[i + 3] < 24) return false; const r = q[i], g = q[i + 1], b = q[i + 2]; return Math.max(r, g, b) - Math.min(r, g, b) < 60 && 0.2126 * r + 0.7152 * g + 0.0722 * b > 150; };
@@ -267,7 +282,7 @@ export function ClientBarLogo({ src, alt, className, dark }: { src: string; alt:
   const [out, setOut] = useState("");
   useEffect(() => {
     let live = true;
-    const run = () => { const el = ref.current; const onDark = el ? sitsOnDarkSurface(el) : dark; void barReadyLogo(src, onDark, true).then((r) => { if (live) setOut(r); }); };
+    const run = () => { const el = ref.current; const onDark = el ? sitsOnDarkSurface(el) : dark; void barReadyLogo(src, onDark, true, el ? surfaceRgb(el) : null).then((r) => { if (live) setOut(r); }); };
     const raf = window.requestAnimationFrame(run); // bar colour is painted by then
     return () => { live = false; window.cancelAnimationFrame(raf); };
   }, [src, dark]);

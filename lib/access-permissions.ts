@@ -64,7 +64,8 @@ export function getTeamPermissions(role: string, configured?: Partial<TeamPermis
   const merged = { ...defaults, ...(configured ?? {}) };
   if (role === "Owner") return { ...fullTeamPermissions, ...merged };
   if (role === "Admin") return { ...fullTeamPermissions, ...merged, overview: false };
-  if (isSubAccountRole(role)) { merged.vault = false; merged.finance = false; merged.allActivity = false; }
+  // A sub-account's own admin sees their own Books (server filters finance to their own account only); other sub-account roles never do.
+  if (isSubAccountRole(role)) { merged.vault = false; merged.finance = role === "Sub-account Admin"; merged.allActivity = false; }
   if (!merged.aiTasks) merged.aiCompletedTasks = false;
   if (!merged.aiTasks) merged.aiApprovals = false;
   return merged;

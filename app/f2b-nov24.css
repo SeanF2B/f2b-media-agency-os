@@ -311,3 +311,11 @@ html body .app-shell:not(#_a):not(#_b):not(#_c) .page-content [class*="-tabs"] >
   /* reclaim the space up top */
   html body .app-shell:not(#_a):not(#_b) .crm-workspace .crm-heading { margin-bottom: 0 !important; }
 }
+
+/* Phones, sub-account Tasks (24 Nov): when the Table | Board | Approvals | History bar is pinned at the bottom, the
+   table's own Open / Scheduled / Done dock sits at the top of the list instead of hiding behind that bar. */
+@media (max-width: 860px) {
+  html body .app-shell:not(#_a):not(#_b):has(.page-content .ai-task-tabs.workflow-review-tabs) .tasks-mobile-dock { position: static !important; left: auto !important; right: auto !important; bottom: auto !important; width: 100% !important; margin: 0 0 10px !important; z-index: auto !important; box-sizing: border-box; }
+  /* The little "hide the AI bot" eye drifts over the bottom bars on phones: not shown there. */
+  html body .ai-chat-hide { display: none !important; }
+}
