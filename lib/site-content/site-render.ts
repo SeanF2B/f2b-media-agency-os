@@ -153,7 +153,7 @@ go();addEventListener('load',go);setTimeout(go,600);
 })();
 </script><script id="f2b-trust-js">(function(){
 var IC={bolt:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',star:'<path d="m12 2.8 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>'};
-var PTS=[['bolt','Fast turnaround'],['star','Top rated'],['user','1 on 1 experience']];
+var PTS=[['bolt','Fast turnaround'],['star','5.0 on Google'],['user','1 on 1 experience']];
 function run(){document.querySelectorAll('form[data-form-job]').forEach(function(f){
  var sec=f.closest('section');if(!sec||sec.__trust||sec.querySelector('.f2b-trust'))return;
  var hits=[].filter.call(sec.querySelectorAll('div,p,a,span'),function(el){return !f.contains(el)&&/on\\s+google/i.test(el.textContent||'')&&(el.textContent||'').length<80});

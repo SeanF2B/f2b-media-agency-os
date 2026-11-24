@@ -317,6 +317,7 @@ export function DashboardHub({ isAdmin = false, ownerView = false, salesStats = 
               </>; })()}
               <Row icon={<Phone size={15} />} label="Calls (Business Profile)" value={v(sp?.organic.calls)} good={(sp?.organic.calls || 0) > 0} />
               <Row icon={<BrandIcon id="business-profile" size={15} fallback={<MousePointerClick size={15} />} />} label="Profile website clicks" value={v(m.profileClicks?.value)} good={(m.profileClicks?.value || 0) > 0} />
+              {sp?.siteClicks && <Row icon={<Phone size={15} />} label="Call clicks (website)" value={v(sp.siteClicks.call.website)} good={sp.siteClicks.call.website > 0} />}
               {sp?.siteClicks && <Row icon={<BrandIcon id="whatsapp" size={15} fallback={<MessageSquare size={15} />} />} label="WhatsApp clicks (website)" value={v(sp.siteClicks.whatsapp.website)} good={sp.siteClicks.whatsapp.website > 0} />}
               <Row icon={<UserPlus size={15} />} label="Leads" value={v(sp?.organic.leads)} good={(sp?.organic.leads || 0) > 0} />
               {(() => { const ai = sp?.ai; const total = ai && (ai.chatgpt != null || ai.other != null) ? (ai.chatgpt || 0) + (ai.other || 0) : null; return <Row icon={<BrandIcon id="chatgpt" size={15} fallback={<Sparkles size={15} />} />} label={`ChatGPT / AI search leads${ai?.other ? ` (${ai.chatgpt || 0} ChatGPT)` : ""}`} value={v(total)} good={(total || 0) > 0} />; })()}
@@ -330,6 +331,7 @@ export function DashboardHub({ isAdmin = false, ownerView = false, salesStats = 
                 <Row icon={<span className="dh-cur">€</span>} label="Avg. CPC" value={spend != null && clicks ? money2(spend / clicks, cur) : "—"} />
                 <Row icon={<CheckCircle2 size={15} />} label="Conversions" value={v(conv)} good={(conv || 0) > 0} />
                 {!c && <Row icon={<Phone size={15} />} label="Calls from ads" value={v(sp?.paid.calls ?? sp?.paid.callConversions)} good={(sp?.paid.calls || 0) > 0} />}
+                {!c && sp?.siteClicks && <Row icon={<Phone size={15} />} label="Call clicks from ads (website)" value={v(sp.siteClicks.call.ads)} good={sp.siteClicks.call.ads > 0} />}
                 {!c && sp?.siteClicks && <Row icon={<BrandIcon id="whatsapp" size={15} fallback={<MessageSquare size={15} />} />} label="WhatsApp clicks from ads" value={v(sp.siteClicks.whatsapp.ads)} good={sp.siteClicks.whatsapp.ads > 0} />}
                 {!c && <Row icon={<UserPlus size={15} />} label="Leads in CRM" value={v(sp?.paid.leads)} good={(sp?.paid.leads || 0) > 0} />}
                 {!c && sales && (() => { const r = roasGrade(sales.adsWonValue, spend ?? null, sales.adsLeads); return <GradedRow icon={<TrendingUp size={15} />} label="Return on ad spend" value={r.value} grade={r.grade} tip={r.tip} detail={spend ? `${money(sales.adsWonValue, cur)} won from ${money(spend, cur)} spend` : "No spend yet"} />; })()}
