@@ -40,7 +40,7 @@ export const SERVICE_CATALOGUE: CatalogueService[] = [
     tagline: "Show up on Google and in AI answers, month after month.",
     summary: "We fix the technical side of your website, add a page for each of your services and write advice posts that answer your customers' questions, so you climb Google's free results. All tracked in Search Console and Analytics.",
     deliverables: ["Technical fixes and faster pages", "A page for each of your services", "Advice posts answering real questions", "Search Console & Analytics reports"] },
-  { key: "geo", name: "GEO & AEO — Get recommended by AI", group: "Google", clientService: "SEO", clientCampaign: "GEO & AEO", visual: "ai", setupFee: 0, monthlyFee: 247, addon: true,
+  { key: "geo", name: "GEO & AEO — Get recommended by AI", group: "Google", clientService: "SEO", clientCampaign: "GEO & AEO", visual: "ai", setupFee: 0, monthlyFee: 247, addon: false,
     tagline: "Be the business ChatGPT and Google's AI recommend, and the answer to your customers' questions.",
     summary: "More people now ask ChatGPT and Google's AI who to call. We make sure your business is the one they recommend, and we write clear answers to your customers' questions so Google and voice search show you as the answer.",
     deliverables: ["Recommended by ChatGPT & Google AI", "Answers to real customer questions", "Your details correct everywhere", "Monthly AI check-up"] },

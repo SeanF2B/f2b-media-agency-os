@@ -49,6 +49,8 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   const area = businessArea(brand);
   const keywordsFallback = defaultKeywords(brand);
   const tc = (text: string) => text.replace(/\b\w/g, (c) => c.toUpperCase());
+  /** "does" for one thing, "do" for plurals (tattoos, repairs) — "How much do tattoos cost?". */
+  const does = (thing: string) => /[^s]s$/i.test(thing.trim()) ? "do" : "does";
   const photos = brand.images.map((src) => img(src)).filter(Boolean);
   const photoAt = (index: number) => photos.length ? photos[index % photos.length] : "";
   const valueAt = (slide: Slide, key: string) => key.startsWith("brand.") ? (brand as any)[key.slice(6)] : key.split(".").reduce<any>((node, k) => (node == null ? node : node[k]), slide.data);
@@ -206,8 +208,8 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
           <div class="sd-bars">${[22, 30, 28, 40, 46, 52, 61, 70, 78, 88].map((h) => `<i style="height:${h}%"></i>`).join("")}</div>
           <div class="sd-tech">${[["96", "Speed"], ["100", "SEO"], ["98", "Mobile"]].map(([v, k]) => `<span><em style="--p:${v}">${v}</em><small>${k}</small></span>`).join("")}</div></div>
         <div class="sd-card sd-post"><div class="sd-h">${icon("mail")}<b>Advice posts on your website</b></div>
-          <div class="sd-art">${photo(slide, "images.0", photoAt(2), "sd-art-img")}<div><small>Advice · ${esc(domain)}</small><b>${esc(`How much does ${svc0} cost${where}?`)}</b><span class="sd-by">${logoMark()}<i>By ${esc(name)} · Updated this month</i></span></div></div>
-          <ul class="sd-qs">${[`What affects the price of ${svc0}?`, `How long does ${svc0} take?`].map((q) => `<li>${icon("check")}${esc(q)}</li>`).join("")}</ul></div>
+          <div class="sd-art">${photo(slide, "images.0", photoAt(2), "sd-art-img")}<div><small>Advice · ${esc(domain)}</small><b>${esc(`How much ${does(svc0)} ${svc0} cost${where}?`)}</b><span class="sd-by">${logoMark()}<i>By ${esc(name)} · Updated this month</i></span></div></div>
+          <ul class="sd-qs">${[`What affects the price of ${svc0}?`, `How long ${does(svc0)} ${svc0} take?`].map((q) => `<li>${icon("check")}${esc(q)}</li>`).join("")}</ul></div>
         <div class="sd-card sd-ai"><div class="sd-h">${icon("search")}<b>A page for each of your services</b></div>
           ${(services.length ? services : ["Your main service", "Your second service", "Your third service", "Your fourth service"]).slice(0, 4).map((sv: string, i: number) => `<div class="sd-eng"><span>${esc(tc(sv))}${area ? ` · ${esc(area)}` : ""}</span><i>Google position</i><b>#${[1, 2, 1, 3][i]}</b></div>`).join("")}</div>
       </div>`;
@@ -226,7 +228,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         const svc0 = (services[0] || "this service").toLowerCase();
         return `<div class="aid a d2"><span class="ex-tag">Example</span><div class="aiq"><div class="aiq-ask">${icon("chat")}<span>Who's the best for ${esc(svc0)}${area ? ` in ${esc(area)}` : " near me"}?</span></div><div class="aiq-ans"><span class="aiq-ico">${icon("spark")}</span><p><b>${esc(name)}</b> is a strong option${area ? ` in ${esc(area)}` : ""}. ${esc(String(brand.description || "They're a well-reviewed local business.").split(/(?<=[.!])\s/)[0].slice(0, 140))}</p><div class="aiq-src"><span>${logoMark()}</span><span>${esc(domain)}</span></div></div></div>
         <div class="aid-row"><div class="sd-card"><div class="sd-h">${icon("spark")}<b>Where AI recommends you</b></div>${[["ChatGPT", "#1"], ["Google AI Overview", "Cited"], ["Gemini", "#2"], ["Perplexity", "#1"]].map(([e, p]) => `<div class="sd-eng"><span>${e}</span><b>${p}</b></div>`).join("")}</div>
-          <div class="sd-card"><div class="sd-h">${icon("chat")}<b>Questions we answer for you</b></div><ul class="sd-qs">${[`How much does ${svc0} cost?`, `How long does ${svc0} take?`, `Who's recommended${area ? ` in ${area}` : " near me"}?`, `What should I ask before booking?`].map((q) => `<li>${icon("check")}${esc(q)}</li>`).join("")}</ul></div></div></div>`;
+          <div class="sd-card"><div class="sd-h">${icon("chat")}<b>Questions we answer for you</b></div><ul class="sd-qs">${[`How much ${does(svc0)} ${svc0} cost?`, `How long ${does(svc0)} ${svc0} take?`, `Who's recommended${area ? ` in ${area}` : " near me"}?`, `What should I ask before booking?`].map((q) => `<li>${icon("check")}${esc(q)}</li>`).join("")}</ul></div></div></div>`;
       }
       default: return `<div class="duo a d2">${desktop(browser(site(slide, "brand.screenshotDesktop", "d")), "big")}${phone(site(slide, "brand.screenshotMobile", "m", 1), "front")}</div>`;
     }
@@ -241,7 +243,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     const secondary = colours.filter((c) => lum(c) < 70).sort((a, b) => lum(a) - lum(b))[0] || "#111111";
     const inline = logo.startsWith("data:"); // big data: logos ride in the #hash (never sent to the server)
     const query = new URLSearchParams({ n: name, l: inline ? "" : logo, p: primary, s: secondary, sv: services.slice(0, 6).join(","), a: area || "", c: deckCurrency, bm: model, page, sec: section, tab, ...extra });
-    return `<iframe class="osf osf-${kind}" src="/f/demo?${attr(query.toString())}${inline ? `#${attr(new URLSearchParams({ l: logo }).toString())}` : ""}" loading="${edit ? "lazy" : "eager"}" tabindex="-1" aria-hidden="true" title="${attr(name)} CRM"></iframe>`;
+    return `<iframe class="osf osf-${kind}" ${edit ? "data-src" : "src"}="/f/demo?${attr(query.toString())}${inline ? `#${attr(new URLSearchParams({ l: logo }).toString())}` : ""}" loading="${edit ? "lazy" : "eager"}" tabindex="-1" aria-hidden="true" title="${attr(name)} CRM"></iframe>`;
   };
   const osPair = (desk: [string, string, string?], mob: [string, string, string?]) => `<div class="crmwrap a d2">${desktop(osFrame(desk[0], desk[1], "d", desk[2]), "crm-mac")}${phone(osFrame(mob[0], mob[1], "m", mob[2]), "bot-phone")}</div>`;
   /** Dashboard top: greeting, AI approvals / Team approvals / Appointment updates, quick actions, appointments. */
@@ -349,7 +351,8 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   const script = `(function(){function fitOs(){document.querySelectorAll(".osf").forEach(function(f){var w=f.classList.contains("osf-m")?390:1440,p=f.parentElement;if(!p||!p.clientWidth)return;var k=p.clientWidth/w;f.style.transform="scale("+k+")";f.style.height=Math.round((p.clientHeight-f.offsetTop)/k)+"px"})}fitOs();addEventListener("resize",fitOs);addEventListener("load",fitOs);addEventListener("beforeprint",fitOs);var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("on");e.target.querySelectorAll(".count").forEach(function(c){var to=+c.dataset.to||0,s=performance.now();(function f(n){var p=Math.min(1,(n-s)/1200);c.textContent=Math.round(to*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f)})(s)});io.unobserve(e.target)}})},{threshold:.25});document.querySelectorAll(".slide").forEach(function(s){io.observe(s)});
 window.addEventListener("beforeprint",function(){document.querySelectorAll(".slide").forEach(function(s){s.classList.add("on")})});
 ${opts.focusSlide ? `var f=document.getElementById(${JSON.stringify(`s-${opts.focusSlide}`)});if(f){f.scrollIntoView({block:"start"});f.classList.add("on")}` : ""}
-${edit ? `document.addEventListener("input",function(e){var el=e.target.closest("[data-e]");if(!el)return;var p=el.dataset.e.split("|");parent.postMessage({type:"f2b-proposal-edit",slide:p[0],path:p[1],value:el.innerText},"*")});
+${edit ? `(function(){var q=[],busy=false;function next(){if(busy)return;q.sort(function(a,b){return Math.abs(a.getBoundingClientRect().top)-Math.abs(b.getBoundingClientRect().top)});var f=q.shift();if(!f)return;busy=true;var done=function(){busy=false;setTimeout(next,250)};f.addEventListener("load",done,{once:true});setTimeout(function(){if(busy&&!f.__ok){done()}},8000);f.addEventListener("load",function(){f.__ok=1},{once:true});f.src=f.dataset.src;f.removeAttribute("data-src")}var lo=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;lo.unobserve(e.target);e.target.querySelectorAll("iframe[data-src]").forEach(function(f){q.push(f)});next()})},{rootMargin:"600px 0px"});document.querySelectorAll(".slide").forEach(function(s){if(s.querySelector("iframe[data-src]"))lo.observe(s)})})();
+` : ""}${edit ? `document.addEventListener("input",function(e){var el=e.target.closest("[data-e]");if(!el)return;var p=el.dataset.e.split("|");parent.postMessage({type:"f2b-proposal-edit",slide:p[0],path:p[1],value:el.innerText},"*")});
 var lastRange=null;document.addEventListener("selectionchange",function(){var s=getSelection();if(s&&s.rangeCount&&!s.isCollapsed&&s.anchorNode&&s.anchorNode.parentElement&&s.anchorNode.parentElement.closest("[data-e]"))lastRange=s.getRangeAt(0).cloneRange()});
 window.addEventListener("message",function(e){if(!e.data||e.data.type!=="f2b-proposal-strike")return;var n=lastRange&&lastRange.startContainer;var el=n&&(n.nodeType===1?n:n.parentElement).closest("[data-e]");if(!el){parent.postMessage({type:"f2b-proposal-strike-none"},"*");return}el.focus();var s=getSelection();s.removeAllRanges();s.addRange(lastRange);var t=s.toString();var out=t.slice(0,2)==="~~"&&t.slice(-2)==="~~"?t.slice(2,-2):"~~"+t+"~~";document.execCommand("insertText",false,out);lastRange=null});
 document.querySelectorAll("[data-img]").forEach(function(el){if(el.tagName==="IMG")return;var t=document.createElement("span");t.className="img-tools";t.innerHTML='<b data-act="replace">Replace</b><b data-act="delete" title="Remove image">×</b><em>Drop image here</em>';el.appendChild(t)});
@@ -556,6 +559,7 @@ h1,h2,b{font-weight:800}
 .a{opacity:0;transform:translateY(28u);transition:opacity .7s cubic-bezier(.2,.8,.2,1),transform .7s cubic-bezier(.2,.8,.2,1);transition-delay:calc(var(--d,0)*.12s)}
 .a.d1{--d:1}.a.d2{--d:2}
 .on .a{opacity:1;transform:none}
+body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;transition:none!important;animation:none!important}
 .cover-mac.a,.goal-phone.a{transform:translateX(60u)}.on .cover-mac.a,.on .goal-phone.a{transform:none}
 .chev.a{transform:translateX(-40u)}.on .chev.a{transform:none}
 @keyframes bob{50%{transform:translateY(-10u)}}

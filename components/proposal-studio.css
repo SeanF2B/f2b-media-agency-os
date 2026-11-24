@@ -130,7 +130,10 @@
 .ps-slides, .ps-inspector { border:1px solid var(--ps-line); border-radius:14px; background:var(--ps-bg); overflow:auto; }
 .ps-slides ol { list-style:none; margin:0; padding:8px; display:grid; gap:4px; }
 .ps-slides li { border-radius:10px; transition:background .12s; } .ps-slides li:hover { background:var(--ps-soft); }
-.ps-slides li.on { background:color-mix(in srgb,#1463ff 12%,var(--ps-bg)); } .ps-slides li.hidden { opacity:.55; }
+.ps-slides li.on { background:color-mix(in srgb,#1463ff 12%,var(--ps-bg)); } .ps-slides li.seen { box-shadow:inset 3px 0 0 #1463ff; }
+/* No hover lift in the slide list or editor panel: it made the columns jump while scrolling. */
+.ps-slides :is(li,button), .ps-inspector :is(button,input,textarea,select) { transform:none !important; }
+.ps-slides, .ps-inspector, .ps-stage { overscroll-behavior:contain; } .ps-slides li.hidden { opacity:.55; }
 .ps-slide-btn { display:flex; gap:9px; align-items:center; width:100%; padding:8px; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
 .ps-slide-btn span:last-child { display:grid; min-width:0; } .ps-slide-btn b { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ps-slide-btn small { font-size:11.5px; color:var(--ps-muted); }
 .ps-slide-n { flex:none; display:grid; place-items:center; width:24px; height:24px; border-radius:7px; background:#0d1117; color:#fff; font-size:11.5px; font-weight:800; }
