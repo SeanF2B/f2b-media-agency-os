@@ -204,6 +204,7 @@ export function buildDeck(input: {
   if (!coreServices.some((item) => item.key === "crm")) add("marketing", marketingData());
   add("books", booksData(name));
   add("aiteam", aiTeamData(name, model));
+  add("cycle", cycleData(coreServices.map((item) => item.key), model));
   const setup = core.reduce((sum, item) => sum + item.setupFee, 0);
   const monthly = core.reduce((sum, item) => sum + item.monthlyFee, 0);
   if (handover) {
@@ -312,6 +313,19 @@ export function pipelineData(name: string, model: BusinessModel = "jobs") {
     cardBody: `Every enquiry${name ? ` for ${name}` : ""} lands on your pipeline with its value and where it came from: your website, Google, Instagram, WhatsApp, ChatGPT or a referral. You see at a glance what's open, what's booked and what's won.`,
     bullets: ["Value of every lead and stage", "Where each lead came from", "Which channels win the most work", "Open, booked and won at a glance"],
   };
+}
+/** "Marketing Cycle" slide: only the stages the chosen services cover, in order (found → seen → enquire → reminded → kept warm → won). */
+export function cycleData(keys: string[], model: BusinessModel = "jobs") {
+  const has = (...k: string[]) => k.some((key) => keys.includes(key));
+  const appt = model === "appointments";
+  const stages: Array<{ title: string; text: string; icon: string }> = [];
+  if (has("seo", "geo", "aeo", "gbp", "reviews")) stages.push({ title: "Discovery", text: "People find you on Google, Maps and AI", icon: "search" });
+  if (has("google-ads", "meta-ads")) stages.push({ title: "Paid Visibility", text: "Your ads appear at the right moment", icon: "target" });
+  stages.push({ title: "Capture", text: has("website") ? "Enquiries come in through your website" : "Every enquiry lands in your CRM", icon: "cursor" });
+  if (has("retargeting")) stages.push({ title: "Retarget", text: "Reminder ads for people who visited", icon: "repeat" });
+  if (has("email", "whatsapp", "social")) stages.push({ title: "Nurture", text: [has("email") && "emails", has("whatsapp") && "WhatsApp", has("social") && "posts"].filter(Boolean).join(", ").replace(/^./, (c) => c.toUpperCase()) + " keep you front of mind", icon: "mail" });
+  stages.push({ title: "Conversion", text: appt ? "Enquiries are turned into bookings" : "Enquiries are turned into jobs won", icon: "check" });
+  return { heading: "Marketing Cycle", stages };
 }
 /** "Marketing results" slide: the marketing section of the dashboard. */
 export function marketingData() {
