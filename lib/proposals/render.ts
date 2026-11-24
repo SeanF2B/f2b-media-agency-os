@@ -352,9 +352,16 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
       case "marketing": return `<section class="slide dashboard marketing" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}
         <div class="svc"><div class="svc-panel a">${card(slide, "target", "cardTitle", "cardBody")}<ul class="ticks">${(d.bullets || []).map((_: string, i: number) => `<li class="a" style="--d:${i + 2}">${icon("check")}${t(slide, `bullets.${i}`)}</li>`).join("")}</ul></div><div class="svc-visual">${marketingGraphic()}</div></div>${n}</div></section>`;
       case "books": {
-        const tabs: Array<[string, string, string]> = [["Invoicing", "", "wallet"], ["Books", "", "chart"], ["Payslips", "Staff hours", "check"]];
+        const cur = deckCurrency === "GBP" ? "£" : deckCurrency === "USD" ? "$" : "€";
+        const lines = (services.length ? services : ["Our services"]).slice(0, 2).map((sv, i) => [tc(sv), [180, 90][i]] as [string, number]);
+        const total = lines.reduce((sum, [, v]) => sum + v, 0);
+        const invoice = `<div class="inv"><div class="inv-head"><div class="inv-logo">${logoMark()}</div><span><b>Invoice</b><small>INV-0042 · Due in 7 days</small></span></div>
+          <div class="inv-to"><small>Billed to</small><b>Sarah Murphy</b></div>
+          <div class="inv-lines">${lines.map(([nm, v]) => `<div><span>${esc(nm)}</span><b>${cur}${v}.00</b></div>`).join("")}<div class="inv-tot"><span>Total</span><b>${cur}${total}.00</b></div></div>
+          <span class="inv-pay apple">Pay with Apple Pay</span><span class="inv-pay">Pay by bank or card</span><small class="inv-from">${esc(name)} · ${esc(domain)}</small></div>`;
+        const items: Array<[string, string]> = [[phone(invoice, "trio-phone"), "Invoices with your logo"], [phone(osFrame("Bookkeeping", "", "m", "Books", { open: ".client-tax-overview" }), "trio-phone"), "Income, expenses & tax estimate"], [phone(osFrame("Bookkeeping", "Staff hours", "m", "Payslips"), "trio-phone"), "Payslips for your team"]];
         return `<section class="slide dashboard books trio-slide" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}${t(slide, "cardBody", "p", "lead trio-lead a")}
-        <div class="trio">${tabs.map(([tab, sec], i) => `<div class="trio-item a" style="--d:${i + 1}">${phone(osFrame("Bookkeeping", sec, "m", tab), "trio-phone")}<span class="pill">${t(slide, `bullets.${[0, 2, 3][i]}`)}</span></div>`).join("")}</div>${n}</div></section>`;
+        <div class="trio">${items.map(([ph, cap], i) => `<div class="trio-item a" style="--d:${i + 1}">${ph}<span class="pill">${esc(cap)}</span></div>`).join("")}</div>${n}</div></section>`;
       }
       case "dashboard": return `<section class="slide dashboard" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}
         <div class="svc"><div class="svc-panel a">${card(slide, "gear", "cardTitle", "cardBody")}<ul class="ticks">${(d.bullets || []).map((_: string, i: number) => `<li class="a" style="--d:${i + 2}">${icon("check")}${t(slide, `bullets.${i}`)}</li>`).join("")}</ul></div><div class="svc-visual">${crmGraphic()}</div></div>${n}</div></section>`;
@@ -377,7 +384,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         shots.push(`<div class="ait-screen aicall"><div class="callui"><small>Missed call · AI receptionist answered</small><span class="call-av call-bot">${botMark()}</span><b>${esc(name)}</b><em>On a call · 01:24</em><div class="wave">${[30, 60, 90, 50, 80, 40, 70, 95, 55, 35, 65, 45].map((h) => `<i style="height:${h}%"></i>`).join("")}</div><p>"${model === "appointments" ? "Thursday at 10 works — I'll book that appointment in for you now." : "I can get someone out to look at it Thursday at 10 — shall I book that site visit?"}"</p></div></div>`);
         shots.push(`<div class="ait-screen airev"><div class="rv-chat"><p class="out">${esc(model === "appointments" ? "Thanks for coming in! How did we do?" : "Thanks for choosing us! How did we do?")}</p><p class="in"><span class="rv-stars">${[0, 1, 2, 3, 4].map(() => `<i class="on">${icon("star")}</i>`).join("")}</span></p><p class="out">Brilliant! Would you leave us a Google review? <u>Leave a review</u></p></div><div class="airev-bad">${icon("mail")}<span>2 stars? A private email goes to you instead.</span></div></div>`);
         return `<section class="slide aiteam" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}${t(slide, "intro", "p", "lead a")}
-        <div class="ait" style="--cols:${cols.length}">${cols.map((_: unknown, i: number) => `<div class="ait-col a" style="--d:${i + 1}">${shots[shotFor(cols[i], i)] || ""}${t(slide, `columns.${i}.title`, "b", "ait-t")}${t(slide, `columns.${i}.body`, "p", "ait-p")}<ul class="ticks dark">${((cols[i] || {}).bullets || []).map((__: string, k: number) => `<li>${icon("check")}${t(slide, `columns.${i}.bullets.${k}`)}</li>`).join("")}</ul></div>`).join("")}</div>${n}</div></section>`;
+        <div class="ait${cols.length >= 5 ? " five" : ""}" style="--cols:${cols.length}">${cols.map((_: unknown, i: number) => `<div class="ait-col a" style="--d:${i + 1}">${shots[shotFor(cols[i], i)] || ""}${t(slide, `columns.${i}.title`, "b", "ait-t")}${t(slide, `columns.${i}.body`, "p", "ait-p")}<ul class="ticks dark">${((cols[i] || {}).bullets || []).map((__: string, k: number) => `<li>${icon("check")}${t(slide, `columns.${i}.bullets.${k}`)}</li>`).join("")}</ul></div>`).join("")}</div>${n}</div></section>`;
       }
       case "investment": {
         // Big packages (full service) switch to a two-column layout without the phone so nothing runs off the slide.
@@ -509,6 +516,12 @@ h1,h2,b{font-weight:800}
 .svc{display:grid;grid-template-columns:420u 1fr;height:860u;gap:0}
 .svc-panel{background:#2b2d33;border-radius:0;margin-left:-90u;padding:110u 50u 40u 90u;display:flex;flex-direction:column;gap:34u}
 .svc.flip{grid-template-columns:1fr 420u}.svc.flip .svc-panel{order:2;margin-left:0;margin-right:-90u;padding:110u 90u 40u 50u}.svc.flip .svc-visual{padding-left:0;padding-right:40u}
+.inv{height:100%;background:#fff;padding:50u 16u 12u;display:flex;flex-direction:column;gap:10u;font-size:12u;color:#111827}
+.inv-head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--brand);padding-bottom:10u}.inv-logo .lg{height:40u;max-width:110u;object-fit:contain;border-radius:4u}.inv-head span{display:flex;flex-direction:column;align-items:flex-end}.inv-head b{font-size:18u}.inv-head small{font-size:10u;color:#6b7280}
+.inv-to small{display:block;font-size:10u;color:#6b7280}.inv-to b{font-size:13u}
+.inv-lines{display:flex;flex-direction:column;gap:6u;background:#f8fafc;border-radius:10u;padding:10u}.inv-lines>div{display:flex;justify-content:space-between;font-size:12u}.inv-tot{border-top:1px solid #e5e7eb;padding-top:6u;font-size:14u!important}.inv-tot b{font-size:16u}
+.inv-pay{display:block;text-align:center;border-radius:10u;padding:10u;font-weight:700;font-size:12.5u;border:1px solid #e5e7eb}.inv-pay.apple{background:#000;color:#fff;border-color:#000}
+.inv-from{margin-top:auto;text-align:center;font-size:10u;color:#9ca3af}
 .trio-lead{max-width:1100u;margin:18u auto 0;text-align:center;color:#4b5563;font-size:22u;line-height:1.5}
 .trio{display:flex;justify-content:center;align-items:flex-end;gap:70u;margin-top:40u}
 .trio-item{display:flex;flex-direction:column;align-items:center;gap:22u}
@@ -754,16 +767,16 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .em-btn{background:var(--brand);color:var(--brand-ink);font-family:Georgia,serif;font-size:11u;padding:7u 26u;border-radius:999px;margin-top:4u}
 .em-foot{border-top:1px solid #eee;width:100%;padding-top:5u;font-size:8.5u;color:#4b5563;display:flex;justify-content:center}.em-foot span{display:flex;gap:4u;align-items:center}.em-foot svg{width:10u;height:10u}
 .em-unsub{font-size:7.5u;color:#9ca3af;text-decoration:underline}
-.rt{display:flex;align-items:center;justify-content:center;gap:22u;width:100%}.rt-step{display:flex;flex-direction:column;align-items:center;gap:12u;min-width:0}.rt-step>b{font-size:19u;text-align:center}
+.rt{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;gap:26u 46u;align-items:center;justify-content:center;width:100%}.rt>.arrow{display:none}.rt>.rt-step:nth-of-type(1){grid-column:1;grid-row:1}.rt>.rt-step:nth-of-type(2){grid-column:2;grid-row:1/3}.rt>.rt-step:nth-of-type(3){grid-column:1;grid-row:2}.rt-step{display:flex;flex-direction:column;align-items:center;gap:12u;min-width:0}.rt-step>b{font-size:19u;text-align:center}
 .rt-n{width:30u;height:30u;border-radius:50%;background:#111;color:#fff;display:grid;place-items:center;font-size:14u;font-weight:800}
-.rt-mac{width:470u}.rt .phone.sm{width:300u}.rt-card{width:330u}.rt-card .call-row{font-size:15u}
+.rt-mac{width:440u}.rt .phone.sm{width:280u}.rt-card{width:400u}.rt-card .call-row{font-size:15u}
 .rad{height:100%;display:flex;flex-direction:column;padding-top:44u;background:#fff}.rad-top{display:flex;align-items:center;gap:8u;padding:6u 10u}.rad-top span{display:flex;flex-direction:column}.rad-top b{font-size:12u}.rad-top small{font-size:9u;color:#6b7280}
 .rad .slot.rad-img{height:250u;flex:none;border-radius:0}.rad p{font-size:12u;padding:8u 10u 4u;margin:0}.rad-btn{margin:4u 10u;background:var(--brand);color:var(--brand-ink);border-radius:8u;padding:7u;text-align:center;font-size:12u;font-weight:700}
-.soc{display:flex;align-items:center;justify-content:center;gap:50u;width:100%}.soc .phone.sm{width:370u}
+.soc{display:flex;align-items:center;justify-content:center;gap:40u;width:100%}.soc .phone.sm{width:340u;flex:none}
 .igp{height:100%;background:#fff;padding:48u 10u 0;display:flex;flex-direction:column;gap:6u}.igp-head{display:flex;align-items:center;gap:10u}.igp-av{width:52u;height:52u;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#f3f4f6;box-shadow:0 0 0 2px #e1306c;flex:none}.igp-av .lg{max-width:80%;max-height:80%;object-fit:contain}
 .igp-stats{flex:1;display:flex;justify-content:space-around}.igp-stats span{display:flex;flex-direction:column;align-items:center}.igp-stats b{font-size:13u}.igp-stats small{font-size:9u;color:#6b7280}
 .igp-name{font-size:12u}.igp-bio{font-size:9.5u;color:#374151;margin:0;line-height:1.35}.igp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2u;margin:4u -10u 0}.igp .slot.igp-cell{aspect-ratio:1;height:auto;border-radius:0}
-.soc-cal{width:560u;padding:22u 26u}.soc-cal .sd-h b{font-size:20u}.soc-row{display:flex;align-items:center;gap:10u;padding:8u 0;border-top:1px solid #f1f2f4}.soc-day{width:36u;font-weight:800;font-size:13u}.soc .slot.soc-thumb{width:70u;height:70u;flex:none;border-radius:10u}.soc-cap{flex:1;font-size:17u}.soc-day{font-size:16u!important;width:46u!important}.soc-row{padding:12u 0!important}.soc-st{font-style:normal;font-size:11u;padding:3u 9u;border-radius:999px;background:#eef2ff;color:#3730a3}.soc-st.on{background:#dcfce7;color:#166534}
+.soc-cal{width:500u;padding:22u 24u}.soc-cal .sd-h b{font-size:20u}.soc-row{display:flex;align-items:center;gap:10u;padding:8u 0;border-top:1px solid #f1f2f4}.soc-day{width:36u;font-weight:800;font-size:13u}.soc .slot.soc-thumb{width:70u;height:70u;flex:none;border-radius:10u}.soc-cap{flex:1;font-size:17u}.soc-day{font-size:16u!important;width:46u!important}.soc-row{padding:12u 0!important}.soc-st{font-style:normal;font-size:11u;padding:3u 9u;border-radius:999px;background:#eef2ff;color:#3730a3}.soc-st.on{background:#dcfce7;color:#166534}
 .rv{display:flex;align-items:center;gap:26u;width:100%}.rv-crm{display:flex;flex-direction:column;align-items:center;gap:12u;flex:1.15;min-width:0}.rv-crm>b{font-size:15u}.rv-mac{width:100%}
 .rv-paths{flex:1;display:grid;gap:16u;min-width:0}.rv-path{background:#fff;border-radius:18u;padding:14u 16u;box-shadow:0 14u 40u rgba(15,23,42,.12),0 0 0 1px #eef0f3;display:flex;flex-direction:column;gap:8u}
 .rv-tag{align-self:flex-start;font-size:11u;font-weight:800;padding:3u 10u;border-radius:999px}.good .rv-tag{background:#dcfce7;color:#166534}.bad .rv-tag{background:#fee2e2;color:#991b1b}
@@ -771,8 +784,8 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .rv-stars{display:inline-flex;gap:2u}.rv-stars i{width:15u;height:15u;color:#d1d5db;display:inline-flex}.rv-stars i.on{color:#fbbc04}.rv-stars svg{width:100%;height:100%;fill:currentColor}
 .rv-result{display:flex;align-items:center;gap:10u;border-top:1px solid #f1f2f4;padding-top:8u}.rv-result>svg{width:20u;height:20u;flex:none}.good .rv-result>svg{color:#fbbc04}.bad .rv-result>svg{color:#dc2626}.rv-result span{display:flex;flex-direction:column}.rv-result b{font-size:13u}.rv-result small{font-size:11u;color:#6b7280}
 .airev{padding:10u;display:flex;flex-direction:column;gap:8u;background:#fff}.airev-bad{display:flex;gap:6u;align-items:center;font-size:11u;color:#991b1b;background:#fee2e2;border-radius:10u;padding:6u 8u}.airev-bad svg{width:14u;height:14u;flex:none}
-.emx{display:flex;align-items:center;gap:56u;width:100%;justify-content:center}.phone.em-big{width:400u;flex:none}.em-big .em{padding-top:44u}.em-big .em .slot.em-img{height:150u}
-.emx-card{width:540u;padding:22u 26u}.emx-card .sd-h b{font-size:20u}.emx-row b{font-size:17u!important}.emx-row small{font-size:14u!important}.emx-row i{font-size:14u!important}.emx-row{display:flex;align-items:center;gap:10u;padding:10u 0;border-top:1px solid #f1f2f4}.emx-row span{flex:1;display:flex;flex-direction:column}.emx-row b{font-size:14u}.emx-row small{font-size:12u;color:#6b7280}.emx-row i{font-style:normal;font-size:12u;font-weight:700;color:#166534;background:#dcfce7;border-radius:999px;padding:3u 9u}
+.emx{display:flex;align-items:center;gap:40u;width:100%;justify-content:center}.phone.em-big{width:380u;flex:none}.em-big .em{padding-top:44u}.em-big .em .slot.em-img{height:150u}
+.emx-card{width:480u;padding:22u 24u}.emx-card .sd-h b{font-size:20u}.emx-row b{font-size:17u!important}.emx-row small{font-size:14u!important}.emx-row i{font-size:14u!important}.emx-row{display:flex;align-items:center;gap:10u;padding:10u 0;border-top:1px solid #f1f2f4}.emx-row span{flex:1;display:flex;flex-direction:column}.emx-row b{font-size:14u}.emx-row small{font-size:12u;color:#6b7280}.emx-row i{font-style:normal;font-size:12u;font-weight:700;color:#166534;background:#dcfce7;border-radius:999px;padding:3u 9u}
 .mail-cards{display:grid;grid-template-columns:1fr 1fr;gap:10u;width:100%;margin-top:6u}.mail-cards span{display:grid;gap:5u;text-align:left}.mail-cards .slot{height:86u;border-radius:10u}.mail-cards b{font-size:11u}
 /* our CRM with their logo + pipeline, and the AI conversation bot */
 .crmwrap{position:relative;width:100%;display:flex;align-items:center;gap:30u}.crmwrap>.mac{flex:1;min-width:0}
@@ -845,7 +858,10 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 /* your AI team */
 .aiteam{background:#f3f5f9}
 .aiteam .title{margin-bottom:20u}.aiteam .lead{margin:0 auto 30u}
-.ait{display:grid;grid-template-columns:repeat(var(--cols,3),1fr);gap:22u}.ait-screen.aicall .callui{padding:26u 14u 16u;gap:6u}.ait-screen.aicall .call-av{width:64u;height:64u}.ait-screen.aicall .callui p{font-size:12u}
+.ait{display:grid;grid-template-columns:repeat(var(--cols,3),1fr);gap:22u}
+.aiteam .in:has(.ait.five){padding-left:60u;padding-right:60u}
+.ait.five{gap:16u}.ait.five .ait-col{padding:16u 16u 18u;gap:8u;border-radius:22u}.ait.five .ait-t{font-size:20u;line-height:1.2}.ait.five .ait-p{font-size:14.5u;line-height:1.45}
+.ait.five .ait-screen{height:300u}.ait.five .ticks li{font-size:14u}.ait.five .ticks li:nth-child(n+4){display:none}.ait-screen.aicall .callui{padding:26u 14u 16u;gap:6u}.ait-screen.aicall .call-av{width:64u;height:64u}.ait-screen.aicall .callui p{font-size:12u}
 .ait-col{background:#fff;border-radius:26u;padding:20u 22u 24u;box-shadow:0 16u 40u rgba(15,23,42,.08);display:flex;flex-direction:column;gap:10u}
 .ait-t{font-size:23u;margin-top:6u}.ait-p{font-size:16u;line-height:1.5;color:#4b5563}
 .ticks.dark li{color:#1f2937;font-size:15.5u}
