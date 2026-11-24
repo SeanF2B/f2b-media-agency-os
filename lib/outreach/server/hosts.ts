@@ -25,7 +25,14 @@ export interface MailHost {
   sendMime(userRef: string, raw: string): Promise<{ accepted: boolean }>;
   inboxDelta(userRef: string, cursor: string): Promise<{ items: InboundMessage[]; cursor: string; primed: boolean }>;
   seats(): Promise<Array<{ sku: string; free: number; total: number }>>;
+  /** Hosts that can create and switch on DKIM themselves (Microsoft via the Exchange admin API). */
+  dkim?: {
+    get(domain: string): Promise<DkimConfig | null>;
+    create(domain: string): Promise<DkimConfig | null>;
+    enable(domain: string): Promise<DkimConfig | null>;
+  };
 }
+export type DkimConfig = { Enabled?: boolean; Status?: string; Selector1CNAME?: string; Selector2CNAME?: string };
 
 export async function mailHost(ownerId: string, name: HostName): Promise<MailHost> {
   if (name === "microsoft") {
@@ -51,6 +58,7 @@ export async function mailHost(ownerId: string, name: HostName): Promise<MailHos
       sendMime: (userRef, raw) => client.sendMime(userRef, raw),
       inboxDelta: (userRef, cursor) => client.inboxDelta(userRef, cursor),
       seats: () => client.seats(),
+      dkim: { get: (domain) => client.dkimConfig(domain), create: (domain) => client.dkimCreate(domain), enable: (domain) => client.dkimEnable(domain) },
     };
   }
   const connection = await loadConnection<{ serviceAccount: { client_email: string; private_key: string } }>(ownerId, "google");
