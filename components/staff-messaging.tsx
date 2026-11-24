@@ -112,10 +112,28 @@ export function MessagingLaunchpad({ clients, onOpenWhatsApp, onNavigate, team =
   const people = team.filter((m) => !m.isBot && !(scopeClientId && isAiTeammate(m)) && (!scopeClientId || (Array.isArray(m.clientAccessIds) && m.clientAccessIds.includes(scopeClientId) && isOwnStaff(m))));
   const disconnect = async (p: Page) => { if (!(await appConfirm(`Disconnect ${p.pageName}${p.igUsername ? ` and @${p.igUsername}` : ""}? New messages will stop coming into Conversations.`))) return; setBusy(true); try { await call("/api/meta-messaging", { action: "disconnect", clientId: p.clientId || "agency", pageId: p.pageId }); await load(); } catch (e) { setError(e instanceof Error ? e.message : "Couldn't disconnect."); } finally { setBusy(false); } };
   // The business's own Stripe (deposits and payments from their customers go straight to them). Sub-accounts only.
-  const [stripe, setStripe] = useState<null | { connected: boolean; mode: string; account: string }>(null);
+  const [stripe, setStripe] = useState<null | { connected: boolean; mode: string; account: string; oneClick?: boolean; isAgencyAdmin?: boolean }>(null);
   const loadStripe = useCallback(async () => { if (!scopeClientId) return; try { setStripe(await call<{ connected: boolean; mode: string; account: string }>(`/api/scheduling?view=stripe&clientId=${encodeURIComponent(scopeClientId)}`)); } catch { setStripe({ connected: false, mode: "live", account: "" }); } }, [scopeClientId]);
   useEffect(() => { void loadStripe(); }, [loadStripe]);
+  // Coming back from Stripe's connect page: say how it went, then tidy the address bar.
+  useEffect(() => {
+    const r = new URLSearchParams(window.location.search).get("stripeConnect");
+    if (!r) return;
+    const msg: Record<string, string> = { cancelled: "Stripe connection was cancelled.", failed: "Stripe couldn't be connected — try again.", "no-platform-key": "F2B's own Stripe key isn't set yet (Onboarding → Payments), so one-click Stripe can't finish.", "not-configured": "One-click Stripe isn't switched on yet.", "not-allowed": "Only the account's admin can connect Stripe." };
+    if (r !== "connected") setError(msg[r] || "Stripe couldn't be connected.");
+    const u = new URL(window.location.href); u.searchParams.delete("stripeConnect"); window.history.replaceState(null, "", u.toString());
+  }, []);
   const connectStripe = async () => {
+    // One click: Stripe's own sign-in / sign-up page, then straight back here connected. No keys.
+    if (stripe?.oneClick) { window.location.href = `/api/scheduling?clientId=${encodeURIComponent(scopeClientId)}&stripeConnect=1`; return; }
+    if (stripe?.isAgencyAdmin) {
+      const id = await appPrompt(`Switch on one-click Stripe for every client (once): in your Stripe dashboard turn on Connect → Settings → Onboarding options → OAuth, add this redirect URI: ${window.location.origin}/api/marketing-public/stripe-connect — then paste the client ID (starts with ca_). Leave empty to paste this client's secret key instead.`, "");
+      if (id?.trim()) {
+        setBusy(true); setError("");
+        try { await call(`/api/scheduling?clientId=${encodeURIComponent(scopeClientId)}`, { action: "saveStripeConnectId", clientIdValue: id.trim() }); window.location.href = `/api/scheduling?clientId=${encodeURIComponent(scopeClientId)}&stripeConnect=1`; } catch (e) { setError(e instanceof Error ? e.message : "Couldn't save."); setBusy(false); }
+        return;
+      }
+    }
     const key = await appPrompt("Paste the business's Stripe secret key (Stripe → Developers → API keys → Secret key, starts with sk_live_). Deposits and payments from their customers go straight into this Stripe account.", "");
     if (!key?.trim()) return;
     setBusy(true); setError("");

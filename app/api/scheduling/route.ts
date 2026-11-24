@@ -68,6 +68,14 @@ export async function GET(request: Request) {
       if (!(ctx.admin || ctx.me?.id === connect) || !ctx.ws.staff.some((s) => s.id === connect)) return Response.redirect(new URL("/?page=Scheduling&schedulingGoogle=not-allowed", request.url));
       return await startGoogleConnect(request, connect);
     }
+    if (url.searchParams.get("stripeConnect") === "1") {
+      // One-click Stripe for this client account (agency admin, or the account's own Admin).
+      if (!ctx.scope || !(ctx.admin || ctx.me?.role === "Sub-account Admin")) return Response.redirect(new URL("/?page=Integrations&stripeConnect=not-allowed", request.url).toString(), 302);
+      const { startStripeConnect } = await import("@/lib/scheduling/stripe-connect");
+      const client = ctx.ws.clients.find((c) => c.id === ctx.scope);
+      const to = await startStripeConnect(request, ctx.ws.ownerId, ctx.scope, { email: client?.email || "", name: client?.name || "", url: (client as { website?: string } | undefined)?.website || "" });
+      return Response.redirect(to || new URL("/?page=Integrations&stripeConnect=not-configured", request.url).toString(), 302);
+    }
     const view = url.searchParams.get("view") || "";
     if (view === "site") {
       // Demo data helper: the client's own services, areas and team names, from their profile and website.
@@ -88,7 +96,8 @@ export async function GET(request: Request) {
       // The client's own Stripe (deposits/payments go straight to the business). Sub-accounts only.
       if (!ctx.scope) return json({ connected: false, mode: "live", account: "", agency: true });
       const { clientStripeStatus } = await import("@/lib/scheduling/client-stripe");
-      return json(await clientStripeStatus(ctx.ws.ownerId, ctx.scope));
+      const { connectClientId } = await import("@/lib/scheduling/stripe-connect");
+      return json({ ...(await clientStripeStatus(ctx.ws.ownerId, ctx.scope)), oneClick: Boolean(await connectClientId(ctx.ws.ownerId).catch(() => "")), isAgencyAdmin: ctx.admin });
     }
     if (view === "contactSearch") {
       // New appointment: find an existing CRM contact in this account to fill name / phone / email.
@@ -157,6 +166,11 @@ export async function POST(request: Request) {
   const deps = schedulingDeps(request);
   try {
     switch (body.action) {
+      case "saveStripeConnectId": {
+        if (!ctx.admin) return fail("Only an agency admin can set this.", 403);
+        const { saveConnectClientId } = await import("@/lib/scheduling/stripe-connect");
+        try { await saveConnectClientId(ownerId, str(body.clientIdValue, 120)); return json({ ok: true }); } catch (e) { return fail(e instanceof Error ? e.message : "Couldn't save."); }
+      }
       case "saveStripe": {
         // Agency admins, or the sub-account's own Admin, can connect that business's Stripe.
         if (!ctx.scope) return fail("Open the client's account to connect their Stripe.");
