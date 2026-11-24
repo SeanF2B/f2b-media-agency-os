@@ -17,7 +17,8 @@ const managedLinux = readExecutionProfile() === "managed-linux";
 
 const localBindingConfig = {
   main: "./worker/index.ts",
-  compatibility_flags: ["nodejs_compat"],
+  // global_fetch_strictly_public: fetch() goes over the public internet, so the app can read our own *.workers.dev client sites (proposals, onboarding, audits) instead of Cloudflare refusing same-account requests.
+  compatibility_flags: ["nodejs_compat", "global_fetch_strictly_public"],
   d1_databases: d1
     ? [
         {
