@@ -250,8 +250,8 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   const pipelineGraphic = () => osPair(["Overview", "Opportunity value"], ["Overview", "Opportunity value"]);
   /** Marketing: overall, organic, Google Ads (and email). */
   const marketingGraphic = () => osPair(["Overview", "Marketing"], ["Overview", "Marketing"]);
-  /** Books: Payslips (staff hours & earnings) on the desktop, Invoicing on the phone. */
-  const booksGraphic = () => osPair(["Bookkeeping", "", "Payslips"], ["Bookkeeping", "", "Invoicing"]);
+  /** Books: staff hours & earnings on the desktop, Invoicing on the phone. */
+  const booksGraphic = () => osPair(["Bookkeeping", "Staff hours"], ["Bookkeeping", "", "Invoicing"]);
   const dashboardGraphic = (slide: Slide) => `<div class="dash a d2">
     <div class="dash-tile">${desktop(`<div class="kpi"><small>Leads</small><strong class="count" data-to="${attr(String(slide.data.leadCount || "75").replace(/\D/g, "") || "75")}">${esc(slide.data.leadCount || "75")}</strong><div class="spark">${[30, 45, 38, 60, 52, 74, 88].map((h) => `<i style="height:${h}%"></i>`).join("")}</div></div>`)}<span class="pill">${esc((slide.data.labels || [])[0] || "Lead Count")}</span></div>
     <div class="dash-tile">${desktop(`<div class="kpi"><small>Ad spend</small><strong>${esc(slide.data.spend || "€788")}</strong><div class="kpi-row"><span>CPL <b>${esc(slide.data.cpl || "€23")}</b></span><span>CTR <b>7.4%</b></span></div></div>`)}<span class="pill">${esc((slide.data.labels || [])[1] || "Ad Spend")}</span></div>
@@ -345,7 +345,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   const visible = deck.slides.filter((slide) => !slide.hidden || edit);
   const body = visible.map((slide, index) => slideHtml(slide, index).replace('<section class="slide', `<section${slide.hidden ? ' data-hidden="1"' : ""} class="slide`)).join("\n");
   const css = CSS.replace(/(-?)(\d+(?:\.\d+)?)u\b/g, "calc($1$2*var(--u))").replace(/var\(--accent\)/g, accent);
-  const script = `(function(){function fitOs(){document.querySelectorAll(".osf").forEach(function(f){var w=f.classList.contains("osf-m")?390:1440,p=f.parentElement;if(!p||!p.clientWidth)return;var k=p.clientWidth/w;f.style.transform="scale("+k+")";f.style.height=Math.round(p.clientHeight/k)+"px"})}fitOs();addEventListener("resize",fitOs);addEventListener("load",fitOs);addEventListener("beforeprint",fitOs);var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("on");e.target.querySelectorAll(".count").forEach(function(c){var to=+c.dataset.to||0,s=performance.now();(function f(n){var p=Math.min(1,(n-s)/1200);c.textContent=Math.round(to*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f)})(s)});io.unobserve(e.target)}})},{threshold:.25});document.querySelectorAll(".slide").forEach(function(s){io.observe(s)});
+  const script = `(function(){function fitOs(){document.querySelectorAll(".osf").forEach(function(f){var w=f.classList.contains("osf-m")?390:1440,p=f.parentElement;if(!p||!p.clientWidth)return;var k=p.clientWidth/w;f.style.transform="scale("+k+")";f.style.height=Math.round((p.clientHeight-f.offsetTop)/k)+"px"})}fitOs();addEventListener("resize",fitOs);addEventListener("load",fitOs);addEventListener("beforeprint",fitOs);var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("on");e.target.querySelectorAll(".count").forEach(function(c){var to=+c.dataset.to||0,s=performance.now();(function f(n){var p=Math.min(1,(n-s)/1200);c.textContent=Math.round(to*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f)})(s)});io.unobserve(e.target)}})},{threshold:.25});document.querySelectorAll(".slide").forEach(function(s){io.observe(s)});
 window.addEventListener("beforeprint",function(){document.querySelectorAll(".slide").forEach(function(s){s.classList.add("on")})});
 ${opts.focusSlide ? `var f=document.getElementById(${JSON.stringify(`s-${opts.focusSlide}`)});if(f){f.scrollIntoView({block:"start"});f.classList.add("on")}` : ""}
 ${edit ? `document.addEventListener("input",function(e){var el=e.target.closest("[data-e]");if(!el)return;var p=el.dataset.e.split("|");parent.postMessage({type:"f2b-proposal-edit",slide:p[0],path:p[1],value:el.innerText},"*")});
@@ -670,7 +670,7 @@ h1,h2,b{font-weight:800}
 .crm-card b{font-size:1.25cqw}.crm-card i{font-style:normal;font-size:1.05cqw;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crm-card em{font-style:normal;font-size:1.15cqw;font-weight:800;color:#15803d}
 .bot-phone{position:relative;flex:none;width:230u}
 /* our real app (/f/demo) inside the device frames, scaled to fit */
-.osf{position:absolute;top:0;left:0;border:0;transform-origin:0 0;pointer-events:none;background:#f4f5f8}.osf-d{width:1440px;height:900px}.osf-m{width:390px;height:844px}
+.osf{position:absolute;top:0;left:0;border:0;transform-origin:0 0;pointer-events:none;background:#f4f5f8}.osf-d{width:1440px;height:900px}.osf-m{width:390px;height:844px;top:46u}.phone-screen:has(.osf-m){background:#000}
 
 .bot{height:100%;background:#f5f7fb;display:flex;flex-direction:column;gap:8u;padding:0 10u}
 .bot-top{display:flex;align-items:center;gap:8u;margin:0 -10u 4u;padding:48u 12u 10u;background:#fff;border-bottom:1px solid #e6e9ef}
