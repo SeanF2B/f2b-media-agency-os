@@ -41,7 +41,7 @@ export function modelCopy(key: string, model: BusinessModel): { summary: string;
   const trigger = appt ? "as soon as an appointment is marked complete" : "as soon as a job is marked won";
   if (key === "gbp") return { summary: `Weekly Google Business posts and photos keep your Maps listing fresh. AI asks every customer for a review ${trigger}, follows up if they forget, and drafts a reply to every review for you to approve.`, deliverables: ["Weekly Google Business posts", "Photos of your latest work", appt ? "AI review request after every appointment" : "AI review request after every job", "AI-drafted replies to every review"] };
   if (key === "reviews") return { summary: `AI sends a friendly text or email asking for a Google review ${trigger}, follows up if they don't reply, and sends unhappy customers to you first. It drafts a reply to every review for you to approve.`, deliverables: [appt ? "Asks after every appointment" : "Asks after every won job", "Follows up if they forget", "Unhappy customers come to you first", "AI-drafted review replies"] };
-  if (key === "ai-calls") return { summary: `A friendly AI receptionist answers your inbound calls day or night, takes the caller's details, answers common questions and ${appt ? "books their appointment" : "books a site visit or quote call"}. Every call is recorded and summarised in your CRM, so no enquiry slips through.`, deliverables: ["Every inbound call answered, 24/7", appt ? "Books appointments for you" : "Books site visits & quote calls", "Call notes & recordings in your CRM", "Missed calls get a text back"] };
+  if (key === "ai-calls") return { summary: `No more voicemail. When you can't get to the phone, our AI receptionist picks up instead, takes the caller's details, answers common questions and ${appt ? "books their appointment" : "books a site visit or quote call"}. You get a summary and the recording in your CRM straight away.`, deliverables: ["Picks up calls you miss", appt ? "Books appointments for you" : "Books site visits & quote calls", "Call notes & recordings in your CRM", "No more lost voicemails"] };
   return null;
 }
 /** GEO and AEO were merged into one service: an old AEO pick becomes GEO (once). */
@@ -197,7 +197,7 @@ export function buildDeck(input: {
   const months = monthsFrom(inputs.startMonth, 4);
   const captions = ["In this stage we will be working together closely", "Launch — testing & optimising", "Starting to see an increase in enquiries", "Organic growth supports paid campaigns with a steady flow of enquiries"];
   add("timeline", { heading: "Project Timeline", steps: months.map((month, index) => ({ month, caption: first(ai.timeline?.[index]?.caption || "", captions[index]) })) });
-  add("dashboard", { heading: "Your CRM & AI Assistant", cardTitle: "One place for every lead", cardBody: `Every call, form and message lands in one simple app with the ${name} logo. Our AI assistant replies straight away and answers questions day or night, and anything it wants to send, like a ${model === "appointments" ? "booking link" : "site visit booking or quote"}, waits for your OK in AI approvals.`, bullets: ["See every enquiry in one place", "AI replies, you approve", "Calls, forms & WhatsApp together", "Simple monthly results"], labels: ["Lead Count", "Ad Spend", "Pipeline"] });
+  if (!coreServices.some((item) => item.key === "crm")) add("dashboard", { heading: "Your CRM & AI Assistant", cardTitle: "One place for every lead", cardBody: `Every call, form and message lands in one simple app with the ${name} logo. Our AI assistant replies straight away and answers questions day or night, and anything it wants to send, like a ${model === "appointments" ? "booking link" : "site visit booking or quote"}, waits for your OK in AI approvals.`, bullets: ["See every enquiry in one place", "AI replies, you approve", "Calls, forms & WhatsApp together", "Simple monthly results"], labels: ["Lead Count", "Ad Spend", "Pipeline"] });
   add("pipeline", pipelineData(name, model));
   if (!coreServices.some((item) => item.key === "crm")) add("marketing", marketingData());
   add("books", booksData(name));
@@ -346,7 +346,7 @@ export function aiTeamData(name: string, model: BusinessModel = "jobs") {
 /** The inbound AI call agent column on the AI Team slide. */
 export function aiCallColumn(model: BusinessModel = "jobs") {
   const appt = model === "appointments";
-  return { title: "AI Receptionist for calls", body: `Answers every inbound call day or night, takes the caller's details and ${appt ? "books their appointment" : "books a site visit or quote call"} — even when you're busy.`, bullets: ["Every call answered, 24/7", appt ? "Books appointments for you" : "Books site visits & quotes", "Recordings & notes in your CRM", "Missed calls get a text back"] };
+  return { title: "AI Receptionist for missed calls", body: `When you can't pick up, it answers instead of voicemail, takes the caller's details and ${appt ? "books their appointment" : "books a site visit or quote call"} — so a busy day never costs you a customer.`, bullets: ["Picks up calls you miss", appt ? "Books appointments for you" : "Books site visits & quotes", "Recordings & notes in your CRM", "No more lost voicemails"] };
 }
 /** Validates a stored deck from the database/browser. Unknown kinds are dropped; text is clipped. */
 export function sanitizeDeck(value: unknown): ProposalDeck | null {
@@ -392,6 +392,12 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
       const owner = String(slide.data.cardBody || "").match(/^Every enquiry for (.+?) lands on your pipeline/)?.[1] || "";
       slide.data = pipelineData(owner, "appointments");
     }
+  }
+  for (const slide of slides) {
+    if (slide.kind === "aiteam" && Array.isArray(slide.data.columns)) slide.data.columns = slide.data.columns.map((col: any) => col && col.title === "AI Receptionist for calls" ? aiCallColumn(model) : col);
+    if (slide.kind === "service" && slide.data.serviceKey === "ai-calls" && typeof slide.data.cardBody === "string" && /^A friendly AI receptionist answers your (inbound )?calls/.test(slide.data.cardBody)) { const m = modelCopy("ai-calls", model || "jobs"); if (m) { slide.data.cardBody = m.summary; slide.data.bullets = m.deliverables; } }
+    // The CRM & Reporting phase slide already shows the app, so the separate "Your CRM & AI Assistant" slide is hidden (no near-identical slides).
+    if (slide.kind === "dashboard" && slides.some((other) => other.kind === "service" && other.data.serviceKey === "crm" && !other.hidden)) slide.hidden = true;
   }
   for (const slide of slides) {
     if (slide.kind !== "aiteam" || !Array.isArray(slide.data.columns) || slide.data.columns.length >= 4) continue;
