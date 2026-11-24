@@ -3,6 +3,7 @@
 import { appAlert, appConfirm, appPrompt } from "./app-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BooksHeadActions } from "./books-head-actions";
+import { BooksDock } from "./books-dock";
 
 type Item = { description: string; qty: number; unit: number };
 type Invoice = { id: string; clientId: string; clientName: string; clientEmail: string; clientAddress: string; number: string; status: "draft" | "sent" | "paid" | "overdue" | "void"; rawStatus: string; issueDate: string; dueDate: string; currency: string; items: Item[]; vatRate: number; subtotal: number; vat: number; total: number; notes: string; recurringId: string; sentAt: string; paidAt: string; link: string };
@@ -64,6 +65,14 @@ export function InvoicingView({ scopeClientId }: { scopeClientId: string }) {
     {error && <div className="iv-error" role="alert">{error}</div>}{note && <div className="iv-note" role="status">{note}</div>}
     {!data.mailReady && <div className="iv-warn">Email sending isn’t set up on the server yet, so “Send” won’t work. You can still share each invoice’s link or print it as a PDF.</div>}
     <div className="iv-stats"><div><small>Outstanding</small><b>{fmt(stats.outstanding, stats.cur)}</b></div><div className={stats.overdue ? "bad" : ""}><small>Overdue</small><b>{fmt(stats.overdue, stats.cur)}</b></div><div><small>Paid this month</small><b>{fmt(stats.paidMonth, stats.cur)}</b></div><div><small>Recurring / month</small><b>{fmt(stats.mrr, stats.cur)}</b></div></div>
+    {/* Phones: every action for this page sits in a dock at the bottom, above the Books tab bar (thumb reach) */}
+    <BooksDock className="iv-mdock" label="Invoicing actions">
+      {tab === "invoices" && <div className="iv-mdock-filters">{([["all", "All"], ["unpaid", "Unpaid"], ["paid", "Paid"], ["draft", "Drafts"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={filter === k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{l}</button>)}</div>}
+      <div className="iv-mdock-row">
+        {tab !== "settings" && <button type="button" className="iv-mdock-add" aria-label={tab === "recurring" ? "New subscription" : "New invoice"} title={tab === "recurring" ? "New subscription" : "New invoice"} onClick={() => tab === "recurring" ? setRecEditor(newRecurring()) : setEditor(newInvoice())}>+</button>}
+        <div className="iv-mdock-tabs" role="tablist" aria-label="Invoicing sections">{([["invoices", "Invoices"], ["recurring", "Subscriptions"], ["settings", "Settings"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
+      </div>
+    </BooksDock>
     <div className="iv-tabs" role="tablist">{([["invoices", "Invoices"], ["recurring", `Subscriptions${data.recurring.length ? ` (${data.recurring.length})` : ""}`], ["settings", "Settings"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
 
     {tab === "invoices" && <div className="iv-card">

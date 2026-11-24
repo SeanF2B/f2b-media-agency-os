@@ -152,3 +152,51 @@ html body .app-shell .crm-kanban .crm-card-icons { flex-wrap: wrap; overflow: hi
 /* Links inside chat bubbles, emails and AI replies: clearly clickable, wrap long addresses */
 a.chat-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; word-break: break-all; cursor: pointer; }
 .cv-msg.in a.chat-link, .ac-msg.in a.chat-link, .ai-chat-msg.assistant a.chat-link, .ai-chat-msg.bot a.chat-link { color: var(--brand-primary, #1f6feb); }
+
+/* ---------- 13. Books actions at the bottom left (24 Nov) ----------
+   Desktop: + / − / export icon sit in a row at the bottom left of Income / expenses.
+   Phones: the row (and Invoicing's + / tabs / filters) is pinned just above the Books tab bar, left of the AI bot. */
+.books-dock { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.bk-add-icon.bk-export-icon { background: #fff; color: #1f2a33; border: 1px solid #d8e0e6; }
+.app-shell.dark-mode .bk-add-icon.bk-export-icon { background: #2a333a; color: #eef3f6; border-color: #3c4850; }
+.bk-add-icon.bk-export-icon:hover { border-color: var(--brand-secondary, var(--brand-primary, #1f6feb)); color: var(--brand-secondary, var(--brand-primary, #1f6feb)); }
+.iv-mdock { display: none !important; }
+/* Export confirmation: small, solid white */
+.bk-export-confirm { width: min(380px, calc(100vw - 32px)) !important; padding: 20px !important; background: #fff !important; color: #18232c; border-radius: 18px !important; display: grid; gap: 12px; }
+.bk-export-confirm h2 { margin: 0; font-size: 19px; }
+.bk-export-confirm p { margin: 0; color: #63727b; font-size: 14px; }
+.bk-export-formats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.bk-export-formats button { display: grid; gap: 2px; padding: 10px 6px; border: 1px solid #d8e0e6; border-radius: 12px; background: #fff; color: inherit; font: inherit; cursor: pointer; text-align: center; transition: transform .12s ease, border-color .12s ease; }
+.bk-export-formats button:hover { transform: translateY(-1px); border-color: var(--brand-secondary, var(--brand-primary, #1f6feb)); }
+.bk-export-formats button.on { border-color: var(--brand-primary, #1f6feb); background: color-mix(in srgb, var(--brand-primary, #1f6feb) 10%, #fff); }
+.bk-export-formats b { font-size: 14px; }
+.bk-export-formats small { font-size: 11px; color: #63727b; }
+.bk-export-confirm .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dark-mode .bk-export-confirm, body.f2b-dark .bk-export-confirm { background: #1d242b !important; color: #eef2f5; }
+.dark-mode .bk-export-confirm p, .dark-mode .bk-export-formats small { color: #a9b5bd; }
+.dark-mode .bk-export-formats button { background: #232b33; border-color: #3c4850; }
+
+@media (max-width: 860px) {
+  html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked {
+    position: fixed !important; left: 8px; right: auto; max-width: calc(100vw - 84px); margin: 0 !important; z-index: 135;
+    bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 128px);
+    display: flex; flex-wrap: nowrap; gap: 6px; padding: 6px; border-radius: 16px;
+    background: rgba(255,255,255,.94); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    border: 1px solid rgba(255,255,255,.95); box-shadow: 0 8px 24px rgba(30,40,70,.16);
+  }
+  html body .app-shell:not(#_a):not(#_b):not(:has(.book-tabs)) .books-dock.is-docked { bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 72px); }
+  html body .app-shell.dark-mode:not(#_a):not(#_b) .books-dock.is-docked { background: rgba(30,32,38,.94); border-color: rgba(255,255,255,.12); }
+  html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked .bk-add-icon { width: 44px; height: 44px; }
+  /* Invoicing on phones: two rows (filters on top, + and section tabs underneath) */
+  html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked.iv-mdock { display: grid !important; gap: 6px; right: 76px; max-width: none; }
+  html body .app-shell .iv-mdock .iv-mdock-row { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  html body .app-shell .iv-mdock :is(.iv-mdock-tabs, .iv-mdock-filters) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; flex: 1; min-width: 0; }
+  html body .app-shell .iv-mdock :is(.iv-mdock-tabs, .iv-mdock-filters) button { min-width: 0; height: 38px; padding: 0 4px; border: 0; border-radius: 11px; background: transparent; color: inherit; font: inherit; font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html body .app-shell .iv-mdock .iv-mdock-filters button { height: 32px; font-size: 12px; background: rgba(127,138,160,.12); }
+  html body .app-shell .iv-mdock :is(.iv-mdock-tabs, .iv-mdock-filters) button.on { background: var(--brand-primary, #1f6feb); color: #fff; }
+  html body .app-shell .iv-mdock .iv-mdock-add { flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--brand-primary, #1f6feb); color: #fff; font-size: 24px; font-weight: 800; line-height: 1; display: inline-grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.14); }
+  /* The originals are replaced by the dock on phones */
+  html body .app-shell:not(#_a):not(#_b) .page-content .iv :is(.iv-head-actions, .iv-tabs, .iv-filters) { display: none !important; }
+  html body .app-shell:not(#_a):not(#_b) .page-content:has(.iv) { padding-bottom: 300px !important; }
+  html body .app-shell:not(#_a):not(#_b):has(.books-dock.is-docked):not(:has(.iv-mdock)) .page-content { padding-bottom: 240px !important; }
+}
