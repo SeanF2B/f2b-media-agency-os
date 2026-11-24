@@ -341,7 +341,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     }
   };
 
-  const brandColour = (brand.colours || []).find((c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); const max = Math.max(r, g, b), min = Math.min(r, g, b); return max - min > 40 && max < 245 && !/^#25d366$/i.test(c); }) || colours[0] || accent; // all-neutral brands (e.g. black) keep their own colour, never our blue
+  const brandColour = (brand.colours || []).find((c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); const max = Math.max(r, g, b), min = Math.min(r, g, b); return max - min > 40 && max < 245 && !/^#25d366$/i.test(c); }) || (brand.colours || []).find((c) => /^#[0-9a-f]{6}$/i.test(c)) || accent; // all-neutral brands (e.g. black) keep their own colour, never our blue
   const brandInk = (() => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(brandColour.slice(i, i + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.62 ? "#111" : "#fff"; })();
   const visible = deck.slides.filter((slide) => !slide.hidden || edit);
   const body = visible.map((slide, index) => slideHtml(slide, index).replace('<section class="slide', `<section${slide.hidden ? ' data-hidden="1"' : ""} class="slide`)).join("\n");
