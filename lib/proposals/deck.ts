@@ -326,9 +326,9 @@ export function renumberPhases(deck: ProposalDeck): ProposalDeck {
 export function pipelineData(name: string, model: BusinessModel = "jobs") {
   if (model === "appointments") return {
     heading: "Your Diary & Team Earnings",
-    cardTitle: "Every booking in one calendar",
-    cardBody: `Every booking${name ? ` for ${name}` : ""} lands in one shared calendar, by team member, with where the customer found you. See who's busy, fill gaps fast, and see what each of your team has earned without a spreadsheet.`,
-    bullets: ["One calendar for your whole team", "Bookings by team member", "Staff hours & earnings tracked", "Where each booking came from"],
+    cardTitle: "Your diary & earnings",
+    cardBody: `Track every appointment${name ? ` at ${name}` : ""}, the revenue you've won, what each of your team earns and what no-shows and cancellations cost you.`,
+    bullets: ["Every appointment in one calendar", "Won revenue tracked", "Staff earnings worked out for you", "Lost earnings from no-shows & cancellations"],
   };
   return {
     heading: "Every Lead, Every Source",
@@ -353,8 +353,8 @@ export function offersData(brand: ProposalBrand, model: BusinessModel = "jobs", 
   return {
     heading: "Offer Ads (Quarterly)",
     offers: appt
-      ? [{ tag: "Special offer", headline: `${money(100, currency)} off a full-day session`, sub: "Limited spaces this quarter" }, { tag: "Limited-time offer", headline: `Free consultation + 10% off your first ${svc0.toLowerCase()}`, sub: "Book before the end of the month" }]
-      : [{ tag: "Special offer", headline: `Free quote + 10% off ${svc0.toLowerCase()}`, sub: "This quarter only" }, { tag: "Limited-time offer", headline: "Book before the 30th for a priority start date", sub: "Limited slots" }],
+      ? [{ tag: "Special offer", headline: `${money(100, currency)} off a full-day session`, sub: "Limited spaces this quarter", cta: "Get offer" }, { tag: "Limited-time offer", headline: `Free consultation + 10% off your first ${svc0.toLowerCase()}`, sub: "Book before the end of the month", cta: "Get offer" }]
+      : [{ tag: "Special offer", headline: `Free quote + 10% off ${svc0.toLowerCase()}`, sub: "This quarter only", cta: "Get offer" }, { tag: "Limited-time offer", headline: "Book before the 30th for a priority start date", sub: "Limited slots", cta: "Get offer" }],
     body: "Quarterly offers give both new and existing audiences an easy next step and a low barrier to entry into your business, so every lead costs less.",
   };
 }
@@ -453,6 +453,7 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
       if (Array.isArray(slide.data.bullets)) slide.data.bullets = slide.data.bullets.map((item: unknown) => item === "Invoices & recurring payments" ? "Invoices with your logo" : item);
     }
     // Appointment businesses: the untouched "Every Lead, Every Source" slide becomes the diary + staff earnings slide.
+    if (slide.kind === "pipeline" && slide.data.cardTitle === "Every booking in one calendar") { const owner = String(slide.data.cardBody || "").match(/^Every booking for (.+?) lands/)?.[1] || ""; slide.data = pipelineData(owner, "appointments"); }
     if (slide.kind === "pipeline" && model === "appointments" && slide.data.heading === "Every Lead, Every Source" && slide.data.cardTitle === "See what every lead is worth") {
       const owner = String(slide.data.cardBody || "").match(/^Every enquiry for (.+?) lands on your pipeline/)?.[1] || "";
       slide.data = pipelineData(owner, "appointments");
