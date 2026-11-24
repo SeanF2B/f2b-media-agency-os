@@ -68,6 +68,9 @@ async function siteFormLead(request: Request, c: string) {
   if (String(form.get("website") || "")) return ok();
   const s = (k: string, n: number) => String(form.get(k) || "").trim().slice(0, n);
   const name = s("name", 120), phone = s("phone", 40), email = s("email", 160).toLowerCase(), message = s("message", 2000), answers = s("answers", 1000), page = s("page", 300);
+  const ref = s("id", 40).replace(/[^\w-]/g, "");
+  let visits = "";
+  try { const list = JSON.parse(String(form.get("history") || "[]")); if (Array.isArray(list)) visits = list.slice(-20).map((v: { t?: string; p?: string }) => `${String(v.t || "").slice(0, 16)}  ${String(v.p || "").slice(0, 120)}`).join("\n"); } catch { /* optional */ }
   if (name.length < 2 || phone.replace(/[^0-9+]/g, "").length < 7) return ok(400);
   const db = env.DB!;
   const acct = await db.prepare("SELECT owner_id FROM client_accounts WHERE client_id=?1").bind(c).first<{ owner_id: string }>();
@@ -77,16 +80,21 @@ async function siteFormLead(request: Request, c: string) {
   const now = new Date().toISOString(), source = leadSourceLabel(readSubmittedTouch((key) => String(form.get(key) || "")), "Website form · Get in touch");
   const parts = name.split(/\s+/), first = parts[0] || name, last = parts.slice(1).join(" ");
   const estimate = estimateFromAnswers(answers);
-  const notes = [estimate ? `Website estimate: €${estimate.toLocaleString("en-IE")}` : "", answers, message && `Notes: ${message}`, page && `Page: ${page}`].filter(Boolean).join("\n").slice(0, 2000);
+  const notes = [estimate ? `Website estimate: €${estimate.toLocaleString("en-IE")}` : "", answers, message && `Notes: ${message}`, page && `Page: ${page}`, visits && `Pages viewed on the website:\n${visits}`, ref && `Ref: ${ref}`].filter(Boolean).join("\n").slice(0, 3000);
   const existing = await db.prepare("SELECT id FROM crm_contacts WHERE owner_id=?1 AND client_id=?2 AND ((?3<>'' AND lower(email)=?3) OR phone=?4) ORDER BY updated_at DESC LIMIT 1").bind(ownerId, c, email, phone).first<{ id: string }>();
   const contactId = existing?.id || crypto.randomUUID();
-  const pipeline = await db.prepare("SELECT id FROM crm_pipelines WHERE owner_id=?1 AND client_id=?2 AND archived=0 ORDER BY created_at LIMIT 1").bind(ownerId, c).first<{ id: string }>();
-  const stage = pipeline ? await db.prepare("SELECT id FROM crm_pipeline_stages WHERE owner_id=?1 AND pipeline_id=?2 AND category='open' ORDER BY position LIMIT 1").bind(ownerId, pipeline.id).first<{ id: string }>() : null;
+  // A retried submission (same ref from the site) is saved once.
+  if (ref && await db.prepare("SELECT 1 FROM crm_opportunities WHERE owner_id=?1 AND client_id=?2 AND notes LIKE ?3 LIMIT 1").bind(ownerId, c, `%Ref: ${ref}%`).first()) return ok();
+  // Landing stage from Operations → Forms (one form per client), else the pipeline's first open stage.
+  const formCfg = (await formSettingsFor(db, ownerId, `site:${c}:quote`).catch(() => null)) || (await formSettingsFor(db, ownerId, `site:${c}:interior-design`).catch(() => null));
+  const cfgStage = formCfg?.stageId ? await db.prepare("SELECT s.id, s.pipeline_id FROM crm_pipeline_stages s JOIN crm_pipelines p ON p.id=s.pipeline_id AND p.owner_id=s.owner_id WHERE s.owner_id=?1 AND s.id=?2 AND p.archived=0").bind(ownerId, formCfg.stageId).first<{ id: string; pipeline_id: string }>() : null;
+  const pipeline = cfgStage ? { id: cfgStage.pipeline_id } : await db.prepare("SELECT id FROM crm_pipelines WHERE owner_id=?1 AND client_id=?2 AND archived=0 ORDER BY created_at LIMIT 1").bind(ownerId, c).first<{ id: string }>();
+  const stage = cfgStage ? { id: cfgStage.id } : pipeline ? await db.prepare("SELECT id FROM crm_pipeline_stages WHERE owner_id=?1 AND pipeline_id=?2 AND category='open' ORDER BY position LIMIT 1").bind(ownerId, pipeline.id).first<{ id: string }>() : null;
   const stmts = [db.prepare("INSERT INTO crm_contacts (id, owner_id, client_id, first_name, last_name, email, phone, company, source, notes, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,'',?8,?9,?10,?10) ON CONFLICT(id) DO UPDATE SET email=CASE WHEN excluded.email<>'' THEN excluded.email ELSE crm_contacts.email END, phone=excluded.phone, source=excluded.source, updated_at=excluded.updated_at WHERE crm_contacts.owner_id=excluded.owner_id")
     .bind(contactId, ownerId, c, first, last, email, phone, source, notes, now)];
   const { projectType, projectLocation } = projectDetails(s("form", 80) || s("form_name", 80), `${answers}\n${message}`, s("location", 160));
   if (pipeline && stage) stmts.push(db.prepare("INSERT INTO crm_opportunities (id, owner_id, pipeline_id, stage_id, contact_id, client_id, title, value, currency, source, notes, created_at, updated_at, project_type, project_location) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,'EUR',?9,?10,?11,?11,?12,?13)")
-    .bind(crypto.randomUUID(), ownerId, pipeline.id, stage.id, contactId, c, `Get in touch · ${name}`.slice(0, 200), estimate, estimate ? WEBSITE_ESTIMATE_SOURCE : source, notes, now, projectType, projectLocation));
+    .bind(crypto.randomUUID(), ownerId, pipeline.id, stage.id, contactId, c, [projectType || "Get in touch", projectLocation, name].filter(Boolean).join(" · ").slice(0, 200), estimate, estimate ? WEBSITE_ESTIMATE_SOURCE : source, notes, now, projectType, projectLocation));
   await db.batch(stmts);
   {
     // The live site may put "Form: interior-design" / "Booked from: <url>" inside its answers.
@@ -100,7 +108,7 @@ async function siteFormLead(request: Request, c: string) {
     // Same branded email as every other client site, sent to the business and copied into System emails / Conversations.
     const site = await siteForClient(env as never, c);
     if (site) {
-      const cfg = await formSettingsFor(db, ownerId, `site:${c}:${formSlug}`).catch(() => null);
+      const cfg = (await formSettingsFor(db, ownerId, `site:${c}:${formSlug}`).catch(() => null)) || formCfg;
       const answerRows = cleanAnswers.split("\n").map((row) => row.trim()).filter((row) => /[?:]\s*\S/.test(row) && !/^notes\b/i.test(row)).slice(0, 10).map((row) => { const at = row.search(/[?:]/); return [row.slice(0, at + 1).replace(/:$/, "").trim(), row.slice(at + 1).trim()] as [string, string]; });
       const t = (k: keyof typeof touch) => String(touch[k] || "");
       const label = leadSourceLabel(touch, "");
@@ -140,7 +148,7 @@ function projectDetails(formField: string, blob: string, locationField: string) 
   const rows = blob.split(/^Pages viewed/mi)[0].split("\n").map((row) => row.trim()).filter(Boolean);
   const value = (test: RegExp) => { const row = rows.find((item) => test.test(item.split(/[?:]/)[0] || "")); return row ? row.replace(/^[^?:]*[?:]\s*/, "").trim() : ""; };
   const form = (formField || value(/^form$/i)).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const generic = !form || /book|consult|contact|enquir|quote/.test(form);
+  const generic = !form || /book|consult|contact|enquir|quote|home|touch|hero|footer/.test(form);
   const firstAnswer = rows.find((row) => /\?\s*\S/.test(row) && !/^(notes|form|booked from|page|ref)\b/i.test(row))?.replace(/^[^?]*\?\s*/, "") || "";
   const projectType = (generic ? firstAnswer : form.replace(/^./, (char) => char.toUpperCase())).slice(0, 120);
   const projectLocation = (locationField || value(/location|area|county|town|city|address|eircode|where is/i)).slice(0, 160);
