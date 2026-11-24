@@ -342,11 +342,11 @@ ${m.details ? `<div style="margin-top:16px;font-size:12px;letter-spacing:.1em;te
 ${m.photos.length ? `<div style="margin-top:14px"><div style="font-size:13px;color:#64748b;margin-bottom:8px">Photos from the customer (tap to open full size)</div>${m.photos.map((k) => `<a href="${esc(photoUrl(k))}"><img src="${esc(photoUrl(k))}" width="120" height="120" alt="Job photo" style="width:120px;height:120px;object-fit:cover;border-radius:10px;margin:0 6px 6px 0;border:0"></a>`).join("")}</div>` : ""}
 </div>
 <div style="background:#fff;border-top:1px solid #e2e8f0;border-radius:0 0 18px 18px;padding:14px 24px;color:#64748b;font-size:12px;line-height:1.6">
-Came from: <b style="color:#334155">${esc(m.channel)}</b>${m.page ? ` · <a href="${esc(m.page)}" style="color:#64748b">${esc(m.page.replace(/^https?:\/\/(www\.)?/, "").split("?")[0])}</a>` : ""}<br>
+Source: <b style="color:#334155">${esc(m.channel)}</b><br>${m.page ? `Page: <a href="${esc(m.page)}" style="color:#64748b">${esc(m.page.replace(/^https?:\/\/(www\.)?/, "").split("?")[0])}</a><br>` : ""}
 Saved to your CRM as a new lead. Reply to this email to answer the customer directly.</div>
 <div style="text-align:center;color:#94a3b8;font-size:11px;padding:14px 0">Sent by your website${site.website ? ` · ${esc(site.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}` : ""}</div>
 </div></body></html>`;
-  const text = [subject, "", `${m.name} – ${prettyPhone(m.phone)}${m.email ? ` – ${m.email}` : ""}`, "", "Job details", ...rows.map(([k, v]) => `${k}: ${v}`), m.details ? `\nDescription:\n${m.details}` : "", m.photos.length ? `\nPhotos:\n${m.photos.map((k, i) => `Photo ${i + 1}: ${photoUrl(k)}`).join("\n")}` : "", "", `Came from: ${m.channel}${m.page ? ` (${m.page})` : ""}`].join("\n");
+  const text = [subject, "", `${m.name} – ${prettyPhone(m.phone)}${m.email ? ` – ${m.email}` : ""}`, "", "Job details", ...rows.map(([k, v]) => `${k}: ${v}`), m.details ? `\nDescription:\n${m.details}` : "", m.photos.length ? `\nPhotos:\n${m.photos.map((k, i) => `Photo ${i + 1}: ${photoUrl(k)}`).join("\n")}` : "", "", `Source: ${m.channel}`, m.page ? `Page: ${m.page}` : ""].join("\n");
   return { subject, html, text };
 }
 
