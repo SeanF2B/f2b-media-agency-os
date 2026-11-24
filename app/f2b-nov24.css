@@ -419,3 +419,26 @@ html body .app-shell:not(#_a):not(#_b) .crm-opportunity.is-dragging { display: n
   .cio-modal :is(input, select) { font-size: 16px !important; }
   .cio-group > footer .primary-button, .cio-modal > footer .primary-button { flex: 1; justify-content: center; }
 }
+
+/* House rule (24 Nov): words are never cut off with "…" or pushed off the edge on any device — labels, titles and
+   hints wrap onto the next line instead. The top bar / bottom nav, section tabs, calendar grids and the games keep
+   their compact single-line layout. */
+html body .app-shell:not(#_a):not(#_b):not(#_c) :is(b, strong, small, em, label, p, h1, h2, h3, h4, h5, h6, li, span, summary, figcaption, dt, dd, legend):not(.tn-bar *):not([role="tab"]):not([role="tab"] *):not([role="tablist"] *):not(:is(.sch-week, .sch-month, .sch-tl-grid, .sch-times, .sch-staff-grid, .cm-tags, .ow-root, [class*="chess"]) *):not(svg *):not(.sr-only) {
+  white-space: normal !important;
+  text-overflow: clip !important;
+  overflow-wrap: break-word !important;
+  word-break: normal !important;
+  -webkit-line-clamp: unset !important;
+  line-clamp: none !important;
+}
+/* Pure text elements also drop clipping, so a wrapped line is never hidden by a fixed height. */
+html body .app-shell:not(#_a):not(#_b):not(#_c) :is(b, strong, small, em, p, h1, h2, h3, h4, h5, h6, legend):not(.tn-bar *):not([role="tab"] *):not([role="tablist"] *):not(:is(.sch-week, .sch-month, .sch-tl-grid, .sch-times, .sch-staff-grid, .ow-root, [class*="chess"]) *):not(.sr-only) {
+  overflow: visible !important;
+  max-height: none !important;
+}
+/* Dashboard (seen on Lea MUA's phone): the status cards and quick actions keep their hint line and let labels wrap. */
+@media (max-width: 700px) {
+  html body .app-shell:not(#_a):not(#_b):not(#_c) :is(.dh-approval, .dh-action) { height: auto !important; min-height: 0; align-items: center; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c) :is(.dh-approval-text, .dh-action > span:last-child) { min-width: 0; flex: 1 1 auto; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c) :is(.dh-approval-text b, .dh-action b) { line-height: 1.2; }
+}

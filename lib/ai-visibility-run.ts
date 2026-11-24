@@ -103,31 +103,6 @@ export async function suggestAiVisibility(db: D1Database, provider: AiProvider |
   return { questions: [], area, competitors: [], source: "none", note: readError };
 }
 
-const WEEK = 7 * 86_400_000;
-/** Weekly automatic AI visibility check for every active client with a website (hourly tick, a few clients per tick). */
-export async function processWeeklyAiVisibility(now = new Date(), perTick = 2) {
-  if (now.getUTCMinutes() >= 5) return; // once an hour on the 5-minute cron
-  const db = env.DB as D1Database | undefined;
-  if (!db) return;
-  const row = await db.prepare("SELECT owner_id, json_extract(data, '$.ownerId') AS owner, json_extract(data, '$.clients') AS clients FROM workspace_documents WHERE id = ?1").bind("f2b-agency").first<{ owner_id: string; owner: string; clients: string }>();
-  if (!row) return;
-  const ownerId = String(row.owner || row.owner_id);
-  const provider = await resolveAiProvider(env as never, row.owner_id);
-  if (!provider) return;
-  await db.prepare(AI_VIS_TABLE).run(); await db.prepare(AI_VIS_INDEX).run();
-  const clients = (JSON.parse(row.clients || "[]") as AiVisClient[]).filter((c) => c.id && !/^(inactive|archived|lost|paused|prospect)$/i.test(c.status || "") && hostOf(clientWebsite(c)) && !/^(agency|f2b ?media)$/i.test(c.name.trim()));
-  if (!clients.length) return;
-  const lastRows = ((await db.prepare("SELECT client_id, MAX(created_at) AS last FROM ai_visibility_tests WHERE owner_id = ?1 GROUP BY client_id").bind(ownerId).all<{ client_id: string; last: string }>()).results || []);
-  const lastBy = new Map(lastRows.map((r) => [r.client_id, Date.parse(r.last) || 0]));
-  const due = clients.filter((c) => now.getTime() - (lastBy.get(c.id) || 0) >= WEEK).sort((a, b) => (lastBy.get(a.id) || 0) - (lastBy.get(b.id) || 0)).slice(0, perTick);
-  for (const client of due) {
-    try {
-      const pick = await suggestAiVisibility(db, provider, ownerId, client);
-      if (pick.questions.length) await runAiVisibilityCheck({ db, provider, ownerId, client, prompts: pick.questions, competitors: pick.competitors, location: pick.area, webSearch: true });
-    } catch (error) { console.warn("Weekly AI visibility check failed", client.id, error); }
-  }
-}
-
 /** Weekly automatic check (cron): the active client with a website whose last check is oldest (or never) and more
  * than 7 days old gets one run — at most one client per cron tick, within the daily limit. Same engine as the button. */
 export async function processWeeklyAiVisibility(now = new Date()) {
