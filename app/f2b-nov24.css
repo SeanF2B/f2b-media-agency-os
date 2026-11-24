@@ -187,16 +187,9 @@ a.chat-link { color: inherit; text-decoration: underline; text-underline-offset:
   html body .app-shell:not(#_a):not(#_b):not(:has(.book-tabs)) .books-dock.is-docked { bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 72px); }
   html body .app-shell.dark-mode:not(#_a):not(#_b) .books-dock.is-docked { background: rgba(30,32,38,.94); border-color: rgba(255,255,255,.12); }
   html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked .bk-add-icon { width: 44px; height: 44px; }
-  /* Invoicing on phones: two rows (filters on top, + and section tabs underneath) */
-  html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked.iv-mdock { display: grid !important; gap: 6px; right: 76px; max-width: none; }
-  html body .app-shell .iv-mdock .iv-mdock-row { display: flex; gap: 6px; align-items: center; min-width: 0; }
-  html body .app-shell .iv-mdock :is(.iv-mdock-tabs, .iv-mdock-filters) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; flex: 1; min-width: 0; }
-  html body .app-shell .iv-mdock :is(.iv-mdock-tabs, .iv-mdock-filters) button { min-width: 0; height: 38px; padding: 0 4px; border: 0; border-radius: 11px; background: transparent; color: inherit; font: inherit; font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  html body .app-shell .iv-mdock .iv-mdock-filters button { height: 32px; font-size: 12px; background: rgba(127,138,160,.12); }
-  html body .app-shell .iv-mdock :is(.iv-mdock-tabs, .iv-mdock-filters) button.on { background: var(--brand-primary, #1f6feb); color: #fff; }
-  html body .app-shell .iv-mdock .iv-mdock-add { flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--brand-primary, #1f6feb); color: #fff; font-size: 24px; font-weight: 800; line-height: 1; display: inline-grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.14); }
-  /* The originals are replaced by the dock on phones */
-  html body .app-shell:not(#_a):not(#_b) .page-content .iv :is(.iv-head-actions, .iv-tabs, .iv-filters) { display: none !important; }
-  html body .app-shell:not(#_a):not(#_b) .page-content:has(.iv) { padding-bottom: 300px !important; }
-  html body .app-shell:not(#_a):not(#_b):has(.books-dock.is-docked):not(:has(.iv-mdock)) .page-content { padding-bottom: 240px !important; }
+  /* Invoicing on phones: just a + button bottom left (tabs and filters stay in the page) */
+  html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked.iv-mdock { display: flex !important; padding: 0; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html body .app-shell .iv-mdock .iv-mdock-add { width: 52px; height: 52px; border: 0; border-radius: 999px; background: var(--brand-primary, #1f6feb); color: #fff; font-size: 28px; font-weight: 700; line-height: 1; display: inline-grid; place-items: center; box-shadow: 0 10px 26px rgba(20,24,40,.28); }
+  html body .app-shell:not(#_a):not(#_b) .page-content .iv .iv-head-actions { display: none !important; }
+  html body .app-shell:not(#_a):not(#_b):has(.books-dock.is-docked) .page-content { padding-bottom: 240px !important; }
 }
