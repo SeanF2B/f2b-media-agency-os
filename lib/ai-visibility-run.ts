@@ -70,7 +70,7 @@ export async function runAiVisibilityCheck(o: { db: D1Database; provider: AiProv
 }
 
 const NOT_TRADE = /ads|seo|crm|marketing|web ?design|website|sites|automation|audit|research|setup|social|email|meta|geo|aeo|google business|gbp|reviews|content|landing|technical|proposal|ai |chat|phone|whatsapp/i;
-export type AiVisSuggestion = { questions: string[]; area: string; competitors: string[]; source: "last-check" | "website" | "services" | "none" };
+export type AiVisSuggestion = { questions: string[]; area: string; competitors: string[]; source: "last-check" | "website" | "services" | "none"; note?: string };
 /** Questions, area and competitors for a client: the last check's when there is one, otherwise read from their website. */
 export async function suggestAiVisibility(db: D1Database, provider: AiProvider | null, ownerId: string, client: AiVisClient): Promise<AiVisSuggestion> {
   const savedArea = String(client.seoLocations?.[0] || "").trim();
@@ -82,21 +82,25 @@ export async function suggestAiVisibility(db: D1Database, provider: AiProvider |
     }
   } catch { /* table not created yet */ }
   const site = clientWebsite(client);
+  let readError = provider ? "" : "No AI provider connected";
   if (provider) {
     try {
       // Read the client's own website (web search model) to learn what they do and where.
-      const model = provider.name === "OpenRouter" ? `${provider.model}:online` : provider.model;
-      const res = await fetch(`${provider.baseUrl}/responses`, { method: "POST", headers: aiHeaders(env as never, provider)!, body: JSON.stringify({ model, input: `Look at this business and its website.\nBusiness: ${client.name}${client.company && client.company !== client.name ? ` (${client.company})` : ""}\nWebsite: ${site || "unknown"}${savedArea ? `\nArea: ${savedArea}` : ""}\n\nReply with JSON only: {"area": "main town or city they serve, e.g. Dublin", "questions": ["3 questions a real customer would type into ChatGPT when looking for a business like this, natural phrasing, include the town, never the business name"], "competitors": ["up to 3 real local competitor business names"]}`, max_output_tokens: 500, store: false }), signal: AbortSignal.timeout(40_000) });
-      const text = outputText(await res.json().catch(() => null));
+      const model = provider.name === "OpenRouter" ? `${String((env as any).AI_VISIBILITY_OPENAI_MODEL || "openai/chatgpt-4o-latest")}:online` : provider.model;
+      const res = await fetch(`${provider.baseUrl}/responses`, { method: "POST", headers: aiHeaders(env as never, provider)!, body: JSON.stringify({ model, input: `Look at this business and its website.\nBusiness: ${client.name}${client.company && client.company !== client.name ? ` (${client.company})` : ""}\nWebsite: ${site || "unknown"}${savedArea ? `\nArea: ${savedArea}` : ""}\n\nReply with JSON only: {"area": "main town or city they serve, e.g. Dublin", "questions": ["3 questions a real customer would type into ChatGPT when looking for a business like this, natural phrasing, include the town, never the business name"], "competitors": ["up to 3 real local competitor business names"]}`, max_output_tokens: 1500, store: false }), signal: AbortSignal.timeout(45_000) });
+      const payload = await res.json().catch(() => null) as any;
+      if (!res.ok) throw new Error(payload?.error?.message || `HTTP ${res.status}`);
+      const text = outputText(payload);
       const json = JSON.parse((text.match(/\{[\s\S]*\}/) || ["{}"])[0]) as { area?: string; questions?: string[]; competitors?: string[] };
       const questions = (json.questions || []).map((q) => String(q).trim()).filter((q) => q.length > 10).slice(0, 3);
       if (questions.length) return { questions, area: savedArea || String(json.area || "").trim() || "Ireland", competitors: (json.competitors || []).map((c) => String(c).trim()).filter(Boolean).slice(0, 3), source: "website" };
-    } catch { /* fall through */ }
+      readError = "The AI didn't return questions";
+    } catch (error) { readError = error instanceof Error ? error.message.slice(0, 160) : "Website read failed"; }
   }
   const area = savedArea || "Ireland";
   const topics = [...(client.seoServices || []), ...(client.services || []).map((s) => s.name)].map((t) => String(t).trim()).filter((t) => t && !NOT_TRADE.test(t));
   if (topics.length) return { questions: [...new Set(topics)].slice(0, 2).flatMap((t) => [`Who is the best ${t.toLowerCase()} in ${area}?`, `Can you recommend a ${t.toLowerCase()} near ${area}?`]).slice(0, 3), area, competitors: [], source: "services" };
-  return { questions: [], area, competitors: [], source: "none" };
+  return { questions: [], area, competitors: [], source: "none", note: readError };
 }
 
 const WEEK = 7 * 86_400_000;
