@@ -119,7 +119,7 @@ export function summarizeLandingPageSignals(rows: SearchConsoleRow[]) {
       });
     }
     const linkUrl = String(row.link_url || "").trim();
-    if (/^tel:/i.test(linkUrl) || /^(phone_click|click_to_call|call_click)$/i.test(eventName)) {
+    if (/^tel:/i.test(linkUrl) || /^(phone_click|phone_call_click|click_to_call|click_call|call_click)$/i.test(eventName)) {
       hasPhoneClickSignal = true;
       if (eventCount != null) phoneClicks += eventCount;
     }

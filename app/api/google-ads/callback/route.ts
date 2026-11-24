@@ -163,7 +163,7 @@ async function completeGbpConnection(request: Request, ownerId: string, clients:
     const me = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: `Bearer ${t.access_token}` } }).then((x) => x.ok ? x.json() as Promise<{ email?: string }> : {}).catch(() => ({} as { email?: string }));
     const { saveGbpConnection, syncGbpLocations } = await import("@/lib/content-publish");
     await saveGbpConnection(ownerId, t.refresh_token, (me as { email?: string }).email || "");
-    await syncGbpLocations(ownerId, clients.map((c: any) => ({ id: String(c.id), name: String(c.name || ""), website: String(c.website || c.wordpressSiteUrl || ""), googleBusinessLocation: c.googleBusinessLocation }))).catch((e) => console.error("gbp locations", e));
+    await syncGbpLocations(ownerId, clients.map((c: any) => ({ id: String(c.id), name: String(c.name || ""), website: String(c.website || c.wordpressSiteUrl || ""), googleBusinessLocation: c.googleBusinessLocation || c.googleBusinessProfileLocationId }))).catch((e) => console.error("gbp locations", e));
     return done("connected");
   } catch (e) { console.error("gbp oauth", e); return done("oauth-failed"); }
 }

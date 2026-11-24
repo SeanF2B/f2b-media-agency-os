@@ -62,6 +62,7 @@ export async function POST(request: Request) {
       readDirectGoogleAds: async (id, account, window) => (await getGoogleAdsCampaignMetrics(id, account, window)).rows,
       isMetaAdsDirect: metaAdsConnectionExists,
       readDirectMetaAds: (id, account, window) => readDirectMetaAdsInsights(id, account, window, "campaigns"),
+      readDirectBusinessProfile: async (id, location, window) => (await import("@/lib/content-publish")).readGbpPerformanceRows(id, location, window),
     }, new Date(), { clientId: client.id, service });
     const latest = await env.DB.prepare("SELECT status, last_attempt_at, detail FROM marketing_sync_state WHERE owner_id = ?1 AND client_id = ?2 AND service = ?3 AND account_id = ?4")
       .bind(ownerId, client.id, service, accountId).first<{ status: string; last_attempt_at: string; detail: string | null }>();

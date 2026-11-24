@@ -189,9 +189,9 @@ export async function GET(request: Request) {
         ]);
         const norm = (p: unknown) => { let v = String(p || "/").split("?")[0] || "/"; if (v === "(not set)") return ""; if (!v.startsWith("/")) v = `/${v}`; return v.length > 1 && !v.endsWith("/") && !/\.[a-z0-9]+$/i.test(v) ? `${v}/` : v; };
         const kind = (ch: unknown) => /organic/i.test(String(ch)) ? "organic" : /paid|cpc|ppc/i.test(String(ch)) ? "paid" : "other";
-        type PageRow = { page: string; sessions: number; organicSessions: number; paidSessions: number; keyEvents: number; organicKeyEvents: number; paidKeyEvents: number; calls: number; leads: number; whatsapp: number; emails: number; ctaClicks: number; organic: { calls: number; leads: number }; paid: { calls: number; leads: number } };
+        type PageRow = { paidWhatsapp: number; page: string; sessions: number; organicSessions: number; paidSessions: number; keyEvents: number; organicKeyEvents: number; paidKeyEvents: number; calls: number; leads: number; whatsapp: number; emails: number; ctaClicks: number; organic: { calls: number; leads: number }; paid: { calls: number; leads: number } };
         const map = new Map<string, PageRow>();
-        const get = (page: string) => { let r = map.get(page); if (!r) { r = { page, sessions: 0, organicSessions: 0, paidSessions: 0, keyEvents: 0, organicKeyEvents: 0, paidKeyEvents: 0, calls: 0, leads: 0, whatsapp: 0, emails: 0, ctaClicks: 0, organic: { calls: 0, leads: 0 }, paid: { calls: 0, leads: 0 } }; map.set(page, r); } return r; };
+        const get = (page: string) => { let r = map.get(page); if (!r) { r = { paidWhatsapp: 0, page, sessions: 0, organicSessions: 0, paidSessions: 0, keyEvents: 0, organicKeyEvents: 0, paidKeyEvents: 0, calls: 0, leads: 0, whatsapp: 0, emails: 0, ctaClicks: 0, organic: { calls: 0, leads: 0 }, paid: { calls: 0, leads: 0 } }; map.set(page, r); } return r; };
         for (const row of landing as Array<Record<string, unknown>>) {
           const page = norm(row.landingPage); if (!page) continue;
           const r = get(page), k = kind(row.sessionDefaultChannelGroup), ses = Number(row.sessions) || 0, ke = Number(row.keyEvents) || 0;
@@ -201,11 +201,12 @@ export async function GET(request: Request) {
         for (const row of events as Array<Record<string, unknown>>) {
           const page = norm(row.pagePath); if (!page) continue;
           const name = String(row.eventName || ""), n = Number(row.eventCount) || 0, k = kind(row.sessionDefaultChannelGroup);
-          if (!/^(phone_click|click_to_call|click_call|generate_lead|form_submit|whatsapp_click|click_whatsapp|email_click|click_email|cta_click)$/.test(name)) continue;
+          if (!/^(phone_click|phone_call_click|click_to_call|click_call|generate_lead|whatsapp_click|click_whatsapp|email_click|click_email|cta_click)$/.test(name)) continue;
           const r = get(page);
-          if (name === "phone_click" || name === "click_to_call" || name === "click_call") { r.calls += n; if (k !== "other") r[k].calls += n; }
-          else if (name === "generate_lead" || name === "form_submit") { r.leads += n; if (k !== "other") r[k].leads += n; }
-          else if (name === "whatsapp_click" || name === "click_whatsapp") r.whatsapp += n; else if (name === "email_click" || name === "click_email") r.emails += n; else r.ctaClicks += n;
+          if (name === "phone_click" || name === "phone_call_click" || name === "click_to_call" || name === "click_call") { r.calls += n; if (k !== "other") r[k].calls += n; }
+          else if (name === "generate_lead") { // form_submit is the same lead fired before the thank-you page, so it isn't counted twice
+            r.leads += n; if (k !== "other") r[k].leads += n; }
+          else if (name === "whatsapp_click" || name === "click_whatsapp") { r.whatsapp += n; if (k === "paid") r.paidWhatsapp += n; } else if (name === "email_click" || name === "click_email") r.emails += n; else r.ctaClicks += n;
         }
         const site = (() => { const c = (workspace.clients || []).find((x) => x.id === clientId); try { return new URL(/^https?:/.test(c?.website || "") ? c!.website! : `https://${c?.website || c?.wordpressSiteUrl || ""}`).origin; } catch { return ""; } })();
         const pages = [...map.values()].sort((a, b) => b.sessions - a.sessions || b.calls + b.leads - (a.calls + a.leads)).slice(0, 80).map((r) => ({ ...r, url: site ? site + r.page : r.page }));
@@ -216,7 +217,13 @@ export async function GET(request: Request) {
     const siteClicks = await (async () => {
       try {
         const rows = (await db.prepare("SELECT kind, channel, COUNT(*) AS n FROM site_click_log WHERE owner_id = ?1 AND client_id = ?2 AND created_at >= ?3 AND created_at <= ?4 GROUP BY kind, channel").bind(ownerId, clientId, `${period.start}T00:00:00.000Z`, `${period.end}T23:59:59.999Z`).all<{ kind: string; channel: string; n: number }>()).results || [];
-        if (!rows.length) return null;
+        if (!rows.length) {
+          // No taps logged by the site worker (only some sites log them): use the GA4 call / WhatsApp events instead.
+          const pages = ga4Pages?.pages || [];
+          if (!pages.length) return null;
+          const t = pages.reduce((a, p) => ({ wa: a.wa + p.whatsapp, waPaid: a.waPaid + p.paidWhatsapp, call: a.call + p.calls, callPaid: a.callPaid + p.paid.calls }), { wa: 0, waPaid: 0, call: 0, callPaid: 0 });
+          return { whatsapp: { ads: t.waPaid, website: t.wa - t.waPaid }, call: { ads: t.callPaid, website: t.call - t.callPaid }, source: "GA4 events" };
+        }
         const out = { whatsapp: { ads: 0, website: 0 }, call: { ads: 0, website: 0 } };
         for (const r of rows) { const k = r.kind === "call" ? "call" : r.kind === "whatsapp" ? "whatsapp" : ""; if (k) out[k][r.channel === "google_ads" ? "ads" : "website"] += Number(r.n) || 0; }
         return out;

@@ -6,7 +6,7 @@ import { loadCachedMarketingData, saveDailyMarketingSnapshot, type MarketingSnap
 
 type SyncClient = { id: string; name?: string; googleAdsAccountId?: string; metaAdsAccountId?: string; googleSearchConsoleAccountId?: string; googleAnalyticsAccountId?: string; googleBusinessProfileAccountId?: string; googleBusinessProfileLocationId?: string };
 type SyncCandidate = { clientId: string; clientName: string; service: MarketingSnapshotService; accountId: string; locationId?: string };
-type SyncEnv = { DB: D1Database; WINDSOR_API_KEY?: string; isGoogleAdsDirect?: (ownerId: string) => Promise<boolean>; readDirectGoogleAds?: (ownerId: string, accountId: string, window: { start: string; end: string }) => Promise<GoogleAdsMetricRow[]>; isMetaAdsDirect?: (ownerId: string) => Promise<boolean>; readDirectMetaAds?: (ownerId: string, accountId: string, window: { start: string; end: string }) => Promise<MetaAdsRow[]>; isSearchConsoleDirect?: (ownerId: string) => Promise<boolean>; readDirectSearchConsole?: (ownerId: string, accountId: string, window: { start: string; end: string }) => Promise<SearchConsoleRow[]>; isGoogleAnalyticsDirect?: (ownerId: string) => Promise<boolean>; readDirectGoogleAnalytics?: (ownerId: string, accountId: string, window: { start: string; end: string }) => Promise<{ totals: SearchConsoleRow[]; channels: SearchConsoleRow[] }> };
+type SyncEnv = { DB: D1Database; WINDSOR_API_KEY?: string; isGoogleAdsDirect?: (ownerId: string) => Promise<boolean>; readDirectGoogleAds?: (ownerId: string, accountId: string, window: { start: string; end: string }) => Promise<GoogleAdsMetricRow[]>; isMetaAdsDirect?: (ownerId: string) => Promise<boolean>; readDirectMetaAds?: (ownerId: string, accountId: string, window: { start: string; end: string }) => Promise<MetaAdsRow[]>; isSearchConsoleDirect?: (ownerId: string) => Promise<boolean>; readDirectSearchConsole?: (ownerId: string, accountId: string, window: { start: string; end: string }) => Promise<SearchConsoleRow[]>; isGoogleAnalyticsDirect?: (ownerId: string) => Promise<boolean>; readDirectGoogleAnalytics?: (ownerId: string, accountId: string, window: { start: string; end: string }) => Promise<{ totals: SearchConsoleRow[]; channels: SearchConsoleRow[] }>; readDirectBusinessProfile?: (ownerId: string, locationId: string, window: { start: string; end: string }) => Promise<BusinessProfileRow[] | null> };
 
 const SYNC_LIMIT_PER_TICK = 4;
 const SYNC_LEASE_MS = 15 * 60 * 1000;
@@ -128,10 +128,20 @@ async function snapshotCandidate(env: SyncEnv, ownerId: string, candidate: SyncC
     if (!locationId) throw new Error("The client’s Google Business Profile location is not mapped.");
     const window = googleAnalyticsDateWindow("last_30d", now);
     if (!window) throw new Error("Google Business Profile did not return a dated reporting window.");
-    const rows = await fetchRows(env.WINDSOR_API_KEY || "", "google_my_business", accountId, businessProfileFields, window.current, { ...common, key: JSON.stringify({ accountId, locationId, fields: businessProfileFields, start: window.current.start, end: window.current.end }) }) as BusinessProfileRow[];
+    // Windsor first (as before); if it fails or has no rows for this location, read Google directly
+    // through the OS's own Business Profile connection (Launchpad → Google Business Profile).
+    let windsorError: unknown = null;
+    let rows: BusinessProfileRow[] = [];
+    try { rows = env.WINDSOR_API_KEY ? (await fetchRows(env.WINDSOR_API_KEY || "", "google_my_business", accountId, businessProfileFields, window.current, { ...common, key: JSON.stringify({ accountId, locationId, fields: businessProfileFields, start: window.current.start, end: window.current.end }) }) as BusinessProfileRow[]) : []; } catch (e) { windsorError = e; }
+    let direct = false;
+    if (!summarizeBusinessProfileRows(rows, locationId).rows && env.readDirectBusinessProfile) {
+      const live = await env.readDirectBusinessProfile(ownerId, locationId, window.current).catch((e) => { if (!windsorError) windsorError = e; return null; });
+      if (live) { rows = live; direct = true; }
+    }
+    if (windsorError && !direct) throw windsorError;
     const current = summarizeBusinessProfileRows(rows, locationId);
     status = current.rows ? "connected" : "no_data";
-    payload = { current, locationId };
+    payload = direct ? { current, locationId, source: "Google Business Profile API · read-only" } : { current, locationId };
   } else {
     const window = googleAnalyticsDateWindow("last_30d", now);
     if (!window) throw new Error("GA4 did not return a dated reporting window.");

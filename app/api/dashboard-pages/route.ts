@@ -86,7 +86,7 @@ export async function GET(request: Request) {
       for (const r of events as Array<Record<string, unknown>>) {
         if (!r.pagePath || r.pagePath === "(not set)") continue;
         const name = String(r.eventName || ""), n = Number(r.eventCount) || 0, k = ch(r.sessionDefaultChannelGroup);
-        const bucket = /^(phone_click|click_to_call)$/.test(name) ? "calls" : /^(generate_lead|form_submit)$/.test(name) ? "leads" : name === "whatsapp_click" ? "whatsapp" : name === "email_click" ? "emails" : "";
+        const bucket = /^(phone_click|phone_call_click|click_to_call|click_call)$/.test(name) ? "calls" : name === "generate_lead" ? "leads" : /^(whatsapp_click|click_whatsapp)$/.test(name) ? "whatsapp" : /^(email_click|click_email)$/.test(name) ? "emails" : "";
         if (!bucket) continue;
         const g = get(pathKey(String(r.pagePath)));
         if (bucket === "calls" || bucket === "leads") { g[bucket].all += n; if (k !== "other") g[bucket][k] += n; }

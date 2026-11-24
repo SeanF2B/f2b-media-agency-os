@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { authorizeAdmin, authorizeAdminOrSubAccount, respond } from "@/lib/settings-auth";
+import { loadCachedMarketingData } from "@/lib/marketing-data-history";
 import { ensureContentTables, gbpConnection, listGooglePosts, syncGbpLocations } from "@/lib/content-publish";
 
 // Google Business Profile for the Content calendar: connection status, locations matched to clients, live posts.
@@ -7,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 async function clients() {
   const row = await env.DB!.prepare("SELECT data FROM workspace_documents WHERE id='f2b-agency'").first<{ data: string }>();
-  try { return (JSON.parse(row?.data || "{}").clients || []).map((c: any) => ({ id: String(c.id), name: String(c.name || ""), website: String(c.website || c.wordpressSiteUrl || ""), googleBusinessLocation: c.googleBusinessLocation })); } catch { return []; }
+  try { return (JSON.parse(row?.data || "{}").clients || []).map((c: any) => ({ id: String(c.id), name: String(c.name || ""), website: String(c.website || c.wordpressSiteUrl || ""), googleBusinessLocation: c.googleBusinessLocation || c.googleBusinessProfileLocationId })); } catch { return []; }
 }
 
 export async function GET(request: Request) {
@@ -18,7 +19,9 @@ export async function GET(request: Request) {
   const clientId = url.searchParams.get("clientId") || "";
   if (url.searchParams.get("view") === "posts") {
     if (!clientId || (auth.scope && !auth.scope.includes(clientId))) return respond({ error: "Choose a client." }, 400);
-    try { return respond(await listGooglePosts(auth.ownerId, clientId)); }
+    // Cached for 3 hours per client so the Dashboard stays light on Google calls and D1 reads.
+    if (!(await gbpConnection(auth.ownerId))) return respond({ connected: false, matched: false, posts: [] });
+    try { return respond((await loadCachedMarketingData({ db: env.DB! as never, ownerId: auth.ownerId, clientId, service: "Google Business Profile", key: "gbp-posts-v1", ttlMs: 3 * 3600_000 }, () => listGooglePosts(auth.ownerId, clientId))).data); }
     catch (e) { return respond({ connected: true, matched: true, posts: [], error: e instanceof Error ? e.message : "Google posts couldn't be read." }); }
   }
   if (auth.scope) return respond({ error: "Agency only." }, 403);

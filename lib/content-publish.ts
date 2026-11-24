@@ -118,7 +118,45 @@ export async function syncGbpLocations(ownerId: string, clients: Array<{ id: str
   return n;
 }
 async function locationFor(ownerId: string, clientId: string) {
+  // The location saved on the client record wins (a business can have several profiles, e.g. Ireland + Spain).
+  const mapped = await mappedLocation(clientId);
+  const byId = mapped ? await env.DB!.prepare("SELECT location, account, title FROM gbp_locations WHERE owner_id=?1 AND location=?2 LIMIT 1").bind(ownerId, mapped).first<{ location: string; account: string; title: string }>() : null;
+  if (byId) return byId;
   return env.DB!.prepare("SELECT location, account, title FROM gbp_locations WHERE owner_id=?1 AND client_id=?2 LIMIT 1").bind(ownerId, clientId).first<{ location: string; account: string; title: string }>();
+}
+async function mappedLocation(clientId: string) {
+  const row = await env.DB!.prepare("SELECT json_extract(j.value,'$.googleBusinessProfileLocationId') AS loc FROM workspace_documents w, json_each(w.data,'$.clients') j WHERE w.id='f2b-agency' AND json_extract(j.value,'$.id')=?1").bind(clientId).first<{ loc: string | null }>();
+  const loc = String(row?.loc || "").trim();
+  return loc ? (loc.startsWith("locations/") ? loc : `locations/${loc.replace(/\D/g, "")}`) : "";
+}
+/** Business Profile performance (impressions, calls, directions, website clicks) straight from Google, in the
+ *  same row shape the Windsor connector returns, so the daily sync can use it when Windsor has no data. */
+export async function readGbpPerformanceRows(ownerId: string, locationId: string, window: { start: string; end: string }) {
+  if (!(await gbpConnection(ownerId))) return null;
+  const token = await gbpToken(ownerId);
+  const id = locationId.replace(/^locations\//, "").replace(/\D/g, "");
+  const [sy, sm, sd] = window.start.split("-").map(Number), [ey, em, ed] = window.end.split("-").map(Number);
+  const metrics = ["BUSINESS_IMPRESSIONS_DESKTOP_MAPS", "BUSINESS_IMPRESSIONS_DESKTOP_SEARCH", "BUSINESS_IMPRESSIONS_MOBILE_MAPS", "BUSINESS_IMPRESSIONS_MOBILE_SEARCH", "CALL_CLICKS", "BUSINESS_DIRECTION_REQUESTS", "WEBSITE_CLICKS"];
+  const q = new URLSearchParams();
+  for (const m of metrics) q.append("dailyMetrics", m);
+  q.set("dailyRange.start_date.year", String(sy)); q.set("dailyRange.start_date.month", String(sm)); q.set("dailyRange.start_date.day", String(sd));
+  q.set("dailyRange.end_date.year", String(ey)); q.set("dailyRange.end_date.month", String(em)); q.set("dailyRange.end_date.day", String(ed));
+  type Series = { dailyMetric?: string; timeSeries?: { datedValues?: Array<{ date?: { year: number; month: number; day: number }; value?: string }> } };
+  const r = await gapi<{ multiDailyMetricTimeSeries?: Array<{ dailyMetricTimeSeries?: Series[] }> }>(`https://businessprofileperformance.googleapis.com/v1/locations/${id}:fetchMultiDailyMetricsTimeSeries?${q}`, token);
+  const byDate = new Map<string, Record<string, unknown>>();
+  const title = (await env.DB!.prepare("SELECT title FROM gbp_locations WHERE owner_id=?1 AND location=?2").bind(ownerId, `locations/${id}`).first<{ title: string }>())?.title || "";
+  for (const group of r.multiDailyMetricTimeSeries || []) for (const s of group.dailyMetricTimeSeries || []) for (const v of s.timeSeries?.datedValues || []) {
+    if (!v.date) continue;
+    const date = `${v.date.year}-${String(v.date.month).padStart(2, "0")}-${String(v.date.day).padStart(2, "0")}`;
+    const row = byDate.get(date) || { location_id: `locations/${id}`, location_title: title, date, impressions: 0, call_clicks: 0, direction_requests: 0, website_clicks: 0 };
+    const n = Number(v.value || 0) || 0, m = String(s.dailyMetric || "");
+    if (m.startsWith("BUSINESS_IMPRESSIONS")) row.impressions = Number(row.impressions) + n;
+    else if (m === "CALL_CLICKS") row.call_clicks = Number(row.call_clicks) + n;
+    else if (m === "BUSINESS_DIRECTION_REQUESTS") row.direction_requests = Number(row.direction_requests) + n;
+    else if (m === "WEBSITE_CLICKS") row.website_clicks = Number(row.website_clicks) + n;
+    byDate.set(date, row);
+  }
+  return [...byDate.values()];
 }
 async function postGoogle(ownerId: string, clientId: string, caption: string, images: string[]) {
   const loc = await locationFor(ownerId, clientId);
