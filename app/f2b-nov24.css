@@ -267,3 +267,18 @@ html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs.workflow-revi
 html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs.workflow-review-tabs > button[aria-selected="true"] > span:last-child { background: rgba(255,255,255,.28) !important; color: #fff !important; }
 html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs.workflow-review-tabs > button.ai-approval-tab.has-pending:not(.selected) > span:last-child { background: #f59e0b !important; color: #fff !important; }
 html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs.workflow-review-tabs > button:not(.selected):not([aria-selected="true"]) { background: transparent !important; }
+
+/* Scheduling → New appointment: customer search under the Name field */
+.sch-contact-search{position:relative}
+.sch-contact-search input{width:100%}
+.sch-contact-hits{position:absolute;z-index:60;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:#fff;border:1px solid rgba(15,23,42,.12);border-radius:12px;box-shadow:0 12px 28px rgba(15,23,42,.14);max-height:260px;overflow-y:auto}
+.sch-contact-hits li{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:8px;cursor:pointer;color:#111}
+.sch-contact-hits li small{color:#64748b;font-size:12px}
+.sch-contact-hits li:hover,.sch-contact-hits li.on{background:color-mix(in srgb,var(--secondary,#e2e8f0) 22%,#fff)}
+
+/* Section tabs on desktop: the short phone label ("Home", "Bookings", "Team"…) must never show as a tag beside the full label.
+   (A generic count-pill rule was styling it as a badge.) Phones still swap to the short label below 641px. */
+@media (min-width: 641px) {
+  html body .app-shell:not(#_a):not(#_b):not(#_c) .page-content [class*="-tabs"] > button > .lbl-short { display: none !important; }
+}
+html body .app-shell:not(#_a):not(#_b):not(#_c) .page-content [class*="-tabs"] > button > .lbl-short { background: transparent !important; border-radius: 0 !important; min-width: 0 !important; padding: 0 !important; font-weight: inherit !important; color: inherit !important; }

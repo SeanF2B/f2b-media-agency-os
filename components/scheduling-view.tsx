@@ -632,7 +632,7 @@ function NewAppointment({ data, scope, initial, onClose, onSaved, onCalendarsCha
     {err && <div className="iv-error" role="alert">{err}</div>}
     <h3 className="sch-h3">1 · Who's it for?</h3>
     <div className="iv-grid">
-      <Field label="Name"><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} autoFocus placeholder="Customer name" /></Field>
+      <Field label="Name"><ContactSearch scope={scope} value={form.name} onChange={(name) => setForm({ ...form, name })} onPick={(c) => setForm({ ...form, name: c.name || form.name, phone: c.phone || form.phone, email: c.email || form.email })} /></Field>
       <Field label="Phone"><input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} maxLength={40} /></Field>
       <Field label="Email"><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} maxLength={160} /></Field>
     </div>
@@ -1850,5 +1850,31 @@ function PayrollEmployerForm({ value, business, onSave }: { value: PayrollEmploy
       <label>Email<input type="email" value={form.email} maxLength={120} onChange={(e) => set("email", e.target.value)} /></label>
     </div>
     <div className="ps-actions"><span className="bt-status" role="status">{msg}</span><span style={{ flex: 1 }} /><button type="button" className="primary-button" onClick={async () => { try { await onSave(form); setMsg("Saved."); } catch (e) { setMsg(errText(e, "Couldn't save.")); } }}>Save employer details</button></div>
+  </div>;
+}
+
+// Name field that searches the account's CRM contacts as you type; picking one fills phone and email too.
+type ContactHit = { id: string; name: string; phone: string; email: string };
+function ContactSearch({ scope, value, onChange, onPick }: { scope: string; value: string; onChange: (v: string) => void; onPick: (c: ContactHit) => void }) {
+  const [hits, setHits] = useState<ContactHit[]>([]);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const picked = useRef("");
+  useEffect(() => {
+    const q = value.trim();
+    if (q.length < 2 || q === picked.current) { setHits([]); return; }
+    let live = true;
+    const t = setTimeout(() => { api<{ contacts: ContactHit[] }>(scope, undefined, `&view=contactSearch&q=${encodeURIComponent(q)}`).then((r) => { if (live) { setHits(r.contacts || []); setActive(-1); } }).catch(() => { if (live) setHits([]); }); }, 220);
+    return () => { live = false; clearTimeout(t); };
+  }, [value, scope]);
+  const pick = (c: ContactHit) => { picked.current = c.name; onPick(c); setHits([]); setOpen(false); };
+  const show = open && hits.length > 0;
+  return <div className="sch-contact-search">
+    <input value={value} maxLength={120} autoFocus autoComplete="off" placeholder="Search contacts or type a new name" role="combobox" aria-expanded={show} aria-autocomplete="list"
+      onChange={(e) => { picked.current = ""; onChange(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+      onKeyDown={(e) => { if (!show) return; if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(hits.length - 1, a + 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); } else if (e.key === "Enter" && active >= 0) { e.preventDefault(); pick(hits[active]); } else if (e.key === "Escape") setOpen(false); }} />
+    {show && <ul className="sch-contact-hits" role="listbox">{hits.map((c, i) => <li key={c.id} role="option" aria-selected={i === active} className={i === active ? "on" : ""} onMouseDown={(e) => { e.preventDefault(); pick(c); }}>
+      <b>{c.name || c.email || c.phone}</b><small>{[c.phone, c.email].filter(Boolean).join(" · ") || "No phone or email saved"}</small>
+    </li>)}</ul>}
   </div>;
 }

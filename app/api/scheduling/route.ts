@@ -90,6 +90,15 @@ export async function GET(request: Request) {
       const { clientStripeStatus } = await import("@/lib/scheduling/client-stripe");
       return json(await clientStripeStatus(ctx.ws.ownerId, ctx.scope));
     }
+    if (view === "contactSearch") {
+      // New appointment: find an existing CRM contact in this account to fill name / phone / email.
+      const q = str(url.searchParams.get("q"), 60).trim().toLowerCase();
+      if (q.length < 2) return json({ contacts: [] });
+      const like = `%${q.replace(/[%_]/g, "")}%`, digits = q.replace(/\D/g, "");
+      const rows = (await db.prepare(`SELECT id, first_name, last_name, phone, email, client_id FROM crm_contacts WHERE owner_id = ?1 AND (?2 = '*' OR client_id = ?2) AND (lower(first_name || ' ' || last_name) LIKE ?3 OR lower(email) LIKE ?3${digits.length >= 4 ? " OR replace(replace(replace(phone,' ',''),'-',''),'+','') LIKE ?4" : ""}) ORDER BY updated_at DESC LIMIT 8`)
+        .bind(ctx.ws.ownerId, ctx.scope ?? "*", like, `%${digits}%`).all<{ id: string; first_name: string; last_name: string; phone: string; email: string; client_id: string | null }>().catch(() => ({ results: [] }))).results || [];
+      return json({ contacts: rows.map((r) => ({ id: r.id, name: `${r.first_name || ""} ${r.last_name || ""}`.trim(), phone: r.phone || "", email: r.email || "" })).filter((c) => c.name || c.email || c.phone) });
+    }
     if (view === "calendars") return json({ calendars: (await listCalendars(db, ctx.ws.ownerId, ctx.scope)).map((c) => ({ id: c.id, name: c.name, clientId: c.clientId })) });
     if (view === "slots") {
       const cal = await getCalendar(db, ctx.ws.ownerId, str(url.searchParams.get("calendarId"), 80));
