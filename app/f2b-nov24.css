@@ -335,3 +335,6 @@ html body .app-shell:not(#_a):not(#_b):not(#_c) .page-content [class*="-tabs"] >
     bottom: var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 136px)) !important;
   }
 }
+
+/* Leads pipeline (24 Nov): picking up a card leaves no faded copy behind — only the lifted card shows. */
+html body .app-shell:not(#_a):not(#_b) .crm-opportunity.is-dragging { opacity: 0 !important; visibility: hidden !important; transform: none !important; }
