@@ -881,11 +881,13 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .crm-card b{font-size:1.25cqw}.crm-card i{font-style:normal;font-size:1.05cqw;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crm-card em{font-style:normal;font-size:1.15cqw;font-weight:800;color:#15803d}
 .bot-phone{position:relative;flex:none;width:230u}
 /* our real app (/f/demo) inside the device frames, scaled to fit */
-.osf{position:absolute;top:0;left:0;border:0;transform-origin:0 0;pointer-events:none;background:#f4f5f8}.osf-d{width:1440px;height:900px}.osf-m{width:390px;height:844px;top:58u}
+.osf{position:absolute;top:0;left:0;border:0;transform-origin:0 0;pointer-events:none;background:#f4f5f8}.osf-d{width:1440px;height:900px}.phone-screen{container-type:inline-size}
+.phone{container-type:inline-size}.phone>.notch{top:4.2cqw;width:29cqw;height:8.4cqw;border-radius:5cqw;z-index:5}
+.osf-m{width:390px;height:844px;top:13cqw}
 .phone-screen:has(.osf-m),.phone-screen:has(.site-slot){background:#0b0d12}
-.phone-screen:has(.osf-m)::before,.phone-screen:has(.site-slot)::before{content:"9:41";position:absolute;top:26u;left:30u;color:#fff;font-weight:700;font-size:14u;z-index:4;letter-spacing:.01em}
-.phone-screen:has(.osf-m)::after,.phone-screen:has(.site-slot)::after{content:"";position:absolute;top:30u;right:30u;width:40u;height:11u;z-index:4;background:linear-gradient(90deg,#fff 0 6u,transparent 6u 9u,#fff 9u 15u,transparent 15u 18u,#fff 18u 24u,transparent 24u 28u,#fff 28u 40u);border-radius:2u;opacity:.95}
-.phone-screen .site-slot{inset:58u 0 0 0!important}.phone-screen:has(.osf-m){background:#000}
+.phone-screen:has(.osf-m)::before,.phone-screen:has(.site-slot)::before{content:"9:41";position:absolute;top:4.6cqw;left:9cqw;color:#fff;font-weight:600;font-size:3.6cqw;line-height:1;z-index:4}
+.phone-screen:has(.osf-m)::after,.phone-screen:has(.site-slot)::after{content:"";position:absolute;top:4.9cqw;right:8cqw;width:6.2cqw;height:2.8cqw;border:.35cqw solid rgba(255,255,255,.9);border-radius:.8cqw;z-index:4;background:linear-gradient(90deg,#fff 0 72%,transparent 72%) content-box;padding:.3cqw;box-sizing:border-box}
+.phone-screen .site-slot{inset:13cqw 0 0 0!important}.phone-screen:has(.osf-m){background:#000}
 
 .bot{height:100%;background:#f5f7fb;display:flex;flex-direction:column;gap:8u;padding:0 10u}
 .bot-top{display:flex;align-items:center;gap:8u;margin:0 -10u 4u;padding:48u 12u 10u;background:#fff;border-bottom:1px solid #e6e9ef}
