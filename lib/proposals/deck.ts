@@ -6,7 +6,7 @@
 
 import { SERVICE_CATALOGUE, catalogueByKey, type CatalogueService } from "./catalogue";
 
-export type SlideKind = "aiteam" | "books" | "cover" | "goal" | "audience" | "findings" | "service" | "examples" | "cycle" | "dashboard" | "implementation" | "timeline" | "expect" | "investment" | "addons" | "closing";
+export type SlideKind = "aiteam" | "books" | "pipeline" | "marketing" | "cover" | "goal" | "audience" | "findings" | "service" | "examples" | "cycle" | "dashboard" | "implementation" | "timeline" | "expect" | "investment" | "addons" | "closing";
 export type Slide = { id: string; kind: SlideKind; hidden?: boolean; data: Record<string, any> };
 export type ProposalDeck = { version: 1; accent: string; slides: Slide[] };
 
@@ -50,6 +50,8 @@ export const SLIDE_KINDS: Array<{ kind: SlideKind; label: string; hint: string }
   { kind: "service", label: "Service", hint: "One service with a branded example" },
   { kind: "timeline", label: "Project timeline", hint: "Month-by-month roadmap" },
   { kind: "dashboard", label: "CRM & AI assistant", hint: "Their CRM dashboard, pipeline and AI bot" },
+  { kind: "pipeline", label: "Leads & sources", hint: "Opportunity value by stage, recent enquiries and where leads come from" },
+  { kind: "marketing", label: "Marketing results", hint: "Overall results, organic, Google Ads and email marketing" },
   { kind: "books", label: "Books, invoicing & payslips", hint: "Invoices, income & expenses, tax estimate and payslips" },
   { kind: "aiteam", label: "Your AI team", hint: "Telegram briefing bot, CRM assistant and Conversation AI" },
   { kind: "investment", label: "Investment", hint: "Pricing summary" },
@@ -176,6 +178,8 @@ export function buildDeck(input: {
   const captions = ["In this stage we will be working together closely", "Launch — testing & optimising", "Starting to see an increase in enquiries", "Organic growth supports paid campaigns with a steady flow of enquiries"];
   add("timeline", { heading: "Project Timeline", steps: months.map((month, index) => ({ month, caption: first(ai.timeline?.[index]?.caption || "", captions[index]) })) });
   add("dashboard", { heading: "Your CRM & AI Assistant", cardTitle: "One place for every lead", cardBody: `Every call, form and message lands in one simple app with the ${name} logo. Our AI assistant replies straight away and answers questions day or night, and anything it wants to send, like a booking link, waits for your OK in AI approvals.`, bullets: ["See every enquiry in one place", "AI replies, you approve", "Calls, forms & WhatsApp together", "Simple monthly results"], labels: ["Lead Count", "Ad Spend", "Pipeline"] });
+  add("pipeline", pipelineData(name));
+  if (!coreServices.some((item) => item.key === "crm")) add("marketing", marketingData());
   add("books", booksData(name));
   add("aiteam", aiTeamData(name));
   const setup = core.reduce((sum, item) => sum + item.setupFee, 0);
@@ -270,6 +274,24 @@ export function renumberPhases(deck: ProposalDeck): ProposalDeck {
   });
   return { ...deck, slides };
 }
+/** "Leads & sources" slide: the sales pipeline section of the dashboard. */
+export function pipelineData(name: string) {
+  return {
+    heading: "Every Lead, Every Source",
+    cardTitle: "See what every lead is worth",
+    cardBody: `Every enquiry${name ? ` for ${name}` : ""} lands on your pipeline with its value and where it came from: your website, Google, Instagram, WhatsApp, ChatGPT or a referral. You see at a glance what's open, what's booked and what's won.`,
+    bullets: ["Value of every lead and stage", "Where each lead came from", "Which channels win the most work", "Open, booked and won at a glance"],
+  };
+}
+/** "Marketing results" slide: the marketing section of the dashboard. */
+export function marketingData() {
+  return {
+    heading: "See What Your Marketing Brings In",
+    cardTitle: "Know what's working",
+    cardBody: "One screen shows what you spent, how many leads came in, what they're worth and what you won back, across Google, your website, social and email marketing. No spreadsheets, no guesswork.",
+    bullets: ["Spend, leads and revenue together", "Google search, Maps and Ads", "Email marketing results", "Your return on every channel"],
+  };
+}
 /** "Books, Invoicing & Payslips" slide: the money side of the OS. */
 export function booksData(name: string) {
   return {
@@ -326,6 +348,8 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
   const crmIndex = slides.findIndex((slide) => slide.kind === "dashboard");
   if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "aiteam")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "aiteam", hidden: false, data: aiTeamData("") });
   if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "books")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "books", hidden: false, data: booksData("") });
+  if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "marketing") && !slides.some((slide) => slide.kind === "service" && slide.data.serviceKey === "crm")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "marketing", hidden: false, data: marketingData() });
+  if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "pipeline")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "pipeline", hidden: false, data: pipelineData("") });
   // GEO and AEO are one service now: old AEO slides go, and the GEO slide takes the combined name.
   const merged = current.get("geo");
   for (let i = slides.length - 1; i >= 0; i--) {

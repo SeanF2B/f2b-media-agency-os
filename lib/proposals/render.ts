@@ -179,7 +179,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
       case "email": return `<div class="duo a d2">${phone(`<div class="mail"><div class="mail-head">${logoMark()}</div><h4>${esc(slide.data.cardTitle || "Your latest news")}</h4>${photo(slide, "images.0", photoAt(0), "mail-img")}<p></p><p></p><span class="mail-btn">Book a consultation</span><div class="mail-cards">${[1, 2].map((index) => `<span>${photo(slide, `images.${index}`, photoAt(index))}<b>${esc(tc(services[index - 1] || (index === 1 ? "Latest work" : "Customer stories")))}</b></span>`).join("")}</div></div>`, "solo")}</div>`;
       case "whatsapp": return `<div class="feed a d2">${phone(`<div class="chatui"><div class="chat-top"><i class="ad-av">${logoMark()}</i>${esc(name)}</div><p class="in">Hi, how much would ${esc((services[0] || "a job").toLowerCase())} cost?</p><p class="out">Hi! Happy to help 😊 It depends on the size of the job. Can I grab a few details and get you a proper quote?</p><p class="in">Perfect, thanks</p><p class="out">Great — I can do Thursday 10am or Friday 2pm for a quick visit?</p></div>`, "sm")}<div class="wa-side"><div class="sd-card"><div class="sd-h">${icon("spark")}<b>Learns to sound like you</b></div><p class="wa-note">Trained on your past WhatsApp conversations: your prices, tone and answers.</p><div class="wa-learn"><span>Your tone</span><i style="--w:92%"></i><span>Prices &amp; FAQs</span><i style="--w:86%"></i></div></div><div class="sd-card wa-approve"><div class="sd-h">${icon("check")}<b>Waiting for your OK</b></div><div class="wa-req"><span>${icon("mail")}Send invoice · €450</span><span>${icon("clock")}Send booking link</span></div><div class="wa-btns"><em class="ok">Approve</em><em>Edit</em></div><small>Never sends an invoice or booking link without your approval.</small></div></div></div>`;
       case "calls": return `<div class="feed a d2">${phone(`<div class="callui"><small>AI receptionist</small><span class="call-av call-bot">${botMark()}</span><b>${esc(name)}</b><em>On a call · 01:24</em><div class="wave">${[30, 60, 90, 50, 80, 40, 70, 95, 55, 35, 65, 45].map((h) => `<i style="height:${h}%"></i>`).join("")}</div><p>"Thursday at 10 works — I'll pop that in for you now."</p><span class="call-end">${icon("phone")}</span></div>`, "sm")}<span class="arrow">→</span><div class="sd-card call-card"><div class="sd-h">${icon("phone")}<b>New lead from a call</b><em>2 min ago</em></div><div class="call-row"><span>Caller</span><b>Mary O'Brien</b></div><div class="call-row"><span>Wants</span><b>${esc(tc(services[0] || "A quote"))}</b></div><div class="call-row"><span>Suggested</span><b>Thu 10:00 · awaiting your OK</b></div><div class="call-rec">${icon("phone")}<i></i><small>Recording · 3:12</small></div><p class="wa-note">Summary and recording saved to the CRM. Missed calls get an instant text back.</p></div></div>`;
-      case "dashboard": return crmGraphic();
+      case "dashboard": return marketingGraphic();
       case "handover": return `<div class="hand a d2">
         <div class="hand-flow"><div class="hand-card old"><small>Today</small><b>${esc(domain)}</b><span>Current setup</span></div>
           <div class="hand-arrow"><i></i><i></i><i></i><em>${icon("repeat")}</em></div>
@@ -234,50 +234,80 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   /** Currency symbol used in the CRM/Books mock-ups (follows the prices in the deck). */
   const cur = (() => { const raw = JSON.stringify(deck.slides); return raw.includes("£") ? "£" : raw.includes("$") ? "$" : "€"; })();
   const m = (value: number) => `${cur}${value.toLocaleString("en-IE")}`;
-  /** The real OS top bar: glass bar, the client's logo, floating pill nav with icon above label. */
-  const osBar = (active: string) => `<div class="os-bar"><span class="os-logo">${logoMark()}</span><span class="os-nav">${([["Dashboard", "grid"], ["Leads", "users"], ["Scheduling", "calendar"], ["Content", "image"], ["Books", "book"]] as Array<[string, string]>).map(([label, ico]) => `<i class="${label === active ? "act" : ""}">${icon(ico)}<em>${label}</em></i>`).join("")}</span><span class="os-right"><span class="os-ai">${botMark()}</span><span class="os-me"></span></span></div>`;
-  /** Mobile web app: header with logo, content, and the bottom bar. */
-  const osMobile = (inner: string, active: string) => `<div class="osm"><div class="osm-top"><span class="os-logo">${logoMark()}</span><span class="osm-ai">${botMark()}</span></div><div class="osm-body">${inner}</div><div class="osm-tabs">${([["Home", "grid"], ["Leads", "users"], ["Calendar", "calendar"], ["Books", "book"], ["Menu", "menu"]] as Array<[string, string]>).map(([label, ico]) => `<i class="${label === active ? "act" : ""}">${icon(ico)}<em>${label}</em></i>`).join("")}</div></div>`;
+  const svcAt = (i: number) => tc(services[i % Math.max(services.length, 1)] || ["New enquiry", "Quote request", "Consultation"][i % 3]);
+  const STAFF = ["Ciara", "Darren", "Aoife"];
+  const PEOPLE = ["Aoife Brennan", "Jade Murphy", "Ciarán Doyle", "Megan Walsh", "Niamh Kelly", "Conor Byrne"];
+  const avatar = (who: string, i: number) => `<span class="os-av" style="--h:${(i * 67) % 360}">${esc(who.charAt(0))}</span>`;
+  const sourceIcon = (src: string) => ({ "Website form": "globe", "Google Ads": "search", "Google search": "search", Instagram: "social", WhatsApp: "chat", ChatGPT: "spark", "Google Business": "pin", Referral: "share", Email: "mail" } as Record<string, string>)[src] || "globe";
+  /** The real OS desktop: dark side menu with the client's logo, black top bar with the account picker. */
+  const osShell = (active: string, inner: string) => `<div class="crm os"><div class="os-side"><span class="os-side-logo">${logoMark()}</span>
+    <span class="os-side-nav">${([["Dashboard", "grid"], ["Leads", "chat"], ["Scheduling", "calendar"], ["Content", "image"], ["Tasks", "check"], ["Books", "book"]] as Array<[string, string]>).map(([label, ico]) => `<i class="${label === active ? "act" : ""}">${icon(ico)}<em>${label}</em></i>`).join("")}</span>
+    <span class="os-side-nav low">${([["Team", "users"], ["Settings", "gear"], ["Launchpad", "cursor"]] as Array<[string, string]>).map(([label, ico]) => `<i>${icon(ico)}<em>${label}</em></i>`).join("")}</span></div>
+    <div class="os-wrap"><div class="os-top"><span class="os-pick">${esc(name)} ▾</span><span class="os-top-r"><span class="os-month">${icon("calendar")} This month</span>${["clock", "users", "cursor", "gear"].map((ico) => `<i>${icon(ico)}</i>`).join("")}<span class="os-me"></span></span></div>
+    <div class="os-page">${inner}</div></div></div>`;
+  /** The real OS on a phone: black top bar, cards, floating dark bottom bar. */
+  const osMobile = (inner: string, active: string) => `<div class="osm"><div class="osm-top"><span class="osm-logo">${logoMark()}</span><span class="os-pick">${esc(name)} ▾</span><i class="osm-burger">${icon("menu")}</i></div><div class="osm-body">${inner}</div><div class="osm-tabs">${([["Dashboard", "grid"], ["Leads", "chat"], ["Scheduling", "calendar"], ["Tasks", "check"], ["Books", "book"]] as Array<[string, string]>).map(([label, ico]) => `<i class="${label === active ? "act" : ""}">${icon(ico)}</i>`).join("")}</div></div>`;
+  const statusCards = () => ([["AI approvals", "2 waiting on you", "2", "waiting", "spark"], ["Team approvals", "All done", "✓", "clear", "users"], ["Appointment updates", "All marked", "✓", "clear", "calendar"]] as Array<[string, string, string, string, string]>)
+    .map(([label, sub, count, tone, ico]) => `<span class="os-status ${tone}"><i>${icon(ico)}</i><span><b>${label}</b><small>${sub}</small></span><em>${count}</em></span>`).join("");
+  const sectionHead = (eyebrow: string, title: string, admin = false) => `<div class="os-sec-h"><small>${eyebrow}</small><b>${title}${admin ? `<s class="os-admin">ADMIN</s>` : ""}</b></div>`;
+  const approvalHeld = () => `<div class="osm-held"><small>${icon("spark")} AI wants to send · needs your OK</small><p>Lovely! Here's your booking link to confirm Thursday 10am.</p><span class="os-appr-b"><u>Approve</u><s>Edit</s></span></div>`;
+
+  /** Dashboard: greeting, status cards, quick actions and the appointments calendar. */
   const crmGraphic = () => {
-    const svc = (i: number) => tc(services[i % Math.max(services.length, 1)] || ["New enquiry", "Quote request", "Consultation"][i % 3]);
-    const cols: Array<[string, Array<[string, string, string]>]> = [
-      ["New lead", [["Sarah M.", svc(0), m(850)], ["Tom K.", svc(1), m(1200)], ["Aoife R.", svc(2), m(640)]]],
-      ["Contacted", [["James B.", svc(1), m(2400)], ["Niamh O.", svc(0), m(950)]]],
-      ["Quote sent", [["Mark D.", svc(2), m(3100)], ["Lisa F.", svc(0), m(1750)]]],
-      ["Won", [["Ciara H.", svc(1), m(4200)]]],
-    ];
-    const stageTotal = (cards: Array<[string, string, string]>) => m(cards.reduce((sum, card) => sum + Number(card[2].replace(/\D/g, "")), 0));
-    const status = ([["AI approvals", "2 waiting on you", "2", "waiting", "spark"], ["Team approvals", "All done", "✓", "clear", "users"], ["Appointment updates", "All marked", "✓", "clear", "calendar"]] as Array<[string, string, string, string, string]>)
-      .map(([label, sub, count, tone, ico]) => `<span class="os-status ${tone}"><i>${icon(ico)}</i><span><b>${label}</b><small>${sub}</small></span><em>${count}</em></span>`).join("");
-    const approvals = [
-      ["WhatsApp reply", "Sarah M.", `Booking link for ${svc(0).toLowerCase()} · Thu 10am`, "chat"],
-      ["Review reply", "Google review", "Thanks so much Tom, great to hear…", "star"],
-    ].map(([kind, who, what, ico]) => `<span class="os-appr"><span class="os-appr-h"><i>${icon(ico)}</i><b>${kind}</b><small>${who}</small></span><p>${esc(what)}</p><span class="os-appr-b"><u>Approve</u><s>Edit</s></span></span>`).join("");
-    return `<div class="crmwrap a d2">${desktop(`<div class="crm os">${osBar("Dashboard")}
-      <div class="os-statuses">${status}</div>
-      <div class="crm-kpis">${[["New leads", "24"], ["Pipeline", m(18450)], ["Booked", "9"], ["Won this month", m(7200)]].map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join("")}</div>
-      <div class="os-main"><div class="crm-pipe">${cols.map(([title, cards]) => `<div class="crm-col"><small>${title}<em>${cards.length}</em></small><strong class="crm-total">${stageTotal(cards)}</strong>${cards.map(([who, what, val]) => `<span class="crm-card"><b>${who}</b><i>${esc(what)}</i><em>${val}</em></span>`).join("")}</div>`).join("")}</div>
-      <div class="os-apprs"><small class="os-apprs-h">${icon("spark")} AI approvals <em>2</em></small>${approvals}</div></div></div>`, "crm-mac")}
-      ${phone(osMobile(`<div class="osm-chat"><small class="osm-who"><b>Sarah M.</b> · WhatsApp</small>
-        <p class="in">Hi, do you do ${esc((services[0] || "your services").toLowerCase())}${area ? ` in ${esc(area)}` : ""}? Could someone come Thursday?</p>
-        <p class="out">Yes, we do! ${area ? `We cover all of ${esc(area)}. ` : ""}I have Thursday at 10am — shall I book you in?</p>
-        <p class="in">Thursday 10am please</p>
-        <div class="osm-held"><small>${icon("spark")} AI wants to send · needs your OK</small><p>Lovely! Here's your booking link to confirm Thursday 10am.</p><span class="os-appr-b"><u>Approve</u><s>Edit</s></span></div></div>`, "Leads"), "bot-phone")}</div>`;
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const cell = (day: number, i: number) => { const count = i % 7 === 6 ? 0 : [2, 2, 1, 3, 2, 1][i % 6]; return `<span class="os-day${day === 24 ? " today" : ""}"><b>${day}</b>${Array.from({ length: Math.min(count, 2) }, (_, k) => `<i class="t${(i + k) % 4}">${["10:30", "13:00", "15:30"][k]} ${esc(PEOPLE[(i + k) % PEOPLE.length].split(" ")[0])}</i>`).join("")}</span>`; };
+    const desk = osShell("Dashboard", `<small class="os-date">TUESDAY, 24 NOVEMBER</small><b class="os-hello">Good morning, ${esc(name)}</b>
+      <div class="os-statuses">${statusCards()}</div>
+      <div class="os-quick">${([["View leads", "users"], ["Conversations", "chat"], ["New appointment", "calendar"], ["Content calendar", "image"], ["Open books", "book"]] as Array<[string, string]>).map(([label, ico]) => `<span><i>${icon(ico)}</i>${label}</span>`).join("")}</div>
+      <div class="os-card">${sectionHead("APPOINTMENTS", "November 2026")}<div class="os-mini">${[["Today", "4"], ["Next 7 days", "15"], ["This month", "58"], ["Show-up rate", "90%"]].map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join("")}</div>
+      <div class="os-cal">${days.map((day) => `<small>${day}</small>`).join("")}${Array.from({ length: 14 }, (_, i) => cell(16 + i > 30 ? i - 14 : 16 + i, i)).join("")}</div></div>`);
+    const mob = osMobile(`<div class="osm-chat"><small class="osm-who"><b>Sarah M.</b> · WhatsApp</small>
+        <p class="in">Hi, do you do ${esc((services[0] || "your services").toLowerCase())}${area ? ` in ${esc(area)}` : ""}? Could someone fit me in Thursday?</p>
+        <p class="out">Yes, we do! I have Thursday at 10am — shall I book you in?</p>
+        <p class="in">Thursday 10am please</p>${approvalHeld()}</div>`, "Leads");
+    return `<div class="crmwrap a d2">${desktop(desk, "crm-mac")}${phone(mob, "bot-phone")}</div>`;
   };
-  /** Books: invoicing, income & expenses with the yearly tax estimate, and payslips. */
+
+  /** Sales pipeline: opportunity value by stage, recent enquiries with their source, and leads by source. */
+  const pipelineGraphic = () => {
+    const stages: Array<[string, number, number]> = [["New lead", 7, 1568], ["Contacted", 5, 1288], ["Qualified", 4, 1165], ["Quote sent", 3, 974], ["Booked", 3, 1075], ["Won", 6, 1680]];
+    const recent = PEOPLE.slice(0, 4).map((who, i) => [who, svcAt(i), ["Website form", "Google Ads", "Instagram", "WhatsApp", "Google Business"][i], m([168, 280, 392, 168, 280][i]), stages[i][0], `${24 - i} Nov`]);
+    const sources: Array<[string, number, number, string]> = [["Website form", 9, 2520, "33%"], ["Google Ads", 8, 2240, "25%"], ["Google search", 6, 1680, "33%"], ["Instagram", 5, 1400, "20%"], ["ChatGPT", 4, 1120, "25%"]];
+    const desk = osShell("Dashboard", `<div class="os-card grow">${sectionHead("SALES PIPELINE", "Opportunity value", true)}
+      <div class="os-two">${[["Open opportunities", m(6070), "22 deals"], ["Won opportunities", m(1680), "6 deals"]].map(([k, v, s]) => `<span><small>${k}</small><b>${v} <em>${s}</em></b></span>`).join("")}</div>
+      <div class="os-chev">${stages.map(([label, count, value], i) => `<span class="c${i}"><b>${count}</b><small>${label}</small><em>${m(value)}</em></span>`).join("")}</div>
+      <small class="os-sub">Recent enquiries</small><div class="os-rows">${recent.map(([who, what, src, val, stage, date], i) => `<span class="os-row">${avatar(who, i)}<span class="os-who"><b>${esc(who)}</b><i>${esc(what)}</i></span><span class="os-src">${icon(sourceIcon(src))}${src}</span><b>${val}</b><s class="os-chip">${stage}</s><small>${date}</small></span>`).join("")}</div>
+      <small class="os-sub">Leads by source</small><div class="os-bars">${sources.map(([src, leads, value, rate]) => `<span class="os-bar" style="--w:${(leads / 9) * 100}%"><span>${icon(sourceIcon(src))}${src}</span><b>${leads}</b><b>${m(value)}</b><b>${rate}</b></span>`).join("")}</div></div>`);
+    const mob = osMobile(`<div class="osm-card">${sectionHead("SALES PIPELINE", "Opportunity value", true)}<div class="osm-chev">${stages.slice(0, 6).map(([label, count, value], i) => `<span class="c${i}"><b>${count}</b><small>${label}</small><em>${m(value)}</em></span>`).join("")}</div></div>
+      <div class="osm-card">${sectionHead("RECENT ENQUIRIES", "")}${recent.map(([who, what, src, val], i) => `<span class="osm-lead">${avatar(who, i)}<span><b>${esc(who)}</b><i>${icon(sourceIcon(src))}${src}</i></span><em>${val}</em></span>`).join("")}</div>`, "Dashboard");
+    return `<div class="crmwrap a d2">${desktop(desk, "crm-mac")}${phone(mob, "bot-phone")}</div>`;
+  };
+
+  /** Marketing: the overall picture plus organic, Google Ads and email marketing. */
+  const marketingGraphic = () => {
+    const overall: Array<[string, string, string]> = [["Leads", "47", "g"], ["Lead value", m(31200), ""], ["Conversions", "130", ""], ["Clicks", "1,654", ""], ["Ad spend", m(1364), "r"], ["F2B service fee", m(750), "r"], ["Total cost", m(2114), "r"], ["Won revenue", m(18400), "g"], ["Return", "8.7×", "g"], ["ROI", "+770%", "g"]];
+    const col = (title: string, ico: string, rows: Array<[string, string, string?]>) => `<div class="os-col"><b class="os-col-h">${icon(ico)}${title}</b>${rows.map(([k, v, tone]) => `<span class="os-kv ${tone || "g"}"><span>${k}</span><b>${v}</b></span>`).join("")}</div>`;
+    const desk = osShell("Dashboard", `<div class="os-card grow">${sectionHead("THIS MONTH", "Marketing", true)}
+      <small class="os-sub">Overall · all channels</small><div class="os-tiles">${overall.map(([k, v, tone]) => `<span class="${tone}"><small>${k}</small><b>${v}</b></span>`).join("")}</div>
+      <div class="os-cols">${col("Organic", "search", [["Google search clicks", "912"], ["Calls (Business Profile)", "38"], ["WhatsApp clicks", "23"], ["Leads", "21"], ["ChatGPT / AI search leads", "6"]])}
+      ${col("Google Ads", "target", [["Spend", m(1364), "r"], ["Ad clicks", "742"], ["Avg. cost per click", m(1.84) , "n"], ["Leads in CRM", "19"], ["Return on ad spend", "5.6×"]])}
+      ${col("Email marketing", "mail", [["Emails sent", "1,240", "n"], ["Opened", "52%"], ["Clicked", "9.4%"], ["Bookings from email", "8"], ["Revenue from email", m(2240)]])}</div></div>`);
+    const mob = osMobile(`<div class="osm-card">${sectionHead("THIS MONTH", "Marketing", true)}<div class="osm-tiles">${overall.filter((_, i) => [0, 6, 7, 9].includes(i)).map(([k, v, tone]) => `<span class="${tone}"><small>${k}</small><b>${v}</b></span>`).join("")}</div></div>
+      <div class="osm-card">${sectionHead("EMAIL MARKETING", "")}<div class="osm-mail"><b>November newsletter</b><span class="os-kv g"><span>Opened</span><b>52%</b></span><span class="os-kv g"><span>Clicked</span><b>9.4%</b></span><span class="os-kv g"><span>Bookings</span><b>8</b></span></div></div>`, "Dashboard");
+    return `<div class="crmwrap a d2">${desktop(desk, "crm-mac")}${phone(mob, "bot-phone")}</div>`;
+  };
+
+  /** Books: staff hours & earnings, invoices, and paying an invoice on a phone. */
   const booksGraphic = () => {
-    const svc = (i: number) => tc(services[i % Math.max(services.length, 1)] || ["Service", "Quote", "Consultation"][i % 3]);
-    const invoices: Array<[string, string, string, string, string]> = [
-      ["INV-1048", "Sarah M.", svc(0), m(850), "paid"], ["INV-1047", "Tom K.", svc(1), m(1200), "sent"], ["INV-1046", "Mark D.", svc(2), m(3100), "overdue"], ["INV-1045", "Ciara H.", `${svc(1)} · monthly`, m(240), "recurring"],
-    ];
+    const invoices: Array<[string, string, string, string]> = [["INV-1048", PEOPLE[0], m(850), "paid"], ["INV-1047", PEOPLE[1], m(1200), "sent"], ["INV-1046", PEOPLE[2], m(3100), "overdue"], ["INV-1045", PEOPLE[3], m(240), "recurring"]];
     const label: Record<string, string> = { paid: "Paid", sent: "Sent", overdue: "Overdue", recurring: "Recurring" };
-    return `<div class="crmwrap a d2">${desktop(`<div class="crm os">${osBar("Books")}
-      <div class="os-subtabs"><i class="act">${icon("file")}Invoicing</i><i>${icon("book")}Books</i><i>${icon("wallet")}Payslips</i><i>${icon("gear")}Settings</i></div>
-      <div class="crm-kpis">${[["Income this year", m(84250)], ["Expenses", m(21380)], ["Profit", m(62870)], ["Tax estimate", m(13920)]].map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join("")}</div>
-      <div class="os-main bk"><div class="bk-inv"><small class="os-apprs-h">${icon("file")} Invoices <em>4</em><u>+ New invoice</u></small>${invoices.map(([num, who, what, amount, state]) => `<span class="bk-row"><b>${num}</b><span>${who}<i>${esc(what)}</i></span><em>${amount}</em><s class="bk-st ${state}">${label[state]}</s></span>`).join("")}
-        <span class="bk-auto">${icon("check")} Ad spend and receipts logged automatically</span></div>
-      <div class="bk-slip"><small class="os-apprs-h">${icon("wallet")} Payslip · Nov</small><span class="bk-slip-logo">${logoMark()}</span>${[["Hours", "152"], ["Gross pay", m(2840)], ["Tax & PRSI", `−${m(512)}`], ["Commission", m(320)]].map(([k, v]) => `<span class="bk-line"><span>${k}</span><b>${v}</b></span>`).join("")}<span class="bk-line net"><span>Net pay</span><b>${m(2648)}</b></span><u class="bk-dl">Download PDF</u></div></div></div>`, "crm-mac")}
-      ${phone(osMobile(`<div class="osm-invoice"><span class="osm-inv-logo">${logoMark()}</span><small>Invoice INV-1047</small><b class="osm-inv-amt">${m(1200)}</b><span class="bk-line"><span>${esc(svc(1))}</span><b>${m(1200)}</b></span><span class="bk-line"><span>Due</span><b>7 days</b></span><span class="osm-pay apple">Pay with Apple Pay</span><span class="osm-pay bank">Pay by bank</span><span class="osm-pay card">Pay by card</span></div>`, "Books"), "bot-phone")}</div>`;
+    const staff: Array<[string, string, number, number, number, number]> = [[STAFF[0], "26.5h done", 2810, 640, 370, 1967], [STAFF[1], "26.0h done", 2760, 320, 960, 1932], [STAFF[2], "26.5h done", 2810, 50, 370, 1967]];
+    const desk = osShell("Books", `<div class="os-card">${sectionHead("STAFF HOURS & EARNINGS", "1 Nov – 24 Nov", true)}
+      <div class="os-tiles six">${([["Earned", m(8380), ""], ["Scheduled", m(1010), ""], ["Lost", m(1700), "r"], ["Deposits paid", m(1320), ""], ["Staff pay", m(5866), "n"], ["Business profit", m(2514), "g"]] as Array<[string, string, string]>).map(([k, v, tone]) => `<span class="${tone}"><small>${k}</small><b>${v}</b></span>`).join("")}</div>
+      <div class="os-table"><span class="os-th"><b>Staff</b><b>Earned</b><b>Scheduled</b><b>Lost</b><b>Staff pay</b></span>${staff.map(([who, hours, earned, sched, lost, pay], i) => `<span class="os-tr"><span class="os-who">${avatar(who, i + 2)}<span><b>${who}</b><i>${hours}</i></span></span><b>${m(earned)}</b><b>${m(sched)}</b><b class="red">${m(lost)}</b><b>${m(pay)} <s class="os-chip">70%</s></b></span>`).join("")}</div></div>
+      <div class="os-card">${sectionHead("INVOICING", "Invoices")}${invoices.map(([num, who, amount, state]) => `<span class="bk-row"><b>${num}</b><span>${esc(who)}</span><em>${amount}</em><s class="bk-st ${state}">${label[state]}</s></span>`).join("")}</div>`);
+    const mob = osMobile(`<div class="osm-invoice"><span class="osm-inv-logo">${logoMark()}</span><small>Invoice INV-1047 · ${esc(svcAt(1))}</small><b class="osm-inv-amt">${m(1200)}</b><span class="bk-line"><span>Due</span><b>7 days</b></span><span class="osm-pay apple">Pay with Apple Pay</span><span class="osm-pay bank">Pay by bank</span><span class="osm-pay card">Pay by card</span></div>`, "Books");
+    return `<div class="crmwrap a d2">${desktop(desk, "crm-mac")}${phone(mob, "bot-phone")}</div>`;
   };
   const dashboardGraphic = (slide: Slide) => `<div class="dash a d2">
     <div class="dash-tile">${desktop(`<div class="kpi"><small>Leads</small><strong class="count" data-to="${attr(String(slide.data.leadCount || "75").replace(/\D/g, "") || "75")}">${esc(slide.data.leadCount || "75")}</strong><div class="spark">${[30, 45, 38, 60, 52, 74, 88].map((h) => `<i style="height:${h}%"></i>`).join("")}</div></div>`)}<span class="pill">${esc((slide.data.labels || [])[0] || "Lead Count")}</span></div>
@@ -320,6 +350,10 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         ${stages.map((_: unknown, i: number) => { const a = (i / count) * 2 * Math.PI - Math.PI / 2 + (Math.PI / count); const x = 50 + Math.cos(a) * 23.3, y = 50 + Math.sin(a) * 23.3; const lx = 50 + Math.cos(a) * 40, ly = 50 + Math.sin(a) * 40; return `<span class="node" style="left:${x}%;top:${y}%;--d:${i}">${icon(ico[i % ico.length])}</span><div class="lab ${Math.cos(a) < -0.2 ? "l" : Math.cos(a) > 0.2 ? "r" : "c"}" style="left:${lx}%;top:${ly}%">${t(slide, `stages.${i}.title`, "b")}${t(slide, `stages.${i}.text`, "small")}</div>`; }).join("")}
         </div>${n}</div></section>`;
       }
+      case "pipeline": return `<section class="slide dashboard pipeline" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}
+        <div class="svc"><div class="svc-panel a">${card(slide, "chart", "cardTitle", "cardBody")}<ul class="ticks">${(d.bullets || []).map((_: string, i: number) => `<li class="a" style="--d:${i + 2}">${icon("check")}${t(slide, `bullets.${i}`)}</li>`).join("")}</ul></div><div class="svc-visual">${pipelineGraphic()}</div></div>${n}</div></section>`;
+      case "marketing": return `<section class="slide dashboard marketing" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}
+        <div class="svc"><div class="svc-panel a">${card(slide, "target", "cardTitle", "cardBody")}<ul class="ticks">${(d.bullets || []).map((_: string, i: number) => `<li class="a" style="--d:${i + 2}">${icon("check")}${t(slide, `bullets.${i}`)}</li>`).join("")}</ul></div><div class="svc-visual">${marketingGraphic()}</div></div>${n}</div></section>`;
       case "books": return `<section class="slide dashboard books" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}
         <div class="svc"><div class="svc-panel a">${card(slide, "wallet", "cardTitle", "cardBody")}<ul class="ticks">${(d.bullets || []).map((_: string, i: number) => `<li class="a" style="--d:${i + 2}">${icon("check")}${t(slide, `bullets.${i}`)}</li>`).join("")}</ul></div><div class="svc-visual">${booksGraphic()}</div></div>${n}</div></section>`;
       case "dashboard": return `<section class="slide dashboard" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}
@@ -692,64 +726,83 @@ h1,h2,b{font-weight:800}
 .crm-card{background:#fff;border-radius:.9cqw;padding:.9cqw 1cqw;display:grid;gap:.2cqw;border-left:.45cqw solid var(--brand);box-shadow:0 .3cqw .8cqw rgba(15,23,42,.06)}
 .crm-card b{font-size:1.25cqw}.crm-card i{font-style:normal;font-size:1.05cqw;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crm-card em{font-style:normal;font-size:1.15cqw;font-weight:800;color:#15803d}
 .bot-phone{position:relative;flex:none;width:230u}
-/* the real OS look: glass top bar, status cards, AI approvals, Books and the mobile app */
-.crm.os{background:linear-gradient(160deg,#eef2f8,#f7f8fb 55%,color-mix(in srgb,var(--brand) 8%,#f4f6fa))}
-.os-bar{display:flex;align-items:center;gap:1.6cqw;margin:1.2cqw 1.6cqw 0;padding:.8cqw 1.2cqw;border-radius:2cqw;background:linear-gradient(135deg,rgba(255,255,255,.85),rgba(255,255,255,.55));border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,0 1cqw 2.6cqw rgba(30,40,70,.1)}
-.os-logo{display:flex;align-items:center;min-width:0}.os-logo .lg{height:3.6cqw;max-width:14cqw;object-fit:contain}.os-logo .lg-t{font-size:1.8cqw;color:var(--brand);white-space:nowrap}
-.os-nav{margin:0 auto;display:flex;gap:.3cqw;padding:.4cqw;border-radius:1.6cqw;background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.9);box-shadow:0 .5cqw 1.4cqw rgba(30,40,70,.07)}
-.os-nav i{font-style:normal;display:flex;flex-direction:column;align-items:center;gap:.3cqw;min-width:7cqw;padding:.6cqw .8cqw;border-radius:1.2cqw;color:#3a4650}
-.os-nav i svg{width:1.9cqw;height:1.9cqw}.os-nav i em{font-style:normal;font-size:1.05cqw;font-weight:700}
-.os-nav i.act{background:color-mix(in srgb,var(--brand) 16%,#fff);color:color-mix(in srgb,var(--brand) 70%,#0b1620);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 22%,transparent)}
-.os-right{display:flex;align-items:center;gap:.8cqw}.os-ai{width:3.2cqw;height:3.2cqw;border-radius:30%;background:#0d1d2c;display:grid;place-items:center;box-shadow:0 0 0 1px rgba(105,197,255,.45)}
-.os-me{width:3.2cqw;height:3.2cqw;border-radius:50%;background:linear-gradient(135deg,#c7d2fe,#93c5fd)}
-.os-statuses{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2cqw;padding:1.3cqw 2.4cqw 0}
-.os-status{display:flex;align-items:center;gap:1cqw;padding:.9cqw 1.2cqw;border-radius:1.2cqw;background:#fff;border:1px solid #e3e8ef;box-shadow:0 .4cqw 1.2cqw rgba(15,23,42,.05)}
-.os-status>i{flex:none;width:2.8cqw;height:2.8cqw;border-radius:30%;display:grid;place-items:center}.os-status>i svg{width:1.6cqw;height:1.6cqw}
-.os-status>span{display:grid;min-width:0}.os-status b{font-size:1.2cqw}.os-status small{font-size:1cqw;color:#6b7280}
-.os-status em{margin-left:auto;font-style:normal;font-weight:800;font-size:1.2cqw;min-width:2.6cqw;height:2.6cqw;border-radius:99px;display:grid;place-items:center}
-.os-status.clear>i,.os-status.clear em{background:#dcfce7;color:#15803d}.os-status.clear{border-color:#bbf7d0}
-.os-status.waiting>i,.os-status.waiting em{background:#fef3c7;color:#b45309}.os-status.waiting{border-color:#fde68a}
-.crm.os .crm-kpis{padding-top:1.2cqw}.crm.os .crm-kpis b{font-size:2.3cqw}
-.os-main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 23cqw;gap:1.2cqw;padding:1.3cqw 2.4cqw 1.8cqw}
-.os-main .crm-pipe{padding:0;gap:1cqw}
-.crm-total{font-size:1.15cqw;color:#15803d;padding:0 .3cqw;margin-top:-.4cqw}
-.os-apprs,.bk-inv,.bk-slip{background:#fff;border-radius:1.2cqw;padding:1cqw;display:flex;flex-direction:column;gap:.8cqw;box-shadow:0 .4cqw 1.2cqw rgba(15,23,42,.06);overflow:hidden}
-.os-apprs-h{display:flex;align-items:center;gap:.6cqw;font-size:1.2cqw;font-weight:800;color:#374151}.os-apprs-h svg{width:1.5cqw;height:1.5cqw;color:#b45309}
-.os-apprs-h em{font-style:normal;background:#fef3c7;color:#b45309;border-radius:99px;padding:0 .8cqw}.os-apprs-h u{margin-left:auto;text-decoration:none;background:var(--brand);color:var(--brand-ink);border-radius:99px;padding:.3cqw 1cqw;font-size:1cqw}
-.os-appr{border:1px solid #fde68a;background:#fffbeb;border-radius:1cqw;padding:.8cqw 1cqw;display:grid;gap:.5cqw}
-.os-appr-h{display:flex;align-items:center;gap:.6cqw}.os-appr-h i{width:2.2cqw;height:2.2cqw;border-radius:30%;background:#0d1d2c;color:#55baff;display:grid;place-items:center}.os-appr-h i svg{width:1.3cqw;height:1.3cqw}
-.os-appr-h b{font-size:1.1cqw}.os-appr-h small{margin-left:auto;font-size:.95cqw;color:#6b7280}
-.os-appr p{font-size:1cqw;color:#374151;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.os-appr-b{display:flex;gap:.6cqw}.os-appr-b u,.os-appr-b s{text-decoration:none;font-weight:800;font-size:1cqw;padding:.4cqw 1.2cqw;border-radius:99px}.os-appr-b u{background:#16a34a;color:#fff}.os-appr-b s{background:#fff;border:1px solid #e3e8ef;color:#374151}
-.os-subtabs{display:flex;gap:.6cqw;padding:1.2cqw 2.4cqw 0}.os-subtabs i{font-style:normal;display:flex;align-items:center;gap:.5cqw;font-size:1.15cqw;font-weight:700;color:#5b6475;padding:.6cqw 1.3cqw;border-radius:99px;background:rgba(255,255,255,.6)}.os-subtabs i svg{width:1.4cqw;height:1.4cqw}
-.os-subtabs i.act{background:var(--brand);color:var(--brand-ink)}
-.os-main.bk{grid-template-columns:1fr 21cqw}
-.bk-row{display:grid;grid-template-columns:8cqw 1fr auto 7.5cqw;align-items:center;gap:1cqw;padding:.7cqw .6cqw;border-bottom:1px solid #eef1f5;font-size:1.1cqw}
-.bk-row b{color:#6b7280;font-size:1cqw}.bk-row span{display:grid;font-weight:700;min-width:0}.bk-row span i{font-style:normal;font-weight:500;font-size:.95cqw;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bk-row em{font-style:normal;font-weight:800}
-.bk-st{text-decoration:none;font-weight:800;font-size:.95cqw;text-align:center;border-radius:99px;padding:.3cqw 0}.bk-st.paid{background:#dcfce7;color:#15803d}.bk-st.sent{background:#e0ecff;color:#1d4ed8}.bk-st.overdue{background:#fee2e2;color:#b91c1c}.bk-st.recurring{background:#f3e8ff;color:#7e22ce}
-.bk-auto{margin-top:auto;display:flex;align-items:center;gap:.6cqw;font-size:1cqw;font-weight:700;color:#15803d}.bk-auto svg{width:1.4cqw;height:1.4cqw}
-.bk-slip-logo .lg{height:3cqw;max-width:12cqw;object-fit:contain}.bk-slip-logo .lg-t{font-size:1.4cqw;color:var(--brand)}
-.bk-line{display:flex;justify-content:space-between;gap:.8cqw;font-size:1.05cqw;color:#4b5563}.bk-line b{color:#111}.bk-line.net{border-top:1px solid #e5e7eb;padding-top:.6cqw;font-weight:800}.bk-line.net b{color:#15803d;font-size:1.3cqw}
-.bk-dl{margin-top:auto;text-decoration:none;text-align:center;font-weight:800;font-size:1.05cqw;border-radius:99px;padding:.5cqw;background:var(--brand);color:var(--brand-ink)}
+/* the real OS look: dark side menu, black top bar, status cards, dashboard sections, mobile app */
+.crm.os{flex-direction:row;background:linear-gradient(150deg,#f3f1f4,#eef1f7 50%,color-mix(in srgb,var(--brand) 7%,#f4f5f8));font-family:inherit}
+.os-side{flex:none;width:15cqw;margin:.8cqw;border-radius:1.6cqw;background:#0b0b0d;color:#fff;display:flex;flex-direction:column;padding:1.2cqw .9cqw;gap:1cqw}
+.os-side-logo{display:grid;place-items:center;background:#fff;border-radius:1cqw;padding:.6cqw;min-height:4.6cqw}.os-side-logo .lg{max-height:3.6cqw;max-width:11cqw;object-fit:contain}.os-side-logo .lg-t{font-size:1.4cqw;color:var(--brand);text-align:center}
+.os-side-nav{display:flex;flex-direction:column;gap:.3cqw}.os-side-nav.low{margin-top:auto;border-top:1px solid #2a2b30;padding-top:.8cqw}
+.os-side-nav i{font-style:normal;display:flex;align-items:center;gap:.8cqw;padding:.7cqw .8cqw;border-radius:.9cqw;color:#e8e9ec}.os-side-nav i svg{width:1.6cqw;height:1.6cqw}.os-side-nav i em{font-style:normal;font-size:1.15cqw;font-weight:700}
+.os-side-nav i.act{background:#2a2b30;box-shadow:inset 0 0 0 1px #3a3b42}
+.os-wrap{flex:1;min-width:0;display:flex;flex-direction:column}
+.os-top{display:flex;align-items:center;gap:1cqw;background:#000;border-radius:0 0 0 1.6cqw;padding:.8cqw 1.4cqw}
+.os-pick{background:#fff;color:#111;font-weight:800;font-size:1.1cqw;padding:.5cqw 1.2cqw;border-radius:.8cqw;white-space:nowrap}
+.os-top-r{margin-left:auto;display:flex;align-items:center;gap:.6cqw}.os-top-r i{width:2.6cqw;height:2.6cqw;border-radius:.7cqw;border:1px solid #2c2d33;display:grid;place-items:center;color:#fff}.os-top-r i svg{width:1.3cqw;height:1.3cqw}
+.os-month{display:flex;align-items:center;gap:.4cqw;color:#fff;font-size:1cqw;font-weight:700;border:1px solid #2c2d33;border-radius:.7cqw;padding:.55cqw .9cqw}.os-month svg{width:1.2cqw;height:1.2cqw}
+.os-me{width:2.6cqw;height:2.6cqw;border-radius:50%;background:linear-gradient(135deg,#c7d2fe,#93c5fd)}
+.os-page{flex:1;min-height:0;overflow:hidden;padding:1.4cqw 2cqw;display:flex;flex-direction:column;gap:1cqw}
+.os-date{font-size:.9cqw;font-weight:800;letter-spacing:.06em;color:#333}.os-hello{font-size:2.8cqw;letter-spacing:-.04em;line-height:1;margin-top:-.4cqw}
+.os-statuses{display:grid;grid-template-columns:repeat(3,1fr);gap:.9cqw}
+.os-status{display:flex;align-items:center;gap:.8cqw;padding:.8cqw 1cqw;border-radius:1.1cqw;background:#fff;border:1px solid #e3e8ef}
+.os-status>i{flex:none;width:2.6cqw;height:2.6cqw;border-radius:.7cqw;display:grid;place-items:center;background:#fff;box-shadow:0 0 0 1px #eee}.os-status>i svg{width:1.4cqw;height:1.4cqw}
+.os-status>span{display:grid;min-width:0}.os-status b{font-size:1.15cqw}.os-status small{font-size:.95cqw;color:#6b7280}
+.os-status em{margin-left:auto;font-style:normal;font-weight:800;font-size:1.15cqw;min-width:2.6cqw;height:2.6cqw;border-radius:99px;display:grid;place-items:center;color:#fff}
+.os-status.clear{background:#effcf4;border-color:#bbf7d0}.os-status.clear em{background:#16a34a}.os-status.clear>i{color:#15803d}
+.os-status.waiting{background:#fffbeb;border-color:#fde68a}.os-status.waiting em{background:#eab308}.os-status.waiting>i{color:#b45309}
+.os-quick{display:grid;grid-template-columns:repeat(5,1fr);gap:.8cqw}.os-quick span{display:flex;align-items:center;gap:.6cqw;background:#fff;border:1px solid #e6e8ee;border-radius:1cqw;padding:.7cqw;font-size:1cqw;font-weight:800;white-space:nowrap;overflow:hidden}.os-quick i{flex:none;width:2.2cqw;height:2.2cqw;border-radius:.6cqw;background:#eef0f3;display:grid;place-items:center}.os-quick i svg{width:1.2cqw;height:1.2cqw}
+.os-card{background:rgba(255,255,255,.75);border:1px solid #e6e8ee;border-radius:1.4cqw;padding:1.1cqw 1.3cqw;display:flex;flex-direction:column;gap:.8cqw;min-height:0;overflow:hidden}.os-card.grow{flex:1}
+.os-sec-h{display:grid;gap:.2cqw}.os-sec-h small{font-size:.85cqw;font-weight:800;letter-spacing:.06em}.os-sec-h b{font-size:1.8cqw;letter-spacing:-.03em;display:flex;align-items:center;gap:.6cqw}
+.os-admin{text-decoration:none;background:#111;color:#fff;font-size:.75cqw;font-weight:800;padding:.2cqw .6cqw;border-radius:99px;letter-spacing:.04em}
+.os-mini{display:grid;grid-template-columns:repeat(4,1fr);gap:.7cqw}.os-mini span,.os-two span{background:#f4f5f7;border-radius:.9cqw;padding:.6cqw .9cqw;display:grid}.os-mini small,.os-two small{font-size:.9cqw;color:#555;font-weight:700}.os-mini b{font-size:1.8cqw}
+.os-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:.5cqw}.os-cal>small{text-align:center;font-size:.85cqw;font-weight:800;color:#555;text-transform:uppercase}
+.os-day{background:#fff;border:1px solid #eceef2;border-radius:.8cqw;padding:.4cqw;display:flex;flex-direction:column;gap:.25cqw;min-height:5.6cqw}.os-day b{font-size:.95cqw}.os-day.today{box-shadow:inset 0 0 0 .2cqw var(--brand)}
+.os-day i{font-style:normal;font-size:.78cqw;font-weight:700;padding:.2cqw .4cqw;border-radius:.4cqw;border-left:.25cqw solid;white-space:nowrap;overflow:hidden}
+.os-day i.t0{background:#fff1e6;border-color:#f97316}.os-day i.t1{background:#e8efff;border-color:#3b82f6}.os-day i.t2{background:#e7f8ee;border-color:#22c55e}.os-day i.t3{background:#ffe8ea;border-color:#ef4444}
+.os-two{display:grid;grid-template-columns:1fr 1fr;gap:.8cqw}.os-two span{background:#fff;border:1px solid #eceef2}.os-two b{font-size:1.7cqw}.os-two em{font-style:normal;font-size:.85cqw;color:#6b7280}
+.os-chev{display:grid;grid-template-columns:repeat(6,1fr);gap:.2cqw}.os-chev span,.osm-chev span{display:grid;justify-items:center;padding:.6cqw .3cqw;clip-path:polygon(0 0,90% 0,100% 50%,90% 100%,0 100%,8% 50%)}
+.os-chev b{font-size:1.4cqw}.os-chev small{font-size:.8cqw;font-weight:700}.os-chev em{font-style:normal;font-size:.95cqw}
+.c0{background:#e8f0ff;color:#1d4ed8}.c1{background:#e3f4fd;color:#0369a1}.c2{background:#efe8ff;color:#6d28d9}.c3{background:#fff2e2;color:#c2410c}.c4{background:#ffe7ee;color:#be123c}.c5{background:#e3f7ea;color:#15803d}
+.os-sub{font-size:1.05cqw;font-weight:800;color:#111}
+.os-rows{display:flex;flex-direction:column}.os-row{display:grid;grid-template-columns:2.2cqw 1.6fr 1.2fr .6fr 1fr .6fr;align-items:center;gap:.8cqw;padding:.4cqw 0;border-bottom:1px solid #eceef2;font-size:.95cqw}
+.os-av{width:2.2cqw;height:2.2cqw;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:1cqw;background:hsl(var(--h) 55% 45%);flex:none}
+.os-who{display:flex;flex-direction:column;min-width:0}.os-who i,.os-who span i{font-style:normal;color:#6b7280;font-size:.85cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.os-who b{font-size:1cqw}
+.os-src{display:flex;align-items:center;gap:.4cqw;color:#555;font-size:.9cqw}.os-src svg{width:1.1cqw;height:1.1cqw}
+.os-chip{text-decoration:none;font-size:.8cqw;font-weight:800;color:#4338ca;background:#eef0ff;border-radius:.5cqw;padding:.2cqw .5cqw;justify-self:start;white-space:nowrap}
+.os-bars{display:flex;flex-direction:column;gap:.35cqw}.os-bar{display:grid;grid-template-columns:2fr .5fr .8fr .5fr;align-items:center;gap:.8cqw;padding:.35cqw .7cqw;border-radius:.6cqw;font-size:.95cqw;background:linear-gradient(90deg,#e8e8ea var(--w),#fafafb var(--w))}.os-bar span{display:flex;align-items:center;gap:.5cqw;font-weight:700}.os-bar svg{width:1.1cqw;height:1.1cqw}.os-bar b{text-align:right;font-weight:600}
+.os-tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:.6cqw}.os-tiles.six{grid-template-columns:repeat(6,1fr)}.os-tiles span{border-radius:.9cqw;padding:.6cqw .8cqw;display:grid;background:#f4f5f7;border:1px solid #eceef2}.os-tiles small{font-size:.9cqw;color:#444}.os-tiles b{font-size:1.5cqw}
+.os-tiles .g{background:#ebf9f0}.os-tiles .g b{color:#15803d}.os-tiles .r{background:#fdecee}.os-tiles .r b{color:#b91c1c}
+.os-cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);gap:.8cqw}.os-col{background:#fff;border:1px solid #eceef2;border-radius:1cqw;padding:.8cqw;display:flex;flex-direction:column;gap:.4cqw}
+.os-col-h{display:flex;align-items:center;gap:.5cqw;font-size:1.1cqw}.os-col-h svg{width:1.3cqw;height:1.3cqw;color:var(--brand)}
+.os-kv{display:flex;justify-content:space-between;gap:.6cqw;align-items:center;padding:.45cqw .7cqw;border-radius:.6cqw;font-size:.95cqw;background:#f4f5f7}.os-kv b{font-size:1.1cqw}.os-kv.g{background:#ebf9f0}.os-kv.g b{color:#15803d}.os-kv.r{background:#fdecee}.os-kv.r b{color:#b91c1c}
+.os-table{display:flex;flex-direction:column}.os-th,.os-tr{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1.4fr;align-items:center;gap:.8cqw;padding:.45cqw 0;border-bottom:1px solid #eceef2;font-size:1cqw}.os-th b{font-size:.8cqw;color:#6b7280;letter-spacing:.06em;text-transform:uppercase}.os-tr .os-who{flex-direction:row;align-items:center;gap:.6cqw}.os-tr .os-who>span{display:grid}.red{color:#b91c1c}
+.bk-row{display:grid;grid-template-columns:8cqw 1fr auto 7.5cqw;align-items:center;gap:1cqw;padding:.45cqw .3cqw;border-bottom:1px solid #eef1f5;font-size:1cqw}.bk-row b{color:#6b7280;font-size:.9cqw}.bk-row span{font-weight:700}.bk-row em{font-style:normal;font-weight:800}
+.bk-st{text-decoration:none;font-weight:800;font-size:.85cqw;text-align:center;border-radius:99px;padding:.25cqw 0}.bk-st.paid{background:#dcfce7;color:#15803d}.bk-st.sent{background:#e0ecff;color:#1d4ed8}.bk-st.overdue{background:#fee2e2;color:#b91c1c}.bk-st.recurring{background:#f3e8ff;color:#7e22ce}
+.bk-line{display:flex;justify-content:space-between;gap:.8cqw;color:#4b5563}.bk-line b{color:#111}
+.os-appr-b{display:flex;gap:6u}.os-appr-b u,.os-appr-b s{text-decoration:none;font-weight:800;font-size:8.5u;padding:4u 12u;border-radius:99px}.os-appr-b u{background:#16a34a;color:#fff}.os-appr-b s{background:#fff;border:1px solid #e3e8ef;color:#374151}
 /* mobile web app */
-.osm{height:100%;display:flex;flex-direction:column;background:#f4f6fa;color:#111}
-.osm-top{display:flex;align-items:center;justify-content:space-between;padding:46u 12u 8u;background:rgba(255,255,255,.9);border-bottom:1px solid #e6e9ef}
-.osm-top .os-logo .lg{height:22u;max-width:110u}.osm-top .os-logo .lg-t{font-size:12u}
-.osm-ai{width:24u;height:24u;border-radius:30%;background:#0d1d2c;display:grid;place-items:center}
-.osm-body{flex:1;min-height:0;overflow:hidden;padding:9u 10u}
-.osm-tabs{display:flex;justify-content:space-around;padding:6u 4u 14u;background:#fff;border-top:1px solid #e6e9ef}
-.osm-tabs i{font-style:normal;display:flex;flex-direction:column;align-items:center;gap:2u;color:#6b7280}.osm-tabs i svg{width:15u;height:15u}.osm-tabs i em{font-style:normal;font-size:7.5u;font-weight:700}.osm-tabs i.act{color:var(--brand)}
-.osm-chat{display:flex;flex-direction:column;gap:6u}.osm-who{font-size:9u;color:#6b7280;text-align:center}
-.osm-chat p{max-width:88%;font-size:9.5u;line-height:1.35;padding:6u 8u;border-radius:12u}
+.osm{height:100%;display:flex;flex-direction:column;background:linear-gradient(170deg,#f3eff3,#eef1f8);color:#111;position:relative}
+.osm-top{display:flex;align-items:center;gap:6u;padding:40u 10u 8u;background:#000}
+.osm-logo{display:grid;place-items:center;background:#fff;border-radius:7u;padding:3u;height:24u}.osm-logo .lg{height:18u;max-width:40u;object-fit:contain}.osm-logo .lg-t{font-size:7u;color:var(--brand)}
+.osm-top .os-pick{font-size:9u;padding:4u 8u;border-radius:7u}.osm-burger{margin-left:auto;width:22u;height:22u;border:1px solid #333;border-radius:6u;display:grid;place-items:center;color:#fff}.osm-burger svg{width:12u;height:12u}
+.osm-body{flex:1;min-height:0;overflow:hidden;padding:8u 9u 54u;display:flex;flex-direction:column;gap:7u}
+.osm-tabs{position:absolute;left:6u;right:6u;bottom:10u;display:flex;justify-content:space-around;padding:7u 4u;background:#0b0b0d;border-radius:16u}
+.osm-tabs i{font-style:normal;color:#e5e7eb;width:30u;height:22u;border-radius:8u;display:grid;place-items:center}.osm-tabs i svg{width:14u;height:14u}.osm-tabs i.act{background:#2a2b30}
+.osm-card{background:rgba(255,255,255,.85);border:1px solid #e6e8ee;border-radius:12u;padding:8u;display:flex;flex-direction:column;gap:6u}
+.osm-card .os-sec-h small{font-size:6.5u}.osm-card .os-sec-h b{font-size:12u;gap:4u}.osm-card .os-admin{font-size:5.5u;padding:1u 4u}
+.osm-chev{display:grid;grid-template-columns:repeat(3,1fr);gap:3u}.osm-chev span{clip-path:none;border-radius:7u;padding:4u 2u}.osm-chev b{font-size:11u}.osm-chev small{font-size:6.5u;font-weight:700}.osm-chev em{font-style:normal;font-size:7u}
+.osm-lead{display:flex;align-items:center;gap:6u;font-size:8.5u}.osm-lead .os-av{width:18u;height:18u;font-size:8u}.osm-lead span{display:grid;min-width:0}.osm-lead i{font-style:normal;display:flex;align-items:center;gap:3u;color:#6b7280;font-size:7.5u}.osm-lead i svg{width:8u;height:8u}.osm-lead em{margin-left:auto;font-style:normal;font-weight:800}
+.osm-tiles{display:grid;grid-template-columns:1fr 1fr;gap:4u}.osm-tiles span{border-radius:8u;padding:5u 6u;display:grid;background:#f4f5f7}.osm-tiles small{font-size:7u;color:#444}.osm-tiles b{font-size:12u}.osm-tiles .g{background:#ebf9f0}.osm-tiles .g b{color:#15803d}.osm-tiles .r{background:#fdecee}.osm-tiles .r b{color:#b91c1c}
+.osm-mail{display:flex;flex-direction:column;gap:4u;font-size:8.5u}.osm-mail .os-kv{font-size:8u;padding:4u 6u;border-radius:6u}.osm-mail .os-kv b{font-size:9u}
+.osm-chat{display:flex;flex-direction:column;gap:6u}.osm-who{font-size:8.5u;color:#6b7280;text-align:center}
+.osm-chat p{max-width:88%;font-size:9u;line-height:1.35;padding:6u 8u;border-radius:12u}
 .osm-chat p.in{background:#fff;align-self:flex-start;border-bottom-left-radius:4u;box-shadow:0 2u 6u rgba(0,0,0,.05)}
 .osm-chat p.out{background:var(--accent);color:#fff;align-self:flex-end;border-bottom-right-radius:4u}
 .osm-held{border:1.5u dashed #f59e0b;background:#fffbeb;border-radius:12u;padding:7u 8u;display:grid;gap:5u}
-.osm-held small{display:flex;align-items:center;gap:4u;font-size:8u;font-weight:800;color:#b45309}.osm-held small svg{width:10u;height:10u}
-.osm-held p{max-width:none;padding:0;font-size:9.5u}.osm-held .os-appr-b u,.osm-held .os-appr-b s{font-size:8.5u;padding:4u 12u}
+.osm-held small{display:flex;align-items:center;gap:4u;font-size:7.5u;font-weight:800;color:#b45309}.osm-held small svg{width:10u;height:10u}
+.osm-held p{max-width:none;padding:0;font-size:9u}
 .osm-invoice{display:flex;flex-direction:column;gap:7u;background:#fff;border-radius:14u;padding:12u;box-shadow:0 4u 12u rgba(15,23,42,.08)}
 .osm-inv-logo .lg{height:26u;max-width:120u;object-fit:contain}.osm-inv-logo .lg-t{font-size:13u;color:var(--brand)}
-.osm-invoice small{font-size:9u;color:#6b7280}.osm-inv-amt{font-size:22u}.osm-invoice .bk-line{font-size:9.5u}
-.osm-pay{display:block;text-align:center;font-weight:800;font-size:10u;padding:8u;border-radius:10u}.osm-pay.apple{background:#000;color:#fff}.osm-pay.bank{background:#16a34a;color:#fff}.osm-pay.card{background:#fff;border:1px solid #e3e8ef;color:#111}
+.osm-invoice small{font-size:8.5u;color:#6b7280}.osm-inv-amt{font-size:22u}.osm-invoice .bk-line{font-size:9u}
+.osm-pay{display:block;text-align:center;font-weight:800;font-size:9.5u;padding:8u;border-radius:10u}.osm-pay.apple{background:#000;color:#fff}.osm-pay.bank{background:#16a34a;color:#fff}.osm-pay.card{background:#fff;border:1px solid #e3e8ef;color:#111}
 
 .bot{height:100%;background:#f5f7fb;display:flex;flex-direction:column;gap:8u;padding:0 10u}
 .bot-top{display:flex;align-items:center;gap:8u;margin:0 -10u 4u;padding:48u 12u 10u;background:#fff;border-bottom:1px solid #e6e9ef}
