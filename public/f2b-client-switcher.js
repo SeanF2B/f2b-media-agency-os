@@ -159,20 +159,18 @@ html:not(.f2b-mk-clean) .f2b-mk-sub{display:none}
     current = acc && acc.clientId ? acc : AGENCY;
     localStorage.setItem(LS, current.clientId || 'agency');
     setCookie(current.clientId || 'agency');
+    // The app's own picker owns the account choice; this script no longer writes ?client= into the address
+    // (the home-screen app kept reopening on that old client and fighting the picker).
     const u = new URL(location.href);
-    if (current.clientId) u.searchParams.set('client', current.slug); else u.searchParams.delete('client');
-    if (u.href !== location.href) history.replaceState(history.state, '', u);
+    if (u.searchParams.has('client') && !u.searchParams.has('page')) { u.searchParams.delete('client'); history.replaceState(history.state, '', u); }
     applyKey = (current.clientId || 'agency') + ':' + Date.now();
     render();
     if (!silent) { refreshCrmView(); openWorkroomIfOnClients(); }
   }
+  // Follow the app's own picker (localStorage f2b-client-scope; missing = Agency). Never an old URL or old setting.
   function initialChoice() {
-    const slug = new URL(location.href).searchParams.get('client');
-    if (slug) { const a = active().find(x => x.slug === slug); if (a) return a; }
     const nativeSaved = localStorage.getItem('f2b-client-scope');
     if (nativeSaved) { const a = active().find(x => x.clientId === nativeSaved); if (a) return a; }
-    const saved = nativeSaved === null ? localStorage.getItem(LS) : null;
-    if (saved && saved !== 'agency') { const a = active().find(x => x.clientId === saved); if (a) return a; }
     return AGENCY;
   }
 

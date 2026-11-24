@@ -3,16 +3,24 @@
  * Open tabs keep running the JavaScript they loaded, so after a deploy they can
  * show an old version for hours. Every 2 minutes (and when the tab regains focus)
  * this compares the app's build files with the live ones; when a new deploy is
- * live it shows a small "Updating…" note and reloads at a safe moment (tab just
- * came back into view, or nobody is typing).
+ * live it shows a small "New version ready" note. It NEVER reloads while someone
+ * is using the app (that made taps land on a reloading page and the app seemed to
+ * act on its own): it only reloads after the tab/app has been in the background
+ * for 30s+, or after 10 minutes with no taps, clicks or typing.
  */
 (function () {
   if (window.__f2bAutoUpdate) return;
   window.__f2bAutoUpdate = true;
 
   var CHECK_MS = 2 * 60 * 1000;
+  var IDLE_MS = 10 * 60 * 1000;
   var pending = false;
   var lastCheck = 0;
+  var lastActive = Date.now();
+  var hiddenAt = 0;
+  ["pointerdown", "keydown", "wheel", "touchstart"].forEach(function (type) {
+    window.addEventListener(type, function () { lastActive = Date.now(); }, { capture: true, passive: true });
+  });
 
   function buildFiles(doc) {
     var set = {};
@@ -43,15 +51,16 @@
     var note = document.createElement("button");
     note.id = "f2b-update-note";
     note.type = "button";
-    note.textContent = "New version ready · click to update";
-    note.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:2147483000;background:#111;color:#fff;border:0;border-radius:10px;padding:10px 14px;font:600 13px/1.2 inherit;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer";
+    note.textContent = "New version ready · tap to update";
+    note.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top, 0px) + 64px);z-index:2147483000;background:#111;color:#fff;border:0;border-radius:10px;padding:10px 14px;font:600 13px/1.2 inherit;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer";
     note.onclick = function () { location.reload(); };
     document.body.appendChild(note);
   }
 
   function tryReload(force) {
     if (!pending) return;
-    if (force || (!typing() && !modalOpen())) location.reload();
+    var idle = Date.now() - lastActive > IDLE_MS;
+    if (force || (idle && !typing() && !modalOpen())) location.reload();
   }
 
   function check() {
@@ -72,8 +81,7 @@
         if (!changed) return;
         pending = true;
         showNote();
-        if (document.visibilityState === "hidden") return; // reload when it comes back
-        setTimeout(function () { tryReload(false); }, 1500);
+        // No reload now: the note stays until tapped, or the app is idle / comes back from the background.
       })
       .catch(function () { /* offline or signed out: try again later */ });
   }
@@ -83,9 +91,11 @@
     else check();
   }, CHECK_MS);
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState !== "visible") return;
-    if (pending) tryReload(true);
-    else check();
+    if (document.visibilityState !== "visible") { hiddenAt = Date.now(); return; }
+    var away = hiddenAt && Date.now() - hiddenAt > 30 * 1000;
+    hiddenAt = 0;
+    if (pending && away) tryReload(true);
+    else if (!pending) check();
   });
   window.addEventListener("focus", check);
   setTimeout(check, 15 * 1000);

@@ -34,8 +34,29 @@ export function prefetchPage(page: string, scope: string, opts: { conversations?
 }
 
 /** Download the heavy tab code once the app is idle (no data requests, so no extra database reads). */
+// Every other tab's code, fetched one by one in the background once the app has settled. With all the code
+// already in memory, a deploy made while the app is open can't break a tab later (old files are gone after a
+// deploy, which used to force a reload mid-tap).
+const background: Array<() => Promise<unknown>> = [
+  () => import("@/components/settings-view"), () => import("@/components/integrations-view"), () => import("@/components/sites-view"),
+  () => import("@/components/seo-view"), () => import("@/components/google-ads-view"), () => import("@/components/meta-ads-view"),
+  () => import("@/components/domains-dns-view"), () => import("@/components/client-contracts"), () => import("@/components/staff-messaging"),
+  () => import("@/components/ai-agent-panel"), () => import("@/components/filing-flow"), () => import("@/components/full-marketing-audit"),
+  () => import("@/components/onboarding-admin"), () => import("@/components/onboarding-wizard"), () => import("@/components/outreach/outreach-view"),
+  () => import("@/components/proposal-studio-view"), () => import("@/components/email-marketing-view"), () => import("@/components/invoicing-view"),
+  () => import("@/components/social-planner"), () => import("@/components/whatsapp-setup"), () => import("@/components/bot-trainer"),
+  () => import("@/components/chess-view"),
+];
+let backgroundStarted = false;
+function warmEverything() {
+  if (backgroundStarted) return; backgroundStarted = true;
+  let i = 0;
+  const next = () => { const load = background[i++]; if (!load) return; load().catch(() => undefined).finally(() => window.setTimeout(next, 400)); };
+  window.setTimeout(next, 8000);
+}
+
 export function warmChunksWhenIdle() {
-  const run = () => { warmChunk("Operations"); warmChunk("Scheduling"); };
+  const run = () => { warmChunk("Operations"); warmChunk("Scheduling"); warmEverything(); };
   const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
   if (w.requestIdleCallback) w.requestIdleCallback(run, { timeout: 4000 });
   else window.setTimeout(run, 2500);
