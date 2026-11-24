@@ -188,8 +188,9 @@ a.chat-link { color: inherit; text-decoration: underline; text-underline-offset:
   html body .app-shell.dark-mode:not(#_a):not(#_b) .books-dock.is-docked { background: rgba(30,32,38,.94); border-color: rgba(255,255,255,.12); }
   html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked .bk-add-icon { width: 44px; height: 44px; }
   /* Invoicing on phones: just a + button bottom left (tabs and filters stay in the page) */
-  html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked.iv-mdock { display: flex !important; padding: 0; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  html body .app-shell .iv-mdock .iv-mdock-add { width: 52px; height: 52px; border: 0; border-radius: 999px; background: var(--brand-primary, #1f6feb); color: #fff; font-size: 28px; font-weight: 700; line-height: 1; display: inline-grid; place-items: center; box-shadow: 0 10px 26px rgba(20,24,40,.28); }
+  html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked.iv-mdock { display: flex !important; align-items: center; gap: 6px; right: 76px; max-width: none; }
+  html body .app-shell .iv-mdock .iv-mdock-add { flex: 1; min-width: 0; height: 44px; border: 0; border-radius: 12px; background: var(--brand-primary, #1f6feb); color: #fff; font: inherit; font-size: 14px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+  html body .app-shell .iv-mdock .iv-mdock-add-old { width: 52px; height: 52px; border: 0; border-radius: 999px; background: var(--brand-primary, #1f6feb); color: #fff; font-size: 28px; font-weight: 700; line-height: 1; display: inline-grid; place-items: center; box-shadow: 0 10px 26px rgba(20,24,40,.28); }
   html body .app-shell:not(#_a):not(#_b) .page-content .iv .iv-head-actions { display: none !important; }
   html body .app-shell:not(#_a):not(#_b):has(.books-dock.is-docked) .page-content { padding-bottom: 240px !important; }
 }
@@ -515,4 +516,12 @@ html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"],
   html.kb-open body .app-shell :is(.crm-mdock, .iv-mdock):not(:focus-within),
   html.kb-open body .app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .book-tabs, .sch-tabs):not(:focus-within),
   html.kb-open body #f2b-update-note { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
+}
+
+/* Invoicing stats on phones (24 Nov): all four in one compact row instead of four big cards */
+@media (max-width: 860px) {
+  html body .app-shell:not(#_a):not(#_b) .iv-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  html body .app-shell:not(#_a):not(#_b) .iv-stats > div { padding: 8px 8px; border-radius: 10px; gap: 2px; min-width: 0; }
+  html body .app-shell:not(#_a):not(#_b) .iv-stats small { font-size: 10px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html body .app-shell:not(#_a):not(#_b) .iv-stats b { font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }

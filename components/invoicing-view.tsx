@@ -65,8 +65,8 @@ export function InvoicingView({ scopeClientId }: { scopeClientId: string }) {
     {error && <div className="iv-error" role="alert">{error}</div>}{note && <div className="iv-note" role="status">{note}</div>}
     {!data.mailReady && <div className="iv-warn">Email sending isn’t set up on the server yet, so “Send” won’t work. You can still share each invoice’s link or print it as a PDF.</div>}
     <div className="iv-stats"><div><small>Outstanding</small><b>{fmt(stats.outstanding, stats.cur)}</b></div><div className={stats.overdue ? "bad" : ""}><small>Overdue</small><b>{fmt(stats.overdue, stats.cur)}</b></div><div><small>Paid this month</small><b>{fmt(stats.paidMonth, stats.cur)}</b></div><div><small>Recurring / month</small><b>{fmt(stats.mrr, stats.cur)}</b></div></div>
-    {/* Phones: one + button at the bottom left, within thumb reach */}
-    {tab !== "settings" && <BooksDock className="iv-mdock" label="Invoicing actions"><button type="button" className="iv-mdock-add" aria-label={tab === "recurring" ? "New subscription" : "New invoice"} title={tab === "recurring" ? "New subscription" : "New invoice"} onClick={() => tab === "recurring" ? setRecEditor(newRecurring()) : setEditor(newInvoice())}>+</button></BooksDock>}
+    {/* Phones: "Create invoice" bar at the bottom, same as New opportunity on Leads */}
+    {tab !== "settings" && <BooksDock className="iv-mdock" label="Invoicing actions"><button type="button" className="iv-mdock-add" onClick={() => tab === "recurring" ? setRecEditor(newRecurring()) : setEditor(newInvoice())}><span aria-hidden="true">＋</span> {tab === "recurring" ? "Create subscription" : "Create invoice"}</button></BooksDock>}
     <div className="iv-tabs" role="tablist">{([["invoices", "Invoices"], ["recurring", `Subscriptions${data.recurring.length ? ` (${data.recurring.length})` : ""}`], ["settings", "Settings"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}</div>
 
     {tab === "invoices" && <div className="iv-card">
