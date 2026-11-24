@@ -327,3 +327,11 @@ html body .app-shell:not(#_a):not(#_b):not(#_c) .page-content [class*="-tabs"] >
 .sch-ical-field .text-button { align-self: flex-start; font-size: 12px; padding: 0; }
 .sch-ical-help { color: #475569; line-height: 1.45; font-size: 12px; }
 .sch-ical-err { color: #b45309; }
+
+/* Phones (24 Nov): on pages whose section tabs sit at the bottom (Leads, Scheduling, Operations…), action docks
+   (Add contact / New opportunity + search, Calendars | Groups + …) sit ABOVE those tabs, never on top of them. */
+@media (max-width: 860px) {
+  html body .app-shell:not(#_a):not(#_b):not(#_c):has(.page-content :is(.crm-tabs, .ops-tabs, .ai-task-tabs)):not(:has(.book-tabs)) .books-dock.is-docked {
+    bottom: var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 136px)) !important;
+  }
+}
