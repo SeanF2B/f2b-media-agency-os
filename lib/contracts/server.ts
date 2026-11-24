@@ -96,7 +96,7 @@ export async function getDefaults(ownerId: string) {
 }
 async function saveDefaults(ownerId: string, data: ContractData) {
   const p = data.parties;
-  const defaults = { providerName: p.providerName, providerAddress: p.providerAddress, providerEmail: p.providerEmail, providerSigner: p.providerSigner, governingLaw: p.governingLaw, subscriptionDiscountPct: data.terms.subscriptionDiscountPct };
+  const defaults = { providerName: p.providerName, providerAddress: p.providerAddress, providerEmail: p.providerEmail, providerSigner: p.providerSigner, providerSignature: p.providerSignature || "", governingLaw: p.governingLaw, subscriptionDiscountPct: data.terms.subscriptionDiscountPct };
   await db().prepare("INSERT INTO contract_settings (owner_id, defaults, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(owner_id) DO UPDATE SET defaults = ?2, updated_at = ?3").bind(ownerId, JSON.stringify(defaults), nowIso()).run();
 }
 
@@ -112,7 +112,7 @@ export async function draftFor(ctx: ContractContext, clientId: string): Promise<
     ...base,
     services: (client.services || []).map((s) => ({ name: s.name, monthlyFee: Number(s.fee || 0), setupFee: 0, notes: s.campaignName ? `Campaign: ${s.campaignName}` : "" })),
     terms: { ...base.terms, currency: currency as "EUR", subscriptionDiscountPct: saved.subscriptionDiscountPct ?? base.terms.subscriptionDiscountPct },
-    parties: { ...base.parties, providerName: saved.providerName || brandName, providerAddress: saved.providerAddress || "", providerEmail: saved.providerEmail || String(settings.companyEmail || settings.adminEmail || ""), providerSigner: saved.providerSigner || ctx.userName, governingLaw: saved.governingLaw || (currency === "GBP" ? "England and Wales" : "Ireland"), clientName: client.company || client.name, clientAddress: client.address || "", signerName: client.contact || "", signerEmail: client.email || "" },
+    parties: { ...base.parties, providerName: saved.providerName || brandName, providerAddress: saved.providerAddress || "", providerEmail: saved.providerEmail || String(settings.companyEmail || settings.adminEmail || ""), providerSigner: saved.providerSigner || ctx.userName, providerSignature: String((saved as Record<string, unknown>).providerSignature || ""), providerSignedDate: new Date().toISOString().slice(0, 10), governingLaw: saved.governingLaw || (currency === "GBP" ? "England and Wales" : "Ireland"), clientName: client.company || client.name, clientAddress: client.address || "", signerName: client.contact || "", signerEmail: client.email || "" },
   });
 }
 

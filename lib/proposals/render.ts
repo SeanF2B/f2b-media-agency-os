@@ -141,8 +141,8 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     };
     return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[iconName] || paths.spark}</svg>`;
   };
-  const visualIcon: Record<string, string> = { search: "search", maps: "pin", reviews: "star", seo: "chart", ai: "spark", site: "monitor", landing: "cursor", social: "social", retarget: "repeat", email: "mail", whatsapp: "chat", calls: "phone", dashboard: "gear", handover: "repeat" };
-  const serviceVisual = (key: string) => ({ "google-ads": "search", seo: "seo", geo: "ai", aeo: "ai", gbp: "maps", reviews: "reviews", website: "site", landing: "landing", "meta-ads": "social", retargeting: "retarget", social: "social", email: "email", whatsapp: "whatsapp", "ai-calls": "calls", crm: "dashboard", setup: "handover" } as Record<string, string>)[key] || "site";
+  const visualIcon: Record<string, string> = { ads: "social", search: "search", maps: "pin", reviews: "star", seo: "chart", ai: "spark", site: "monitor", landing: "cursor", social: "social", retarget: "repeat", email: "mail", whatsapp: "chat", calls: "phone", dashboard: "gear", handover: "repeat" };
+  const serviceVisual = (key: string) => ({ "google-ads": "search", seo: "seo", geo: "ai", aeo: "ai", gbp: "maps", reviews: "reviews", website: "site", landing: "landing", "meta-ads": "ads", retargeting: "retarget", social: "social", email: "email", whatsapp: "whatsapp", "ai-calls": "calls", crm: "dashboard", setup: "handover" } as Record<string, string>)[key] || "site";
   const card = (slide: Slide, iconName: string, titlePath: string, bodyPath: string) => `<div class="icard a"><span class="icard-ico">${icon(iconName)}</span>${t(slide, titlePath, "b")}${t(slide, bodyPath, "p")}</div>`;
   const browser = (inner: string) => `<div class="browser"><div class="browser-bar"><i></i><i></i><i></i><span>${esc(domain)}</span></div><div class="browser-body">${inner}</div></div>`;
 
@@ -178,6 +178,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     const visual = serviceVisual(String(slide.data.serviceKey || ""));
     switch (visual) {
       case "search": return desktop(searchScreen(slide), "big a d2");
+      case "ads": return `<div class="feed a d2">${[0, 1, 2].map((index) => `${index ? `<span class="arrow">→</span>` : ""}${phone(adPost(slide, index), "sm")}`).join("")}</div>`;
       case "retarget": {
         const svc0 = (services[0] || "visit").toLowerCase();
         const appt = model === "appointments";
@@ -719,16 +720,16 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .em-btn{background:var(--brand);color:var(--brand-ink);font-family:Georgia,serif;font-size:11u;padding:7u 26u;border-radius:999px;margin-top:4u}
 .em-foot{border-top:1px solid #eee;width:100%;padding-top:5u;font-size:8.5u;color:#4b5563;display:flex;justify-content:center}.em-foot span{display:flex;gap:4u;align-items:center}.em-foot svg{width:10u;height:10u}
 .em-unsub{font-size:7.5u;color:#9ca3af;text-decoration:underline}
-.rt{display:flex;align-items:center;gap:18u;width:100%}.rt-step{display:flex;flex-direction:column;align-items:center;gap:12u;min-width:0}.rt-step>b{font-size:15u;text-align:center}
+.rt{display:flex;align-items:center;justify-content:center;gap:22u;width:100%}.rt-step{display:flex;flex-direction:column;align-items:center;gap:12u;min-width:0}.rt-step>b{font-size:19u;text-align:center}
 .rt-n{width:30u;height:30u;border-radius:50%;background:#111;color:#fff;display:grid;place-items:center;font-size:14u;font-weight:800}
-.rt-mac{width:330u}.rt-card{width:280u}
+.rt-mac{width:470u}.rt .phone.sm{width:300u}.rt-card{width:330u}.rt-card .call-row{font-size:15u}
 .rad{height:100%;display:flex;flex-direction:column;padding-top:44u;background:#fff}.rad-top{display:flex;align-items:center;gap:8u;padding:6u 10u}.rad-top span{display:flex;flex-direction:column}.rad-top b{font-size:12u}.rad-top small{font-size:9u;color:#6b7280}
 .rad .slot.rad-img{height:250u;flex:none;border-radius:0}.rad p{font-size:12u;padding:8u 10u 4u;margin:0}.rad-btn{margin:4u 10u;background:var(--brand);color:var(--brand-ink);border-radius:8u;padding:7u;text-align:center;font-size:12u;font-weight:700}
-.soc{display:flex;align-items:center;gap:36u}
+.soc{display:flex;align-items:center;justify-content:center;gap:50u;width:100%}.soc .phone.sm{width:370u}
 .igp{height:100%;background:#fff;padding:48u 10u 0;display:flex;flex-direction:column;gap:6u}.igp-head{display:flex;align-items:center;gap:10u}.igp-av{width:52u;height:52u;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#f3f4f6;box-shadow:0 0 0 2px #e1306c;flex:none}.igp-av .lg{max-width:80%;max-height:80%;object-fit:contain}
 .igp-stats{flex:1;display:flex;justify-content:space-around}.igp-stats span{display:flex;flex-direction:column;align-items:center}.igp-stats b{font-size:13u}.igp-stats small{font-size:9u;color:#6b7280}
 .igp-name{font-size:12u}.igp-bio{font-size:9.5u;color:#374151;margin:0;line-height:1.35}.igp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2u;margin:4u -10u 0}.igp .slot.igp-cell{aspect-ratio:1;height:auto;border-radius:0}
-.soc-cal{width:420u}.soc-row{display:flex;align-items:center;gap:10u;padding:8u 0;border-top:1px solid #f1f2f4}.soc-day{width:36u;font-weight:800;font-size:13u}.soc .slot.soc-thumb{width:48u;height:48u;flex:none;border-radius:8u}.soc-cap{flex:1;font-size:13u}.soc-st{font-style:normal;font-size:11u;padding:3u 9u;border-radius:999px;background:#eef2ff;color:#3730a3}.soc-st.on{background:#dcfce7;color:#166534}
+.soc-cal{width:560u;padding:22u 26u}.soc-cal .sd-h b{font-size:20u}.soc-row{display:flex;align-items:center;gap:10u;padding:8u 0;border-top:1px solid #f1f2f4}.soc-day{width:36u;font-weight:800;font-size:13u}.soc .slot.soc-thumb{width:70u;height:70u;flex:none;border-radius:10u}.soc-cap{flex:1;font-size:17u}.soc-day{font-size:16u!important;width:46u!important}.soc-row{padding:12u 0!important}.soc-st{font-style:normal;font-size:11u;padding:3u 9u;border-radius:999px;background:#eef2ff;color:#3730a3}.soc-st.on{background:#dcfce7;color:#166534}
 .rv{display:flex;align-items:center;gap:26u;width:100%}.rv-crm{display:flex;flex-direction:column;align-items:center;gap:12u;flex:1.15;min-width:0}.rv-crm>b{font-size:15u}.rv-mac{width:100%}
 .rv-paths{flex:1;display:grid;gap:16u;min-width:0}.rv-path{background:#fff;border-radius:18u;padding:14u 16u;box-shadow:0 14u 40u rgba(15,23,42,.12),0 0 0 1px #eef0f3;display:flex;flex-direction:column;gap:8u}
 .rv-tag{align-self:flex-start;font-size:11u;font-weight:800;padding:3u 10u;border-radius:999px}.good .rv-tag{background:#dcfce7;color:#166534}.bad .rv-tag{background:#fee2e2;color:#991b1b}
@@ -736,8 +737,8 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .rv-stars{display:inline-flex;gap:2u}.rv-stars i{width:15u;height:15u;color:#d1d5db;display:inline-flex}.rv-stars i.on{color:#fbbc04}.rv-stars svg{width:100%;height:100%;fill:currentColor}
 .rv-result{display:flex;align-items:center;gap:10u;border-top:1px solid #f1f2f4;padding-top:8u}.rv-result>svg{width:20u;height:20u;flex:none}.good .rv-result>svg{color:#fbbc04}.bad .rv-result>svg{color:#dc2626}.rv-result span{display:flex;flex-direction:column}.rv-result b{font-size:13u}.rv-result small{font-size:11u;color:#6b7280}
 .airev{padding:10u;display:flex;flex-direction:column;gap:8u;background:#fff}.airev-bad{display:flex;gap:6u;align-items:center;font-size:11u;color:#991b1b;background:#fee2e2;border-radius:10u;padding:6u 8u}.airev-bad svg{width:14u;height:14u;flex:none}
-.emx{display:flex;align-items:center;gap:40u;width:100%;justify-content:center}.phone.em-big{width:360u;flex:none}.em-big .em{padding-top:44u}.em-big .em .slot.em-img{height:150u}
-.emx-card{width:420u}.emx-row{display:flex;align-items:center;gap:10u;padding:10u 0;border-top:1px solid #f1f2f4}.emx-row span{flex:1;display:flex;flex-direction:column}.emx-row b{font-size:14u}.emx-row small{font-size:12u;color:#6b7280}.emx-row i{font-style:normal;font-size:12u;font-weight:700;color:#166534;background:#dcfce7;border-radius:999px;padding:3u 9u}
+.emx{display:flex;align-items:center;gap:56u;width:100%;justify-content:center}.phone.em-big{width:400u;flex:none}.em-big .em{padding-top:44u}.em-big .em .slot.em-img{height:150u}
+.emx-card{width:540u;padding:22u 26u}.emx-card .sd-h b{font-size:20u}.emx-row b{font-size:17u!important}.emx-row small{font-size:14u!important}.emx-row i{font-size:14u!important}.emx-row{display:flex;align-items:center;gap:10u;padding:10u 0;border-top:1px solid #f1f2f4}.emx-row span{flex:1;display:flex;flex-direction:column}.emx-row b{font-size:14u}.emx-row small{font-size:12u;color:#6b7280}.emx-row i{font-style:normal;font-size:12u;font-weight:700;color:#166534;background:#dcfce7;border-radius:999px;padding:3u 9u}
 .mail-cards{display:grid;grid-template-columns:1fr 1fr;gap:10u;width:100%;margin-top:6u}.mail-cards span{display:grid;gap:5u;text-align:left}.mail-cards .slot{height:86u;border-radius:10u}.mail-cards b{font-size:11u}
 /* our CRM with their logo + pipeline, and the AI conversation bot */
 .crmwrap{position:relative;width:100%;display:flex;align-items:center;gap:30u}.crmwrap>.mac{flex:1;min-width:0}

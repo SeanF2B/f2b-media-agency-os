@@ -11,6 +11,8 @@ export type ContractTerms = {
 };
 export type ContractParties = {
   providerName: string; providerAddress: string; providerEmail: string; providerSigner: string; governingLaw: string;
+  /** The agency signer's drawn signature (PNG data URL) and the date it is signed. */
+  providerSignature?: string; providerSignedDate?: string;
   clientName: string; clientAddress: string; signerName: string; signerEmail: string;
 };
 export type ContractSignature = { name: string; image: string; signedAt: string; ip: string; country: string; userAgent: string; hash: string };
@@ -120,6 +122,7 @@ export function sanitizeData(input: Partial<ContractData> | undefined, base: Con
     terms: { ...STANDARD, startDate: isoDate(t.startDate) || base.terms.startDate, currency, subscriptionDiscountPct: num(t.subscriptionDiscountPct ?? base.terms.subscriptionDiscountPct, 0, 50, 0), extraTerms: str(t.extraTerms ?? base.terms.extraTerms, 3000) },
     parties: {
       providerName: str(p.providerName ?? base.parties.providerName, 120) || "F2B Media", providerAddress: str(p.providerAddress ?? base.parties.providerAddress, 300), providerEmail: email(p.providerEmail ?? base.parties.providerEmail), providerSigner: str(p.providerSigner ?? base.parties.providerSigner, 120), governingLaw: law,
+      providerSignature: cleanSignatureImage(p.providerSignature ?? base.parties.providerSignature), providerSignedDate: isoDate(p.providerSignedDate ?? base.parties.providerSignedDate) || "",
       clientName: str(p.clientName ?? base.parties.clientName, 160), clientAddress: str(p.clientAddress ?? base.parties.clientAddress, 300), signerName: str(p.signerName ?? base.parties.signerName, 120), signerEmail: email(p.signerEmail ?? base.parties.signerEmail),
     },
   };
@@ -266,7 +269,7 @@ export function renderContractBody(data: ContractData, opts: { signature?: Contr
   </section>
   ${clauses(data).map((c, i) => `<section><h2>${i + 1}. ${esc(c.heading)}</h2>${i === 0 ? scopeBlock(c) : c.body.map(para).join("")}</section>`).join("")}
   <section class="ct-sign"><h2>Signatures</h2><div class="ct-sign-grid">
-    <div><small>For ${esc(p.providerName)}</small><div class="ct-sigline typed">${esc(p.providerSigner || p.providerName)}</div><span>${esc(p.providerSigner || "Authorised signatory")}${opts.agencySignedAt ? ` · ${esc(new Date(opts.agencySignedAt).toLocaleDateString("en-IE", { day: "numeric", month: "long", year: "numeric" }))}` : ""}</span></div>
+    <div><small>For ${esc(p.providerName)}</small>${p.providerSignature ? `<div class="ct-sigline"><img src="${esc(p.providerSignature)}" alt="Signature of ${esc(p.providerSigner || p.providerName)}"></div>` : `<div class="ct-sigline typed">${esc(p.providerSigner || p.providerName)}</div>`}<span>${esc(p.providerSigner || "Authorised signatory")}${(p.providerSignedDate || opts.agencySignedAt) ? ` · ${esc(new Date(p.providerSignedDate ? `${p.providerSignedDate}T12:00:00Z` : String(opts.agencySignedAt)).toLocaleDateString("en-IE", { day: "numeric", month: "long", year: "numeric" }))}` : ""}</span></div>
     <div><small>For ${esc(p.clientName || "the Client")}</small>${sig ? `<div class="ct-sigline"><img src="${esc(sig.image)}" alt="Signature of ${esc(sig.name)}"></div><span>${esc(sig.name)} · ${esc(new Date(sig.signedAt).toLocaleString("en-IE", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Dublin" }))}</span>` : `<div class="ct-sigline empty">Awaiting signature</div><span>${esc(p.signerName || "Authorised signatory")}</span>`}</div>
   </div>${sig ? `<p class="ct-audit">Signed electronically from IP ${esc(sig.ip || "unknown")}${sig.country ? ` (${esc(sig.country)})` : ""} · Document fingerprint (SHA-256) ${esc(sig.hash)}</p>` : ""}</section>
 </article>`;
