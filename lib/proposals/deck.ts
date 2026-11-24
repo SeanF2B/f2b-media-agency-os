@@ -178,8 +178,9 @@ export function buildDeck(input: {
     notificationText: "You have received a new enquiry.",
   });
   // Kept simple like the original proposals: cover, goal, one slide per service, timeline, CRM, investment.
-  // Every selected service gets its own page, in story order.
-  const slideServices = coreServices;
+  // Every selected service gets its own page, in story order — except WhatsApp and AI call answering, which appear on the one AI Team slide.
+  const slideServices = coreServices.filter((item) => !["whatsapp", "ai-calls"].includes(item.key));
+  const chosen = new Set(coreServices.map((item) => item.key));
   slideServices.forEach((item, index) => {
     const copy = aiService(item.key);
     add("service", {
@@ -206,8 +207,8 @@ export function buildDeck(input: {
   add("books", booksData(name));
   {
     const team = aiTeamData(name, model);
-    const own = new Set(slideServices.map((item) => item.key));
-    team.columns = team.columns.filter((col) => !(own.has("whatsapp") && col.title === "Conversation AI") && !(own.has("ai-calls") && /^AI Receptionist/.test(col.title)));
+    // The AI Team shows the helpers that come with every plan, plus Conversation AI / the receptionist when WhatsApp / AI call answering are chosen.
+    team.columns = team.columns.filter((col) => (col.title !== "Conversation AI" || chosen.has("whatsapp")) && (!/^AI Receptionist/.test(col.title) || chosen.has("ai-calls")));
     team.intro = team.intro.replace(/^Four AI helpers/, ["", "One AI helper", "Two AI helpers", "Three AI helpers", "Four AI helpers"][team.columns.length] || "Your AI helpers");
     add("aiteam", team);
   }
@@ -421,11 +422,6 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
     if (slide.kind === "service" && slide.data.serviceKey === "ai-calls" && typeof slide.data.cardBody === "string" && /^A friendly AI receptionist answers your (inbound )?calls/.test(slide.data.cardBody)) { const m = modelCopy("ai-calls", model || "jobs"); if (m) { slide.data.cardBody = m.summary; slide.data.bullets = m.deliverables; } }
     // The CRM & Reporting phase slide already shows the app, so the separate "Your CRM & AI Assistant" slide is hidden (no near-identical slides).
     if (slide.kind === "dashboard" && slides.some((other) => other.kind === "service" && other.data.serviceKey === "crm" && !other.hidden)) slide.hidden = true;
-  }
-  for (const slide of slides) {
-    if (slide.kind !== "aiteam" || !Array.isArray(slide.data.columns) || slide.data.columns.length >= 4 || slide.data.columns.length < 3 || slides.some((other) => other.kind === "service" && other.data.serviceKey === "ai-calls") || slide.data.columns.some((col: any) => /AI Receptionist/.test(String(col?.title || "")))) continue;
-    slide.data.columns = [...slide.data.columns, aiCallColumn(model)];
-    if (typeof slide.data.intro === "string") slide.data.intro = slide.data.intro.replace(/^Three AI helpers/, "Four AI helpers");
   }
   const crmIndex = slides.findIndex((slide) => slide.kind === "dashboard");
   if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "aiteam")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "aiteam", hidden: false, data: aiTeamData("", model) });
