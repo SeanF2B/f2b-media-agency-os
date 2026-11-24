@@ -64,14 +64,18 @@ async function resolveSite(env: Env, url: URL): Promise<SiteConfig | null> {
   if (SITES[key]) return SITES[key];
   const db = env.DB; if (!db) return null;
   const byId = url.searchParams.get("client") || "";
-  const acct = /^[0-9a-f-]{36}$/.test(byId)
+  let acct = /^[0-9a-f-]{36}$/.test(byId)
     ? await db.prepare("SELECT client_id, slug FROM client_accounts WHERE client_id=?1").bind(byId).first<{ client_id: string; slug: string }>()
     : key ? await db.prepare("SELECT client_id, slug FROM client_accounts WHERE slug=?1").bind(key).first<{ client_id: string; slug: string }>() : null;
+  // Any sub-account (current or future) gets the branded lead email, even before it has a client login account.
+  if (!acct && /^[0-9a-f-]{36}$/.test(byId)) acct = { client_id: byId, slug: byId.slice(0, 8) };
   if (!acct) return null;
   const known = Object.values(SITES).find((site) => site.clientId === acct.client_id);
   if (known) return known;
   const doc = await db.prepare("SELECT data FROM workspace_documents WHERE id='f2b-agency'").first<{ data: string }>();
-  const client = ((doc ? JSON.parse(doc.data) : {}).clients || []).find((c: { id?: string }) => c.id === acct.client_id) as { name?: string; email?: string; phone?: string; color?: string; website?: string; branding?: { primary?: string; accent?: string; secondary?: string } } | undefined;
+  const clientId = acct.client_id;
+  const client = ((doc ? JSON.parse(doc.data) : {}).clients || []).find((c: { id?: string }) => c.id === clientId) as { name?: string; email?: string; phone?: string; color?: string; website?: string; branding?: { primary?: string; accent?: string; secondary?: string } } | undefined;
+  if (!client && acct.slug === clientId.slice(0, 8)) return null; // no such sub-account
   const hex = (v?: string) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : "");
   return {
     clientId: acct.client_id,
@@ -82,7 +86,8 @@ async function resolveSite(env: Env, url: URL): Promise<SiteConfig | null> {
     logoUrl: logoFor(acct.client_id),
     phone: client?.phone || "",
     website: client?.website || "",
-    notify: client?.email && /@/.test(client.email) ? [client.email] : [],
+    // Business email + the agency (same as every client except Pro Roofers). Operations → Forms notify list overrides this.
+    notify: [...new Set([...(client?.email && /@/.test(client.email) ? [client.email] : []), "sean@f2bmedia.com"])],
   };
 }
 const TEST_INBOX = "sean@f2bmedia.com";

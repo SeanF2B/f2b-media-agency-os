@@ -12,6 +12,8 @@ import { MARKETING_EDITABLE_TEXT_CSS, marketingFontStack, marketingResponsiveBlo
 import { leadSourceLabel } from "@/lib/lead-attribution";
 import { readMarketingAttribution, readSubmittedMarketingAttribution, renderMarketingAttributionFields } from "@/lib/marketing-attribution.js";
 import { logFormSubmission, summarizeFormAnswers } from "@/lib/form-submission-log";
+import { emailBusiness, siteForClient } from "@/worker/site-lead";
+import { formSettingsFor } from "@/lib/site-forms";
 
 export const dynamic = "force-dynamic";
 type Field = MarketingField & { label?: string; description?: string; placeholder?: string; defaultValue?: string; step?: number };
@@ -340,6 +342,24 @@ export async function POST(request: Request) {
     const submittedPage = String(form.get("__f2b_page") || "").slice(0, 500);
     const pageUrl = /^https?:\/\//i.test(submittedPage) ? submittedPage : (request.headers.get("referer") || "");
     await logFormSubmission(env.DB, { id, ownerId: asset.owner_id, clientId: asset.client_id, source: "os-form", formKey: `asset:${asset.id}`, formName: asset.name, pageUrl, ...summary, touch: { gclid: attribution.gclid, gbraid: attribution.gbraid, wbraid: attribution.wbraid, msclkid: attribution.msclkid, utm_source: attribution.utm_source, utm_medium: attribution.utm_medium, utm_campaign: attribution.utm_campaign, referrer: attribution.f2b_ref }, contactId: String((complete.crm as { contactId?: string } | undefined)?.contactId || ""), createdAt: now });
+    // Sub-account forms (OS form embeds, funnels, link in bio): same branded lead email every client site sends.
+    if (asset.client_id) {
+      try {
+        const site = await siteForClient(env as never, asset.client_id);
+        if (site) {
+          const cfg = await formSettingsFor(env.DB, asset.owner_id, `asset:${asset.id}`).catch(() => null);
+          const skip = /name|e-?mail|phone|mobile|^tel/i;
+          const rows = (data.fields || []).map((field, index) => {
+            const raw = values[String(field.id || `field-${index + 1}`)];
+            const value = Array.isArray(raw) ? raw.join(", ") : typeof raw === "string" || typeof raw === "number" ? String(raw).trim() : "";
+            return [String(field.label || "").replace(/[?:*]+$/, "").trim(), value] as [string, string];
+          }).filter(([label, value]) => label && value && !skip.test(label) && !/^https?:\/\//.test(value)).slice(0, 12);
+          const channel = leadSourceLabel({ gclid: attribution.gclid, gbraid: attribution.gbraid, wbraid: attribution.wbraid, msclkid: attribution.msclkid, utm_source: attribution.utm_source, utm_medium: attribution.utm_medium, referrer: attribution.f2b_ref }, "") || attribution.utm_source || (attribution.f2b_ref ? "Referral" : "Direct");
+          await emailBusiness(env as never, site, { ownerId: asset.owner_id, to: cfg?.notify?.length ? cfg.notify : site.notify, idempotencyKey: `os-form/${asset.id}/${id}`, replyTo: summary.email || undefined,
+            mail: { kind: "quote", job: asset.name, answers: rows.filter(([l]) => !/message|details|notes/i.test(l)), urgency: "", property: "", town: "", details: summary.message, name: summary.name || "New lead", phone: summary.phone, email: summary.email, photos: [], channel, page: pageUrl, when: now } });
+        }
+      } catch (error) { console.error("OS form lead email failed", error instanceof Error ? error.message : error); }
+    }
   }
   try { await enqueueMarketingAutomations(env.DB, { ...asset, fields: (data.fields || []).map((field, index) => ({ id: String(field.id || `field-${index + 1}`), label: field.label, type: field.type })) }, { id, owner_id: asset.owner_id, asset_id: asset.id, kind: asset.kind, data: JSON.stringify(complete), created_at: now }); } catch (error) { console.error("Marketing automation enqueue failed", error); }
   const successUrl = new URL(`/api/marketing-public?slug=${encodeURIComponent(asset.slug)}&step=${requestedStep}&submitted=1`, request.url);
