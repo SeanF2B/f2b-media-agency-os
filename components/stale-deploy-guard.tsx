@@ -3,14 +3,14 @@
 import { useEffect } from "react";
 
 // After a new deploy, a tab opened earlier can't load the old page files any more ("Failed to fetch dynamically
-// imported module") and the page goes blank. Load the new version once (at most once a minute) instead of leaving it broken.
+// imported module") and the page goes blank. Load the new version once (up to 3 tries in 2 minutes) instead of leaving it broken.
 // Lives outside the app itself so it still works when the app has crashed.
 export function StaleDeployGuard() {
   useEffect(() => {
     const stale = (text: string) => /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError|Loading chunk \S+ failed/i.test(text);
     const recover = (text: string) => {
       if (!stale(text)) return;
-      try { const last = Number(window.sessionStorage.getItem("f2b-stale-reload") || 0); if (Date.now() - last < 60_000) return; window.sessionStorage.setItem("f2b-stale-reload", String(Date.now())); } catch { /* storage unavailable */ }
+      try { const raw = JSON.parse(window.sessionStorage.getItem("f2b-stale-reload") || "{}"); const n = Date.now() - Number(raw.at || 0) < 120_000 ? Number(raw.n || 0) : 0; if (n >= 3) return; window.sessionStorage.setItem("f2b-stale-reload", JSON.stringify({ n: n + 1, at: Date.now() })); } catch { /* storage unavailable */ }
       window.location.reload();
     };
     const onRejection = (event: PromiseRejectionEvent) => recover(String((event.reason as Error)?.message || event.reason || ""));
