@@ -29,21 +29,40 @@ export function TapProbe() {
     const onRejection = (event: PromiseRejectionEvent) => { errors.push(`rejection: ${String((event.reason as Error)?.message || event.reason).slice(0, 200)}`); };
     let down: { x: number; y: number; at: number; target: string; top: string; control: string; moved: boolean } | null = null;
     let clicked = false, cancelled = false, touchPrevented = false;
-    let timer = 0;
+    let timer = 0, rescueTimer = 0;
+    let downControl: HTMLElement | null = null;
+    // iPhone sometimes swallows a tap on a button (no click at all). If a clean tap on a button/link produces no click
+    // within 350ms, click it for the user; if the real click turns up late, it's ignored so nothing runs twice.
+    let rescued: { el: HTMLElement; until: number } | null = null;
     const onDown = (event: PointerEvent) => {
       if (event.pointerType !== "touch") return;
       window.clearTimeout(timer);
       clicked = false; cancelled = false; touchPrevented = false;
+      window.clearTimeout(rescueTimer);
+      const ctl = (event.target as Element)?.closest?.<HTMLElement>("button, a[href], [role='button'], [role='tab'], [role='option'], [role='menuitem'], summary");
+      downControl = ctl && !(ctl as HTMLButtonElement).disabled && ctl.getAttribute("aria-disabled") !== "true" ? ctl : null;
       down = { x: Math.round(event.clientX), y: Math.round(event.clientY), at: Date.now(), target: describe(event.target as Element), top: describe(document.elementFromPoint(event.clientX, event.clientY)), control: describe((event.target as Element)?.closest?.("button, a, select, input, label, summary, [role='button'], [role='tab'], [role='option'], [role='menuitem']") || null), moved: false };
     };
     const onMove = (event: PointerEvent) => { if (down && event.pointerType === "touch" && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 10) down.moved = true; };
     const onCancel = () => { cancelled = true; };
     const onTouchLate = (event: TouchEvent) => { if (event.defaultPrevented) touchPrevented = true; };
-    const onClick = () => { clicked = true; };
+    const onClick = (event: MouseEvent) => {
+      if (rescued && Date.now() < rescued.until && (event.target as Node) && rescued.el.contains(event.target as Node) && event.isTrusted) { event.stopImmediatePropagation(); event.preventDefault(); rescued = null; return; }
+      clicked = true;
+    };
     const onUp = (event: PointerEvent) => {
       if (event.pointerType !== "touch" || !down) return;
       const d = down; down = null;
       if (d.moved) return; // a scroll, not a tap
+      const control = downControl; downControl = null;
+      if (control && !cancelled && Date.now() - d.at < 700) {
+        rescueTimer = window.setTimeout(() => {
+          if (clicked || !control.isConnected) return;
+          rescued = { el: control, until: Date.now() + 1000 };
+          control.click();
+          send("rescued", { control: describe(control), x: d.x, y: d.y });
+        }, 350);
+      }
       timer = window.setTimeout(() => {
         const state = { url: location.search, scope: document.querySelector(".client-scope-trigger")?.textContent?.trim().slice(0, 40) || "", scopeMenu: Boolean(document.querySelector(".client-scope-menu")), moreMenu: Boolean(document.querySelector(".tn-more-menu")), active: describe(document.activeElement), vv: window.visualViewport ? [Math.round(window.visualViewport.height), Math.round(window.visualViewport.offsetTop)] : null };
         // Taps in the top bar or inside the account menus are always reported for now (sub-account picker bug on iPhone).
@@ -64,7 +83,7 @@ export function TapProbe() {
     window.addEventListener("click", onClick, true);
     const hello = window.setTimeout(() => send("loaded", { ua: navigator.userAgent.slice(0, 200) }), 4000);
     return () => {
-      window.clearTimeout(timer); window.clearTimeout(hello);
+      window.clearTimeout(timer); window.clearTimeout(hello); window.clearTimeout(rescueTimer);
       window.removeEventListener("error", onError); window.removeEventListener("unhandledrejection", onRejection);
       window.removeEventListener("pointerdown", onDown, true); window.removeEventListener("pointermove", onMove, true); window.removeEventListener("pointerup", onUp, true); window.removeEventListener("pointercancel", onCancel, true);
       window.removeEventListener("touchstart", onTouchLate); window.removeEventListener("touchend", onTouchLate); window.removeEventListener("click", onClick, true);
