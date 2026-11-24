@@ -179,7 +179,7 @@ a.chat-link { color: inherit; text-decoration: underline; text-underline-offset:
 @media (max-width: 860px) {
   html body .app-shell:not(#_a):not(#_b) .books-dock.is-docked {
     position: fixed !important; left: 8px; right: auto; max-width: calc(100vw - 84px); margin: 0 !important; z-index: 135;
-    bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 128px);
+    bottom: var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 128px));
     display: flex; flex-wrap: nowrap; gap: 6px; padding: 6px; border-radius: 16px;
     background: rgba(255,255,255,.94); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
     border: 1px solid rgba(255,255,255,.95); box-shadow: 0 8px 24px rgba(30,40,70,.16);
@@ -259,3 +259,11 @@ a.chat-link { color: inherit; text-decoration: underline; text-underline-offset:
 .app-shell.dark-mode .ac-changes li { background: rgba(245,158,11,.14); color: #fde68a; }
 .app-shell.dark-mode .ac-thumbs a { border-color: #2f3a41; }
 @media (max-width: 760px) { .ac-task-grid { grid-template-columns: 1fr; } }
+
+/* ---------- 14. Task tabs (24 Nov): one clean line per tab, readable count chip, no stray outlines ---------- */
+html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs.workflow-review-tabs > button { flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; justify-content: center !important; gap: 6px !important; white-space: nowrap !important; outline: none !important; border: 1px solid transparent !important; box-shadow: none !important; }
+html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs.workflow-review-tabs > button > span:last-child { display: inline-grid !important; place-items: center; min-width: 20px !important; height: 20px !important; padding: 0 6px !important; border-radius: 999px !important; font-size: 11px !important; font-weight: 800 !important; line-height: 1 !important; background: rgba(127,138,160,.16) !important; color: inherit !important; }
+html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs.workflow-review-tabs > button.selected > span:last-child,
+html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs.workflow-review-tabs > button[aria-selected="true"] > span:last-child { background: rgba(255,255,255,.28) !important; color: #fff !important; }
+html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs.workflow-review-tabs > button.ai-approval-tab.has-pending:not(.selected) > span:last-child { background: #f59e0b !important; color: #fff !important; }
+html body .app-shell:not(#_a):not(#_b) .page-content .ai-task-tabs.workflow-review-tabs > button:not(.selected):not([aria-selected="true"]) { background: transparent !important; }

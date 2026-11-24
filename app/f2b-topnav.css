@@ -4065,10 +4065,10 @@ html body .app-shell .books-staff-hours-bar:focus-visible { box-shadow: 0 0 0 2p
 
   /* Action buttons + AI bot sit above the tabs when the page has them */
   html body .app-shell:not(#_a):not(#_b):has(.page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) :is(.page-heading > :last-child:not(:first-child) .primary-button:first-of-type, .page-heading > .primary-button:last-child, .crm-heading .crm-actions .primary-button:first-of-type, .sch .iv-head .iv-head-actions .primary-button) {
-    bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 128px) !important;
+    bottom: var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 128px)) !important;
   }
-  html body:has(.app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) .ai-chat-dock:not(#_a) .ai-chat-launcher { bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 124px) !important; }
-  html body:has(.app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) .ai-chat-dock:not(#_a) .ai-chat-toast { bottom: calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 190px) !important; }
+  html body:has(.app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) .ai-chat-dock:not(#_a) .ai-chat-launcher { bottom: var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 124px)) !important; }
+  html body:has(.app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) .ai-chat-dock:not(#_a) .ai-chat-toast { bottom: calc(var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 128px)) + 62px) !important; }
   html body .app-shell:not(#_a):has(.page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)).topnav-layout .page-content { padding-bottom: 200px !important; }
 }
 
