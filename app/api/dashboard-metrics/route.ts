@@ -198,9 +198,13 @@ export async function GET(request: Request) {
           r.sessions += ses; r.keyEvents += ke;
           if (k === "organic") { r.organicSessions += ses; r.organicKeyEvents += ke; } else if (k === "paid") { r.paidSessions += ses; r.paidKeyEvents += ke; }
         }
+        // phone_call_click is Aldo's call event; Pro Roofers' GTM also fires a broken phone_call_click on every page,
+        // so when a site sends the real phone_click / click_call events those win and phone_call_click is ignored.
+        const hasPhoneClick = (events as Array<Record<string, unknown>>).some((row) => /^(phone_click|click_call|click_to_call)$/.test(String(row.eventName || "")));
         for (const row of events as Array<Record<string, unknown>>) {
           const page = norm(row.pagePath); if (!page) continue;
           const name = String(row.eventName || ""), n = Number(row.eventCount) || 0, k = kind(row.sessionDefaultChannelGroup);
+          if (name === "phone_call_click" && hasPhoneClick) continue;
           if (!/^(phone_click|phone_call_click|click_to_call|click_call|generate_lead|whatsapp_click|click_whatsapp|email_click|click_email|cta_click)$/.test(name)) continue;
           const r = get(page);
           if (name === "phone_click" || name === "phone_call_click" || name === "click_to_call" || name === "click_call") { r.calls += n; if (k !== "other") r[k].calls += n; }

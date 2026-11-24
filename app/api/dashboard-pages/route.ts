@@ -83,9 +83,11 @@ export async function GET(request: Request) {
         g.sessions += s; g.keyEvents += e;
         if (k === "organic") { g.organicSessions += s; g.organicKeyEvents += e; } else if (k === "paid") { g.paidSessions += s; g.paidKeyEvents += e; }
       }
+      const hasPhoneClick = (events as Array<Record<string, unknown>>).some((r) => /^(phone_click|click_call|click_to_call)$/.test(String(r.eventName || "")));
       for (const r of events as Array<Record<string, unknown>>) {
         if (!r.pagePath || r.pagePath === "(not set)") continue;
         const name = String(r.eventName || ""), n = Number(r.eventCount) || 0, k = ch(r.sessionDefaultChannelGroup);
+        if (name === "phone_call_click" && hasPhoneClick) continue; // Pro Roofers' GTM fires a broken phone_call_click on every page
         const bucket = /^(phone_click|phone_call_click|click_to_call|click_call)$/.test(name) ? "calls" : name === "generate_lead" ? "leads" : /^(whatsapp_click|click_whatsapp)$/.test(name) ? "whatsapp" : /^(email_click|click_email)$/.test(name) ? "emails" : "";
         if (!bucket) continue;
         const g = get(pathKey(String(r.pagePath)));
