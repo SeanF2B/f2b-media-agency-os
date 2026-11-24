@@ -6,11 +6,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { appConfirm } from "./app-dialog";
 import { SendDocumentEmail, MailIcon, type DocumentEmailTarget } from "./send-document-email";
+import { ContractLiveDoc } from "./contract-live-doc";
+import type { ContractData, ContractEdits } from "@/lib/contracts/core";
 import "./client-contracts.css";
 
-type Service = { name: string; monthlyFee: number; setupFee: number; notes: string };
+type Service = { name: string; monthlyFee: number; setupFee: number; notes: string; summary?: string; includes?: string[]; excludes?: string[] };
 type Data = {
-  title: string; services: Service[];
+  title: string; services: Service[]; edits?: ContractEdits;
   terms: { startDate: string; currency: "EUR" | "GBP" | "USD"; minimumTermDays: number; noticeDays: number; billingDay: number; overdueDays: number; subscriptionDiscountPct: number; extraTerms: string };
   parties: { providerName: string; providerAddress: string; providerEmail: string; providerSigner: string; providerSignature?: string; providerSignedDate?: string; governingLaw: string; clientName: string; clientAddress: string; signerName: string; signerEmail: string };
 };
@@ -40,7 +42,8 @@ export function ClientContracts({ clientId, clientName, onCount }: { clientId: s
   const [fresh, setFresh] = useState<Data | null>(null);
   const [catalogue, setCatalogue] = useState<Catalogue>([]);
   const [laws, setLaws] = useState<string[]>(["Ireland"]);
-  const [edit, setEdit] = useState<{ id: string | null; data: Data } | null>(null);
+  const [edit, setEdit] = useState<{ id: string | null; data: Data; reference?: string } | null>(null);
+  const [view, setView] = useState<"form" | "doc">("form");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -57,19 +60,21 @@ export function ClientContracts({ clientId, clientName, onCount }: { clientId: s
   useEffect(() => { setRows(null); setEdit(null); setError(""); setNote(""); void load(); }, [load]);
   useEffect(() => { if (!note) return; const t = window.setTimeout(() => setNote(""), 3500); return () => window.clearTimeout(t); }, [note]);
 
-  const startNew = () => { if (fresh) { setEdit({ id: null, data: JSON.parse(JSON.stringify(fresh)) }); setAgencyOpen(!fresh.parties.providerAddress); setError(""); } };
+  const startNew = () => { if (fresh) { setEdit({ id: null, data: JSON.parse(JSON.stringify(fresh)) }); setAgencyOpen(!fresh.parties.providerAddress); setView("form"); setError(""); } };
   const openEdit = async (id: string) => {
     setBusy(id); setError("");
-    try { const r = await api<{ contract: { id: string; data: Data } }>(undefined, `?id=${encodeURIComponent(id)}`); setEdit({ id: r.contract.id, data: r.contract.data }); setAgencyOpen(false); }
+    try { const r = await api<{ contract: { id: string; data: Data; reference?: string } }>(undefined, `?id=${encodeURIComponent(id)}`); setEdit({ id: r.contract.id, data: r.contract.data, reference: r.contract.reference }); setAgencyOpen(false); setView("doc"); }
     catch (e) { setError(e instanceof Error ? e.message : "Couldn't open the contract."); } finally { setBusy(""); }
   };
   const save = async (then?: "preview" | "send" | "link") => {
     if (!edit) return null;
     setBusy("save"); setError("");
     try {
-      const r = edit.id ? await api<{ contract: { id: string; data: Data } }>({ action: "update", id: edit.id, data: edit.data }) : await api<{ contract: { id: string; data: Data } }>({ action: "create", clientId, data: edit.data });
+      // Always send edits (even empty) so "Reset wording" can clear them on the server.
+      const payload = { ...edit.data, edits: edit.data.edits || {} };
+      const r = edit.id ? await api<{ contract: { id: string; data: Data; reference?: string } }>({ action: "update", id: edit.id, data: payload }) : await api<{ contract: { id: string; data: Data; reference?: string } }>({ action: "create", clientId, data: payload });
       const id = r.contract.id;
-      setEdit({ id, data: r.contract.data });
+      setEdit({ id, data: r.contract.data, reference: r.contract.reference });
       await load();
       if (then === "preview") window.open(`/api/contracts?html=${encodeURIComponent(id)}`, "_blank", "noopener");
       if (then === "send") { setEmailTarget({ kind: "contract", id }); }
@@ -111,7 +116,9 @@ export function ClientContracts({ clientId, clientName, onCount }: { clientId: s
 
     {edit && d && <div className="cc-editor">
       <div className="cc-ed-head"><input className="cc-title" value={d.title} maxLength={120} onChange={(e) => set((x) => { x.title = e.target.value; })} aria-label="Contract title" data-no-ai /><button type="button" className="cc-x" aria-label="Close editor" onClick={() => setEdit(null)}>✕</button></div>
+      <div className="cc-view" role="group" aria-label="Editor view"><button type="button" aria-pressed={view === "form"} onClick={() => setView("form")}>Details</button><button type="button" aria-pressed={view === "doc"} onClick={() => setView("doc")}>Live document</button></div>
 
+      {view === "doc" ? <ContractLiveDoc data={d as unknown as ContractData} reference={edit.reference} onChange={(next) => setEdit((cur) => cur ? { ...cur, data: next as unknown as Data } : cur)} /> : <>
       <h4>1 · Services &amp; scope of work</h4>
       <p className="cc-hint">Pick the services this contract covers. The scope of work for each one is written into the contract automatically.</p>
       <div className="cc-svc-grid">{catalogue.map((s) => { const on = d.services.some((x) => x.name === s.name); return <button key={s.name} type="button" className={`cc-svc ${on ? "on" : ""}`} aria-pressed={on} onClick={() => toggleService(s.name)} title={s.summary}><i aria-hidden="true">{on ? "✓" : "＋"}</i><span>{s.name}</span></button>; })}</div>
@@ -157,6 +164,8 @@ export function ClientContracts({ clientId, clientName, onCount }: { clientId: s
 
       <div className="field cc-agency-sign"><span>Your signature (for {d.parties.providerName || "the agency"}) · saved for next time</span><SignaturePad value={d.parties.providerSignature || ""} onChange={(v) => set((x) => { x.parties.providerSignature = v; })} /><label className="cc-date"><span>Date</span><input type="date" value={d.parties.providerSignedDate || ""} onChange={(e) => set((x) => { x.parties.providerSignedDate = e.target.value; })} /></label></div>
       <label className="field cc-extra"><span>Additional terms (optional)</span><textarea rows={3} maxLength={3000} value={d.terms.extraTerms} onChange={(e) => set((x) => { x.terms.extraTerms = e.target.value; })} placeholder="Anything specific to this client" /></label>
+      <p className="cc-hint">Want to change the wording of any clause or add your own sections? Open <button type="button" className="text-button" onClick={() => setView("doc")}>Live document</button>.</p>
+      </>}
 
       <div className="cc-actions">
         <button type="button" className="secondary-button" onClick={() => setEdit(null)} disabled={busy === "save"}>Cancel</button>

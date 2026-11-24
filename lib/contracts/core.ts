@@ -4,7 +4,15 @@
 // (automatic recurring) payments, services paused when an invoice is 14 days overdue, and ad-account
 // downtime is the client's to resolve with fees still payable. GDPR / data processing terms included.
 
-export type ContractService = { name: string; monthlyFee: number; setupFee: number; notes: string };
+export type ContractService = {
+  name: string; monthlyFee: number; setupFee: number; notes: string;
+  /** Scope edited in the live document (replaces the standard scope text for this service). */
+  summary?: string; includes?: string[]; excludes?: string[];
+};
+/** Edits made in the live document. Body blocks are paragraphs; a block whose lines all start with "- " is a bullet list. */
+export type ClauseEdit = { heading?: string; body?: string[]; removed?: boolean };
+export type CustomSection = { id: string; heading: string; body: string[]; after: string };
+export type ContractEdits = { clauses?: Record<string, ClauseEdit>; custom?: CustomSection[] };
 export type ContractTerms = {
   startDate: string; currency: "EUR" | "GBP" | "USD"; minimumTermDays: number; noticeDays: number; billingDay: number;
   overdueDays: number; subscriptionDiscountPct: number; extraTerms: string;
@@ -16,7 +24,10 @@ export type ContractParties = {
   clientName: string; clientAddress: string; signerName: string; signerEmail: string;
 };
 export type ContractSignature = { name: string; image: string; signedAt: string; ip: string; country: string; userAgent: string; hash: string };
-export type ContractData = { title: string; services: ContractService[]; terms: ContractTerms; parties: ContractParties };
+export type ContractData = { title: string; services: ContractService[]; terms: ContractTerms; parties: ContractParties; edits?: ContractEdits };
+export type Clause = { key: string; heading: string; body: Array<string | string[]>; edited?: boolean; custom?: boolean };
+/** Stable keys for the standard clauses, in order. */
+export const CLAUSE_KEYS = ["scope", "term", "fees", "late", "ads", "client", "results", "ownership", "gdpr", "liability", "extra", "general"] as const;
 
 export const STANDARD = { minimumTermDays: 90, noticeDays: 30, billingDay: 1, overdueDays: 14 } as const;
 export const GOVERNING_LAWS = ["Ireland", "England and Wales", "Northern Ireland", "Scotland"] as const;
@@ -91,6 +102,16 @@ export const SERVICE_NAMES = Object.keys(SERVICE_SCOPES);
 export function scopeFor(name: string) {
   return SERVICE_SCOPES[name] || { summary: `${name} services as agreed between the parties.`, includes: ["Work as described in the notes for this service"] };
 }
+/** The scope for one service on this contract: the live-document edit if there is one, otherwise the standard text. */
+export function serviceScope(s: ContractService) {
+  const std = scopeFor(s.name);
+  return { summary: s.summary ?? std.summary, includes: s.includes ?? std.includes, excludes: s.excludes ?? (std as { excludes?: string[] }).excludes ?? [] };
+}
+/** Clause body → editable text blocks ("- " lines for bullets), and back. */
+export function bodyToBlocks(body: Array<string | string[]>): string[] { return body.map((b) => Array.isArray(b) ? b.map((x) => `- ${x}`).join("\n") : b); }
+export function blocksToBody(blocks: string[]): Array<string | string[]> {
+  return blocks.map((block) => { const lines = block.split("\n").map((l) => l.trim()).filter(Boolean); return lines.length && lines.every((l) => /^[-•]\s?/.test(l)) ? lines.map((l) => l.replace(/^[-•]\s?/, "")) : lines.join(" "); }).filter((b) => Array.isArray(b) ? b.length : b);
+}
 
 const num = (value: unknown, min: number, max: number, fallback: number) => { const n = Number(value); return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n * 100) / 100)) : fallback; };
 const str = (value: unknown, n: number) => String(value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, n);
@@ -111,13 +132,20 @@ export function sanitizeData(input: Partial<ContractData> | undefined, base: Con
   const src = input || {};
   const t = (src.terms || {}) as Partial<ContractTerms>, p = (src.parties || {}) as Partial<ContractParties>;
   const seen = new Set<string>();
-  const services = (Array.isArray(src.services) ? src.services : base.services).map((s) => ({
-    name: str(s?.name, 80), monthlyFee: num(s?.monthlyFee, 0, 1_000_000, 0), setupFee: num(s?.setupFee, 0, 1_000_000, 0), notes: str(s?.notes, 600),
-  })).filter((s) => s.name && !seen.has(`${s.name}|${s.notes}`) && seen.add(`${s.name}|${s.notes}`)).slice(0, 20);
+  const lines = (value: unknown, max: number) => Array.isArray(value) ? value.map((x) => str(x, 600)).filter(Boolean).slice(0, max) : undefined;
+  const services = (Array.isArray(src.services) ? src.services : base.services).map((s) => {
+    const out: ContractService = { name: str(s?.name, 80), monthlyFee: num(s?.monthlyFee, 0, 1_000_000, 0), setupFee: num(s?.setupFee, 0, 1_000_000, 0), notes: str(s?.notes, 600) };
+    if (typeof s?.summary === "string") out.summary = str(s.summary, 600);
+    const inc = lines(s?.includes, 30), exc = lines(s?.excludes, 30);
+    if (inc) out.includes = inc; if (exc) out.excludes = exc;
+    return out;
+  }).filter((s) => s.name && !seen.has(`${s.name}|${s.notes}`) && seen.add(`${s.name}|${s.notes}`)).slice(0, 20);
   const currency = (["EUR", "GBP", "USD"] as const).find((c) => c === t.currency) || base.terms.currency;
   const law = (GOVERNING_LAWS as readonly string[]).includes(String(p.governingLaw)) ? String(p.governingLaw) : base.parties.governingLaw;
+  const edits = sanitizeEdits(src.edits === undefined ? base.edits : src.edits);
   return {
     title: str(src.title, 120) || base.title,
+    ...(edits ? { edits } : {}),
     services,
     terms: { ...STANDARD, startDate: isoDate(t.startDate) || base.terms.startDate, currency, subscriptionDiscountPct: num(t.subscriptionDiscountPct ?? base.terms.subscriptionDiscountPct, 0, 50, 0), extraTerms: str(t.extraTerms ?? base.terms.extraTerms, 3000) },
     parties: {
@@ -126,6 +154,27 @@ export function sanitizeData(input: Partial<ContractData> | undefined, base: Con
       clientName: str(p.clientName ?? base.parties.clientName, 160), clientAddress: str(p.clientAddress ?? base.parties.clientAddress, 300), signerName: str(p.signerName ?? base.parties.signerName, 120), signerEmail: email(p.signerEmail ?? base.parties.signerEmail),
     },
   };
+}
+
+function sanitizeEdits(input: ContractEdits | undefined): ContractEdits | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const blocks = (value: unknown) => Array.isArray(value) ? value.map((b) => str(b, 3000)).filter(Boolean).slice(0, 40) : undefined;
+  const clausesOut: Record<string, ClauseEdit> = {};
+  for (const key of CLAUSE_KEYS) {
+    const e = (input.clauses || {})[key]; if (!e || typeof e !== "object") continue;
+    const out: ClauseEdit = {};
+    if (typeof e.heading === "string" && str(e.heading, 160)) out.heading = str(e.heading, 160);
+    const b = blocks(e.body); if (b) out.body = b;
+    if (e.removed === true) out.removed = true;
+    if (Object.keys(out).length) clausesOut[key] = out;
+  }
+  const seen = new Set<string>();
+  const custom = (Array.isArray(input.custom) ? input.custom : []).map((c) => ({
+    id: str(c?.id, 40).replace(/[^a-z0-9_-]/gi, "") || Math.random().toString(36).slice(2, 10),
+    heading: str(c?.heading, 160) || "Additional section", body: blocks(c?.body) || [], after: ([...CLAUSE_KEYS, "top"] as string[]).includes(String(c?.after)) || /^c:[a-z0-9_-]+$/i.test(String(c?.after)) ? String(c?.after) : "general",
+  })).filter((c) => !seen.has(c.id) && seen.add(c.id)).slice(0, 20);
+  if (!Object.keys(clausesOut).length && !custom.length) return undefined;
+  return { ...(Object.keys(clausesOut).length ? { clauses: clausesOut } : {}), ...(custom.length ? { custom } : {}) };
 }
 
 export function totals(data: ContractData) {
@@ -145,22 +194,44 @@ const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (c) => (
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
 /** The numbered clauses, as plain data (heading + paragraphs/bullets) so the HTML and the hash use the same text. */
-export function clauses(data: ContractData): Array<{ heading: string; body: Array<string | string[]> }> {
+export function clauses(data: ContractData): Clause[] {
+  const edits = data.edits || {};
+  const out: Clause[] = [];
+  const customAfter = (key: string) => (edits.custom || []).filter((c) => c.after === key);
+  const placedIds = new Set<string>();
+  const pushCustom = (key: string) => { for (const c of customAfter(key)) { if (placedIds.has(c.id)) continue; placedIds.add(c.id); out.push({ key: `c:${c.id}`, heading: c.heading, body: blocksToBody(c.body), custom: true }); pushCustom(`c:${c.id}`); } };
+  pushCustom("top");
+  for (const clause of standardClauses(data)) {
+    const e = edits.clauses?.[clause.key];
+    if (!e?.removed) {
+      let body = clause.body;
+      if (e?.body) body = clause.key === "scope" ? [e.body.join(" "), ...clause.body.slice(1)] : blocksToBody(e.body);
+      out.push({ ...clause, heading: e?.heading || clause.heading, body, edited: Boolean(e?.heading || e?.body) });
+    }
+    pushCustom(clause.key);
+  }
+  // Sections anchored to something no longer present still appear (before nothing is lost).
+  const placed = new Set(out.map((c) => c.key));
+  for (const c of edits.custom || []) if (!placed.has(`c:${c.id}`)) out.push({ key: `c:${c.id}`, heading: c.heading, body: blocksToBody(c.body), custom: true });
+  return out;
+}
+
+function standardClauses(data: ContractData): Clause[] {
   const t = data.terms, p = data.parties, cur = t.currency, tot = totals(data);
   const provider = p.providerName || "F2B Media", client = p.clientName || "the Client";
   const minEnd = addDays(t.startDate, t.minimumTermDays - 1);
-  const list: Array<{ heading: string; body: Array<string | string[]> }> = [];
-  list.push({ heading: "Services and scope of work", body: [
+  const list: Clause[] = [];
+  list.push({ key: "scope", heading: "Services and scope of work", body: [
     `${provider} ("we", "us") will provide the services listed in the Schedule of Services to ${client} ("the Client", "you"). The scope for each service is set out below. Anything not listed is outside the scope and can be added by written agreement (email is fine), which may change the fees.`,
-    ...data.services.flatMap((s) => { const sc = scopeFor(s.name); return [`${s.name}: ${sc.summary}${s.notes ? ` ${s.notes}` : ""}`, sc.includes.map((i) => `Includes: ${i}`).concat((sc.excludes || []).map((e) => `Not included: ${e}`))]; }),
+    ...data.services.flatMap((s) => { const sc = serviceScope(s); return [`${s.name}: ${sc.summary}${s.notes ? ` ${s.notes}` : ""}`, sc.includes.map((i) => `Includes: ${i}`).concat(sc.excludes.map((e) => `Not included: ${e}`))]; }),
   ] });
-  list.push({ heading: "Term and notice", body: [
+  list.push({ key: "term", heading: "Term and notice", body: [
     `This agreement starts on ${longDate(t.startDate)} and has a minimum term of ${t.minimumTermDays} days, ending on ${longDate(minEnd)} ("the Minimum Term").`,
     `After the Minimum Term it continues month to month until either party ends it by giving at least ${t.noticeDays} days' written notice (email is fine). Notice can be given during the Minimum Term but cannot take effect before the Minimum Term ends.`,
     `Fees remain payable for the Minimum Term and for the full notice period, whether or not the Client continues to use the services during that time.`,
     `Either party may end this agreement immediately by written notice if the other seriously breaches it and does not fix the breach within 14 days of being asked to.`,
   ] });
-  list.push({ heading: "Fees, invoicing and payment", body: [
+  list.push({ key: "fees", heading: "Fees, invoicing and payment", body: [
     `Fees are set out in the Schedule of Services. Monthly fees are invoiced monthly and billed in advance on the ${ordinal(t.billingDay)} of every month, and are due on the date of the invoice.`,
     `The first invoice is issued when this agreement is signed and covers any setup fees and the period from the start date to the end of that month, charged pro rata. After that, every invoice is issued on the ${ordinal(t.billingDay)} of the month.`,
     t.subscriptionDiscountPct > 0
@@ -168,30 +239,30 @@ export function clauses(data: ContractData): Array<{ heading: string; body: Arra
       : `Payment can be made by bank transfer, card or automatic recurring payment.`,
     `Fees do not include VAT, which is added where it applies. Advertising spend (for example Google or Meta ad budgets) and usage-based costs such as phone, messaging and extra AI usage are not included in the fees: ad spend is paid by the Client directly to the platforms, and usage costs are billed monthly as used.`,
   ] });
-  list.push({ heading: "Late payment and pausing of services", body: [
+  list.push({ key: "late", heading: "Late payment and pausing of services", body: [
     `If any invoice is unpaid ${t.overdueDays} days after its due date, all services will be paused until every overdue invoice is paid in full. This can include pausing ad campaigns, AI agents, automations, website changes and CRM access.`,
     `Fees continue to be charged while services are paused, and the Minimum Term and notice period are not extended or reduced by a pause. Services are restarted once payment is received, which may take up to 2 working days.`,
     `We may also charge interest and compensation on late payments as allowed by law (in Ireland, the European Communities (Late Payment in Commercial Transactions) Regulations 2012; in the UK, the Late Payment of Commercial Debts (Interest) Act 1998).`,
   ] });
-  list.push({ heading: "Advertising accounts and downtime", body: [
+  list.push({ key: "ads", heading: "Advertising accounts and downtime", body: [
     `The Client is responsible for keeping its advertising accounts (such as Google Ads and Meta) in good standing, including valid payment methods, paying the platforms on time, business verification and following each platform's policies.`,
     `Any downtime, paused or disapproved ads, account suspensions or lost results caused by non-payment to an ad platform, failed card payments, policy or verification issues, platform outages or any other advertising-related issue outside our control are the Client's responsibility to resolve. We will reasonably help where we can.`,
     `Our fees are still charged in full during any such downtime. No refunds, credits or fee reductions are given for it.`,
   ] });
-  list.push({ heading: "Client responsibilities", body: [[
+  list.push({ key: "client", heading: "Client responsibilities", body: [[
     "Give us the access, logins, information and approvals we reasonably need, on time",
     "Make sure the information, images and content you give us are accurate and that you have the right to use them",
     "Review and approve work promptly; delays on your side may delay the work but do not pause fees",
     "Keep your own logins secure and tell us straight away about any suspected unauthorised access",
   ]] });
-  list.push({ heading: "Results", body: [
+  list.push({ key: "results", heading: "Results", body: [
     `Marketing results depend on many things outside our control, including competition, budgets, search engine and platform changes, and the Client's own sales process. We will provide the services with reasonable skill and care, but we do not guarantee any particular rankings, leads, sales or return on investment.`,
   ] });
-  list.push({ heading: "Ownership", body: [
+  list.push({ key: "ownership", heading: "Ownership", body: [
     `The Client owns its domain names, advertising accounts, business profiles, its own content and its customer data. Once all fees due have been paid, the Client owns the finished deliverables created specifically for it (such as ad copy and website content).`,
     `We keep ownership of our own software (including the F2B CRM), templates, tools, methods and know-how. The Client gets a licence to use them during the term. When the agreement ends, access to the CRM and any hosted tools stops, and the Client can request an export of its data within 30 days.`,
   ] });
-  list.push({ heading: "Data protection (GDPR)", body: [
+  list.push({ key: "gdpr", heading: "Data protection (GDPR)", body: [
     `Both parties will comply with data protection law, including the EU General Data Protection Regulation (GDPR), the UK GDPR, the Irish Data Protection Acts 1988–2018 and the UK Data Protection Act 2018, as they apply.`,
     `For personal data about the Client's customers and leads (for example form submissions, messages, call recordings and contact records), the Client is the controller and we are the processor. We will:`,
     [
@@ -208,12 +279,12 @@ export function clauses(data: ContractData): Array<{ heading: string; body: Arra
     `The Client confirms it has a lawful basis for the personal data it collects and asks us to process, including valid consent for marketing emails and messages, and clear privacy notices on its website and forms. Where calls are recorded, the Client agrees that callers are told about the recording.`,
     `We process the contact details of the Client's own team as a controller to manage the account, send invoices and provide support, in line with our privacy notice. Each party will keep the other's confidential information private and only use it for this agreement.`,
   ] });
-  list.push({ heading: "Liability", body: [
+  list.push({ key: "liability", heading: "Liability", body: [
     `Nothing in this agreement limits liability for death or personal injury caused by negligence, fraud, or anything else that cannot be limited by law.`,
     `Otherwise, neither party is liable for indirect or consequential losses, or for loss of profit, revenue, data or goodwill, and our total liability under this agreement is limited to the fees paid by the Client in the three months before the claim arose.`,
   ] });
-  if (t.extraTerms) list.push({ heading: "Additional terms", body: t.extraTerms.split(/\n{2,}/).map((block) => block.trim()).filter(Boolean) });
-  list.push({ heading: "General", body: [
+  if (t.extraTerms) list.push({ key: "extra", heading: "Additional terms", body: t.extraTerms.split(/\n{2,}/).map((block) => block.trim()).filter(Boolean) });
+  list.push({ key: "general", heading: "General", body: [
     `This agreement (including the Schedule of Services) is the entire agreement between the parties about the services. Changes must be agreed in writing (email is fine). If any part is found to be unenforceable, the rest still applies.`,
     `Neither party is responsible for delays caused by events outside its reasonable control. The Client may not transfer this agreement without our written consent.`,
     `This agreement is governed by the law of ${p.governingLaw}, and the courts of ${p.governingLaw} have exclusive jurisdiction. It may be signed electronically, and an electronic signature has the same effect as a handwritten one.`,
@@ -267,7 +338,7 @@ export function renderContractBody(data: ContractData, opts: { signature?: Contr
     <ul class="ct-keyterms"><li><b>${t.minimumTermDays}-day</b> minimum term</li><li><b>${t.noticeDays} days'</b> notice to end</li><li>Billed on the <b>${ordinal(t.billingDay)}</b> of every month</li><li>Services paused at <b>${t.overdueDays} days</b> overdue</li></ul>
     <p class="ct-small">Prices exclude VAT where it applies. Ad spend is paid directly to the ad platforms.</p>
   </section>
-  ${clauses(data).map((c, i) => `<section><h2>${i + 1}. ${esc(c.heading)}</h2>${i === 0 ? scopeBlock(c) : c.body.map(para).join("")}</section>`).join("")}
+  ${clauses(data).map((c, i) => `<section><h2>${i + 1}. ${esc(c.heading)}</h2>${c.key === "scope" ? scopeBlock(c) : c.body.map(para).join("")}</section>`).join("")}
   <section class="ct-sign"><h2>Signatures</h2><div class="ct-sign-grid">
     <div><small>For ${esc(p.providerName)}</small>${p.providerSignature ? `<div class="ct-sigline"><img src="${esc(p.providerSignature)}" alt="Signature of ${esc(p.providerSigner || p.providerName)}"></div>` : `<div class="ct-sigline typed">${esc(p.providerSigner || p.providerName)}</div>`}<span>${esc(p.providerSigner || "Authorised signatory")}${(p.providerSignedDate || opts.agencySignedAt) ? ` · ${esc(new Date(p.providerSignedDate ? `${p.providerSignedDate}T12:00:00Z` : String(opts.agencySignedAt)).toLocaleDateString("en-IE", { day: "numeric", month: "long", year: "numeric" }))}` : ""}</span></div>
     <div><small>For ${esc(p.clientName || "the Client")}</small>${sig ? `<div class="ct-sigline"><img src="${esc(sig.image)}" alt="Signature of ${esc(sig.name)}"></div><span>${esc(sig.name)} · ${esc(new Date(sig.signedAt).toLocaleString("en-IE", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Dublin" }))}</span>` : `<div class="ct-sigline empty">Awaiting signature</div><span>${esc(p.signerName || "Authorised signatory")}</span>`}</div>

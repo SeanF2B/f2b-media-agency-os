@@ -71,3 +71,40 @@
 }
 
 .cc-agency-sign{display:grid;gap:8px}.cc-sigpad{display:flex;align-items:flex-end;gap:10px}.cc-sigpad canvas{width:100%;max-width:420px;height:126px;border:1px dashed #cbd5e1;border-radius:12px;background:#fff;touch-action:none;cursor:crosshair}.cc-date{display:flex;gap:8px;align-items:center;max-width:240px}
+
+/* Live document: the contract as the client sees it, editable in place. */
+.cc-view { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; border: 1px solid var(--cc-line); width: max-content; }
+.cc-view button { border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; font-weight: 500; padding: 6px 14px; border-radius: 999px; cursor: pointer; transition: background .15s, transform .15s; }
+.cc-view button:hover { transform: translateY(-1px); }
+.cc-view button[aria-pressed="true"] { background: var(--cc-accent); color: #fff; }
+.cl-wrap { display: grid; gap: 10px; }
+.cl-help { margin: 0; font-size: 12.5px; opacity: .8; }
+.cl-doc { box-shadow: 0 8px 30px rgba(15, 23, 42, .12); }
+.cl-doc .cl-ed { border-radius: 6px; outline: 1px dashed transparent; outline-offset: 3px; transition: outline-color .15s, background .15s; cursor: text; min-height: 1.4em; }
+.cl-doc .cl-ed:hover { outline-color: #c7d2fe; background: #f8faff; }
+.cl-doc .cl-ed:focus { outline: 2px solid var(--brand-secondary, #1463ff); background: #fff; }
+.cl-doc .cl-ed:empty::before { content: attr(data-placeholder); color: #9ca3af; }
+.cl-doc .cl-list { padding-left: 22px; }
+.cl-doc .cl-list.out li { color: #9a3412; }
+.cl-doc .cl-list.out li::marker { content: "✕  "; }
+.cl-section { position: relative; }
+.cl-sec-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; border-top: 1px solid #eef0f3; margin-top: 18px; padding-top: 12px; }
+.cl-sec-head h2 { border: 0 !important; margin: 0 !important; padding: 0 2px !important; flex: 0 1 auto; }
+.cl-num { font-weight: 700; font-size: 16px; }
+.cl-tag { font-style: normal; font-size: 11px; font-weight: 600; color: #1e3a8a; background: #eef4ff; border-radius: 999px; padding: 2px 8px; }
+.cl-tools { margin-left: auto; display: inline-flex; gap: 6px; opacity: 0; transition: opacity .15s; }
+.cl-section:hover .cl-tools, .cl-section:focus-within .cl-tools { opacity: 1; }
+.cl-tools button, .cl-block-tools button, .cl-mini, .cl-removed button, .cl-add button { border: 1px solid #e5e7eb; background: #fff; color: #374151; border-radius: 999px; font: 500 12px/1 Poppins, system-ui, sans-serif; padding: 6px 10px; cursor: pointer; transition: border-color .15s, transform .15s, color .15s; }
+.cl-tools button:hover, .cl-block-tools button:hover, .cl-mini:hover, .cl-removed button:hover, .cl-add button:hover { border-color: var(--brand-secondary, #1463ff); color: var(--brand-secondary, #1463ff); transform: translateY(-1px); }
+.cl-tools button.danger:hover, .cl-block-tools button.danger:hover { border-color: #dc2626; color: #dc2626; }
+.cl-block { position: relative; }
+.cl-block-tools { display: flex; gap: 6px; height: 0; overflow: hidden; opacity: 0; transition: opacity .15s; }
+.cl-block:hover .cl-block-tools, .cl-block:focus-within .cl-block-tools { height: auto; opacity: 1; margin: 2px 0 10px; }
+.cl-add { display: flex; justify-content: center; height: 14px; margin: 2px 0; opacity: 0; transition: opacity .15s, height .15s; }
+.cl-add:hover, .cl-add:focus-within { opacity: 1; height: 34px; }
+.cl-scope-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cl-label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #6b7280; margin-top: 6px; }
+.cl-note { color: #6b7280; font-size: 13px; }
+.cl-removed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; padding: 10px 12px; border: 1px dashed #e5e7eb; border-radius: 12px; }
+.cl-removed small { color: #6b7280; }
+@media (hover: none) { .cl-tools, .cl-block-tools, .cl-add { opacity: 1; height: auto; } }
