@@ -4208,7 +4208,9 @@ html body .app-shell:not(#_a) .crm-opportunity .crm-card-tags > *, html body .ap
 /* Client statuses: Active · Prospect · Inactive (Clients, Operations, Reports/Audits/Keywords/Proposals pickers) */
 .status-pill.prospect { background: rgba(245,158,11,.16) !important; color: #a16207 !important; }
 .client-head-add { display: flex; gap: 8px; flex-wrap: wrap; }
-.client-status-filter button { min-width: 0; padding-left: 6px; padding-right: 6px; }
+.client-status-filter { flex-wrap: wrap; gap: 4px; }
+.client-status-filter button { min-width: 0; padding-left: 6px; padding-right: 6px; font-size: 12px; white-space: nowrap; }
+.client-status-filter button span { margin-left: 4px; }
 .client-status-menu { position: relative; display: inline-flex; }
 .client-status-options { position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; display: grid; gap: 2px; min-width: 250px; padding: 6px; border-radius: 12px; background: #fff; color: #1f2933; border: 1px solid #e3e8ec; box-shadow: 0 14px 34px rgba(16,24,40,.16); }
 .client-status-options button { display: grid; grid-template-columns: 10px 1fr; column-gap: 9px; align-items: center; text-align: left; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: background .15s, transform .15s; }
