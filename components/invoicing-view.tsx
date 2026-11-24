@@ -176,7 +176,7 @@ function PaymentsPanel({ payments, onSave }: { payments: Payments; onSave: (b: R
       <div className="iv-foot">{msg && <span className="iv-ok">{msg}</span>}{r.connected && <button type="button" className="secondary-button" disabled={busy} onClick={() => void run({ disconnect: true }, "Revolut disconnected.")}>Disconnect</button>}<button type="button" className="primary-button" disabled={busy || !key.trim()} onClick={() => void run({ revolutKey: key, revolutMode: mode }, "Revolut connected. New invoices now have a Pay now button.")}>{busy ? "Connecting…" : r.connected ? "Replace key" : "Connect Revolut"}</button></div>
     </div>
     <div className="iv-pay-row">
-      <div className="iv-pay-title"><span className="iv-pay-logo stripe" aria-hidden="true">S</span><div><b>Stripe</b><small>Card backup · uses the keys in Onboarding → Payments</small></div>{payments.stripe.ready ? <span className="iv-pay-on">Ready</span> : <span className="iv-pay-off">Not set up</span>}</div>
+      <div className="iv-pay-title"><span className="iv-pay-logo stripe" aria-hidden="true">S</span><div><b>Stripe</b><small>Card backup · uses the Stripe keys in Launchpad</small></div>{payments.stripe.ready ? <span className="iv-pay-on">Ready</span> : <span className="iv-pay-off">Not set up</span>}</div>
       <p className="iv-hint">{payments.stripe.ready ? (r.connected ? "Shown as a small \"Pay with Stripe\" link under the Revolut button." : "Used for the Pay now button until Revolut is connected.") : "Optional. Add Stripe keys in Onboarding → Payments to offer it as a backup."}</p>
     </div>
   </div>;

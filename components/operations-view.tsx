@@ -75,7 +75,7 @@ export function normalizeOpsTab(value: string): { tab: OperationsTab; sub?: stri
     websites: { tab: "sites", sub: "overview" }, funnels: { tab: "sites", sub: "funnels" }, funnel: { tab: "sites", sub: "funnels" }, bio: { tab: "sites", sub: "bio" }, "link-in-bio": { tab: "sites", sub: "bio" }, media: { tab: "sites", sub: "media" }, "media-library": { tab: "sites", sub: "media" }, templates: { tab: "sites", sub: "templates" }, forms: { tab: "sites", sub: "forms" }, submissions: { tab: "sites", sub: "submissions" },
     email: { tab: "sites", sub: "email" }, emails: { tab: "sites", sub: "email" }, domains: { tab: "sites", sub: "domains" }, dns: { tab: "sites", sub: "domains" }, automations: { tab: "sites", sub: "automations" }, "system-emails": { tab: "sites", sub: "system" }, leadfactory: { tab: "clients" },
   };
-  return legacy[value] || { tab: (OPS_TABS.some(([key]) => key === value) || value === "onboarding" ? value : "clients") as OperationsTab };
+  return legacy[value] || { tab: (OPS_TABS.some(([key]) => key === value) ? value : "clients") as OperationsTab }; // Onboarding removed: old links land on Clients
 }
 export type CommunityResult = { url: string; title: string; snippet: string; platform: string };
 type Check = { label: string; ok: boolean; page?: string };

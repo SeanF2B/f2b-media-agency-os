@@ -4258,3 +4258,9 @@ html body .app-shell .ops-card-head em.inactive { background: #fde2e2; color: #b
 
 .ps-seg.ps-status { margin-top: 2px; }
 .ps-seg.ps-status small { opacity: .7; font-weight: 600; }
+
+/* Clients list: Add client / Add prospect sit at the top of the list (the page heading is hidden inside Operations) */
+html body .app-shell .client-list > .client-list-add { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+html body .app-shell .client-list > .client-list-add > button { justify-content: center; min-width: 0; white-space: nowrap; transition: transform .15s, box-shadow .15s; }
+html body .app-shell .client-list > .client-list-add > button:hover { transform: translateY(-1px); }
+.onb-payments-settings { margin-top: 18px; }

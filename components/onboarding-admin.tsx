@@ -31,6 +31,17 @@ async function api(body: Record<string, unknown>) {
   return result;
 }
 
+/** Stripe payments settings (used by proposal checkout and the public /f/start funnel). Lives in Launchpad now the Onboarding page is gone. */
+export function PaymentsSettings() {
+  const [data, setData] = useState<Data | null>(null);
+  const [error, setError] = useState(""); const [note, setNote] = useState("");
+  useEffect(() => { fetch("/api/onboarding", { cache: "no-store" }).then(async (response) => { const result = await response.json() as Data & { error?: string }; if (!response.ok) throw new Error(result.error || "Couldn’t load payment settings."); setData(result as Data); }).catch((reason) => setError(reason instanceof Error ? reason.message : "Couldn’t load payment settings.")); }, []);
+  return <section className="onb-admin onb-payments-settings"><div className="onb-admin-head"><div><h3>Card payments (Stripe)</h3><p>Used for proposal checkout, setup fees and subscriptions.</p></div></div>
+    {error && <p className="onb-error" role="alert">{error}</p>}{note && <p className="onb-note" role="status">{note}</p>}
+    {data ? <Payments data={data} onSaved={(settings) => { setData({ ...data, settings }); setNote("Saved"); setError(""); }} onError={setError} /> : !error && <div className="page-loading" role="status" aria-label="Loading payment settings…"><i /></div>}
+  </section>;
+}
+
 export function OnboardingAdmin({ onStartWizard }: { onStartWizard?: () => void } = {}) {
   const [data, setData] = useState<Data | null>(null);
   const [section, setSection] = useState<(typeof SECTIONS)[number]>("Overview");
