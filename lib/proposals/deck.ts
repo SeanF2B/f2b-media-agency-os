@@ -6,7 +6,7 @@
 
 import { SERVICE_CATALOGUE, catalogueByKey, type CatalogueService } from "./catalogue";
 
-export type SlideKind = "aiteam" | "books" | "pipeline" | "marketing" | "cover" | "goal" | "audience" | "findings" | "service" | "examples" | "cycle" | "dashboard" | "implementation" | "timeline" | "expect" | "investment" | "addons" | "closing";
+export type SlideKind = "offers" | "aiteam" | "books" | "pipeline" | "marketing" | "cover" | "goal" | "audience" | "findings" | "service" | "examples" | "cycle" | "dashboard" | "implementation" | "timeline" | "expect" | "investment" | "addons" | "closing";
 export type Slide = { id: string; kind: SlideKind; hidden?: boolean; data: Record<string, any> };
 /** "appointments" = booked by appointment (tattoo, salon, clinic…); "jobs" = quoted jobs (trades, building, cleaning…). */
 export type BusinessModel = "appointments" | "jobs";
@@ -74,6 +74,7 @@ export const SLIDE_KINDS: Array<{ kind: SlideKind; label: string; hint: string }
   { kind: "books", label: "Books, invoicing & payslips", hint: "Invoices, income & expenses, tax estimate and payslips" },
   { kind: "aiteam", label: "Your AI team", hint: "Telegram briefing bot, CRM assistant and Conversation AI" },
   { kind: "cycle", label: "Marketing cycle", hint: "How the chosen services work together, from being found to being booked" },
+  { kind: "offers", label: "Offer ads (quarterly)", hint: "Limited-time offer ads on Instagram and Facebook" },
   { kind: "investment", label: "Investment", hint: "Pricing summary" },
   { kind: "addons", label: "Optional add-ons", hint: "Extras not included" },
   { kind: "closing", label: "Next steps", hint: "Closing slide and call to action" },
@@ -197,6 +198,7 @@ export function buildDeck(input: {
       } : {}),
       ...(["social", "retarget"].includes(item.def.visual) ? { ads: (ai.ads?.filter((ad) => ad?.primaryText).length ? ai.ads : defaultAds(brand)).slice(0, 3) } : {}),
     });
+    if (item.key === "meta-ads") add("offers", offersData(brand, model, currency));
   });
   const months = monthsFrom(inputs.startMonth, 4);
   const captions = ["In this stage we will be working together closely", "Launch — testing & optimising", "Starting to see an increase in enquiries", "Organic growth supports paid campaigns with a steady flow of enquiries"];
@@ -239,6 +241,15 @@ export function buildDeck(input: {
   if (addons.length) {
     add("addons", { heading: "Optional Add-ons", eyebrow: "(Not included)", items: addons.map((item) => ({ serviceKey: item.key, title: item.def.name, text: item.def.tagline, price: item.def.usage && !item.monthlyFee ? "Usage credits" : `${money(item.monthlyFee, currency)}/month` })) });
   }
+  // Services they didn't pick still get a page after the add-ons ("Also available"), so the client can see what else we do.
+  const upsell = [...catalogue.values()].filter((def) => !picked.some((item) => item.key === def.key) && !["setup", "aeo", "landing"].includes(def.key));
+  upsell.forEach((def) => add("service", {
+    serviceKey: def.key, upsell: true, eyebrow: "Also available", heading: def.name,
+    cardTitle: def.name, cardBody: modelCopy(def.key, model)?.summary || def.summary,
+    bullets: (modelCopy(def.key, model)?.deliverables || def.deliverables).slice(0, 4),
+    price: def.usage && !def.monthlyFee ? "Usage credits" : `From ${money(def.monthlyFee, currency)}/month`,
+    ...(def.visual === "search" ? { keywords: defaultKeywords(brand).slice(0, 6) } : {}),
+  }));
   add("closing", {
     heading: first(ai.closingHeading || "", "Let's get started"),
     body: first(ai.closing || "", `We're excited to help ${name} grow. Approve this proposal and we'll book your onboarding call this week.`),
@@ -299,7 +310,7 @@ function storyRank(key: string) { const index = STORY_ORDER.indexOf(key); return
 export function renumberPhases(deck: ProposalDeck): ProposalDeck {
   let phase = 0;
   const slides = deck.slides.map((slide) => {
-    if (slide.kind !== "service" || slide.hidden) return slide;
+    if (slide.kind !== "service" || slide.hidden || slide.data.upsell) return slide;
     phase += 1;
     const data = { ...slide.data };
     if (typeof data.heading === "string") data.heading = /^\s*Phase\s*\d+/i.test(data.heading) ? data.heading.replace(/^\s*Phase\s*\d+/i, `Phase ${phase}`) : data.heading;
@@ -321,6 +332,18 @@ export function pipelineData(name: string, model: BusinessModel = "jobs") {
     cardTitle: "See what every lead is worth",
     cardBody: `Every enquiry${name ? ` for ${name}` : ""} lands on your pipeline with its value and where it came from: your website, Google, Instagram, WhatsApp, ChatGPT or a referral. You see at a glance what's open, what's booked and what's won.`,
     bullets: ["Value of every lead and stage", "Where each lead came from", "Which channels win the most work", "Open, booked and won at a glance"],
+  };
+}
+/** "Offer ads (quarterly)": two limited-time offer ads (Instagram + Facebook) in their branding. */
+export function offersData(brand: ProposalBrand, model: BusinessModel = "jobs", currency = "EUR") {
+  const svc0 = titleCase(businessServices(brand)[0] || (model === "appointments" ? "Your next appointment" : "Your next job"));
+  const appt = model === "appointments";
+  return {
+    heading: "Offer Ads (Quarterly)",
+    offers: appt
+      ? [{ tag: "Special offer", headline: `${money(100, currency)} off a full-day session`, sub: "Limited spaces this quarter" }, { tag: "Limited-time offer", headline: `Free consultation + 10% off your first ${svc0.toLowerCase()}`, sub: "Book before the end of the month" }]
+      : [{ tag: "Special offer", headline: `Free quote + 10% off ${svc0.toLowerCase()}`, sub: "This quarter only" }, { tag: "Limited-time offer", headline: "Book before the 30th for a priority start date", sub: "Limited slots" }],
+    body: "Quarterly offers give both new and existing audiences an easy next step and a low barrier to entry into your business, so every lead costs less.",
   };
 }
 /** "Marketing Cycle" slide: only the stages the chosen services cover, in order (found → seen → enquire → reminded → kept warm → won). */
@@ -447,7 +470,7 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
 
 /** A blank slide of a kind (used by "Add slide" in the editor). */
 export function blankSlide(kind: SlideKind, brand: ProposalBrand, currency = "EUR"): Slide {
-  const deck = buildDeck({ brand, inputs: { goal: "", audience: "Homeowners, Local businesses", discoveryNotes: "", requirements: "", instructions: "", startMonth: "", currency, terms: "", sources: [{ id: "x", label: "", kind: "audit", text: "" }] }, services: [{ key: "google-ads", setupFee: 497, monthlyFee: 597, addon: false }, { key: "email", setupFee: 0, monthlyFee: 85, addon: true }] });
+  const deck = buildDeck({ brand, inputs: { goal: "", audience: "Homeowners, Local businesses", discoveryNotes: "", requirements: "", instructions: "", startMonth: "", currency, terms: "", sources: [{ id: "x", label: "", kind: "audit", text: "" }] }, services: [{ key: "google-ads", setupFee: 497, monthlyFee: 597, addon: false }, { key: "meta-ads", setupFee: 297, monthlyFee: 397, addon: false }, { key: "email", setupFee: 0, monthlyFee: 85, addon: true }] });
   const found = deck.slides.find((slide) => slide.kind === kind);
   return { id: sid(), kind, data: found ? JSON.parse(JSON.stringify(found.data)) : { heading: "New slide" } };
 }
