@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { appConfirm } from "./app-dialog";
 
-type ClientLite = { id: string; name: string };
+type ClientLite = { id: string; name: string; logo?: string; status?: string };
 type Sender = { sid: string; clientId: string; number: string; displayName: string; wabaId: string; status: string; detail: string; createdAt: string; updatedAt: string };
 type Es = { ready: boolean; appId: string; configId: string; solutionId: string; version: string };
 type Avail = { number: string; friendly: string; locality: string; addressRequired: string };
@@ -40,14 +40,20 @@ function loadFbSdk(es: Es): Promise<FbSdk> {
   });
 }
 
-export function WhatsAppSetup({ clients, initialClientId = "", onClose, onLive }: { clients: ClientLite[]; initialClientId?: string; onClose: () => void; onLive?: () => void }) {
+export function WhatsAppSetup({ clients: allClients, initialClientId = "", onClose, onLive }: { clients: ClientLite[]; initialClientId?: string; onClose: () => void; onLive?: () => void }) {
+  // House rule (24 Nov): inside a sub-account (or with a client picked in the top bar) the setup is locked to
+  // that one account — no client picker. A picker only shows in the agency view with "All accounts", and
+  // never lists inactive clients.
+  const lockedId = initialClientId && initialClientId !== "agency" ? initialClientId : "";
+  const clients = lockedId ? allClients.filter((c) => c.id === lockedId) : allClients.filter((c) => !/inactive/i.test(String(c.status || "")));
+  const lockedClient = lockedId ? allClients.find((c) => c.id === lockedId) || { id: lockedId, name: "This account" } : null;
   const [loaded, setLoaded] = useState(false);
   const [twilio, setTwilio] = useState(true);
   const [es, setEs] = useState<Es | null>(null);
   const [senders, setSenders] = useState<Sender[]>([]);
   const [wizard, setWizard] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [clientId, setClientId] = useState(initialClientId);
+  const [clientId, setClientId] = useState(lockedId);
   const [numberMode, setNumberMode] = useState<"buy" | "owned" | "existing">("buy");
   const [country, setCountry] = useState("GB");
   const [numType, setNumType] = useState<"Mobile" | "Local">("Mobile");
@@ -72,7 +78,7 @@ export function WhatsAppSetup({ clients, initialClientId = "", onClose, onLive }
   const clientName = (id: string) => clients.find((c) => c.id === id)?.name || (id ? "Client" : "Agency");
   const load = useCallback(async (quiet = false) => {
     try {
-      const r = await api<{ twilioConnected: boolean; embeddedSignup: Es; senders: Sender[] }>(undefined, "");
+      const r = await api<{ twilioConnected: boolean; embeddedSignup: Es; senders: Sender[] }>(undefined, lockedId ? `?clientId=${encodeURIComponent(lockedId)}` : "");
       setTwilio(r.twilioConnected); setEs(r.embeddedSignup); setSenders(r.senders);
       const liveNow = r.senders.filter((s) => /^ONLINE/.test(s.status)).map((s) => s.sid);
       if (loaded && liveNow.some((sid) => !wasLive.current.has(sid))) { setMsg("WhatsApp is live 🎉 It's now in Conversations for that client."); onLive?.(); }
@@ -139,11 +145,12 @@ export function WhatsAppSetup({ clients, initialClientId = "", onClose, onLive }
           <button type="button" className="wa-remove" title="Remove WhatsApp from this number" aria-label={`Remove WhatsApp from ${s.number}`} disabled={busy === `r-${s.sid}`} onClick={() => void remove(s)}>✕</button>
         </article>; })}
       </section>}
-      {!wizard ? <button type="button" className="primary-button wa-add" onClick={() => { setWizard(true); setStep(1); }}>＋ Add WhatsApp for a client</button> : <section className="wa-wizard">
+      {!wizard ? <button type="button" className="primary-button wa-add" onClick={() => { setWizard(true); setStep(1); }}>{lockedClient ? `＋ Add WhatsApp for ${lockedClient.name}` : "＋ Add WhatsApp for a client"}</button> : <section className="wa-wizard">
         <ol className="wa-steps">{(["Number", "Facebook", "Go live"] as const).map((l, i) => <li key={l} className={step === i + 1 ? "on" : step > i + 1 ? "done" : ""}><i>{step > i + 1 ? "✓" : i + 1}</i>{l}</li>)}</ol>
 
         {step === 1 && <div className="wa-pane">
-          <label>Which client is this for?<select value={clientId} onChange={(e) => { setClientId(e.target.value); setDisplayName(clientName(e.target.value)); }}><option value="">Choose a client…</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          {lockedClient ? <div className="wa-locked">{lockedClient.logo ? <img src={lockedClient.logo} alt="" /> : null}<span>{lockedClient.name}<small>WhatsApp for this account</small></span></div>
+            : <label>Which client is this for?<select value={clientId} onChange={(e) => { setClientId(e.target.value); setDisplayName(clientName(e.target.value)); }}><option value="">Choose a client…</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
           <div className="wa-seg" role="radiogroup" aria-label="Number">{([["buy", "Buy a new number"], ["owned", "A number I already bought"], ["existing", "The client's own number"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={numberMode === k} className={numberMode === k ? "on" : ""} onClick={() => { setNumberMode(k); setNumber(""); if (k === "existing") setCountry("IE"); if (k === "owned" && !owned) void loadOwned(); }}>{l}</button>)}</div>
           {numberMode === "buy" && <>
             <div className="cv-3"><label>Country<select value={country} onChange={(e) => setCountry(e.target.value)}>{COUNTRIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>

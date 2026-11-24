@@ -1,7 +1,6 @@
 "use client";
 import { AiEyesIcon } from "./ai-eyes-icon";
 
-import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pendingView, readViewCache, writeViewCache } from "@/lib/view-cache";
 import { conversationsCacheKey, conversationsUrl } from "@/lib/view-prefetch";
@@ -14,6 +13,7 @@ import { renderTemplate, windowState, type WaTemplate } from "@/lib/conversation
 import { EmailFrame } from "@/components/email-frame";
 import { CurrencyReceipt } from "@/components/nav-icons";
 import { HeldDraftEditor } from "@/components/held-draft-editor";
+import { ApprovalsModal } from "@/components/approvals-modal";
 import { sampleHeldReplies, takeOpenThread, useSampleHeldDone } from "@/lib/conversations/sample-held";
 const QuickInvoice = lazy(() => import("./invoicing-view").then((m) => ({ default: m.QuickInvoice })));
 const QuickBook = lazy(() => import("./scheduling-view").then((m) => ({ default: m.QuickBook })));
@@ -146,9 +146,6 @@ export function ConversationsView({ scopeClientId, clients, staff = [], currentS
   const heldIds = realHeld.map((h) => h.threadId);
   const [apprOpen, setApprOpen] = useState(false);
   const [apprBusy, setApprBusy] = useState("");
-  // The AI approvals card sits in the page heading beside the title (slot rendered by the Leads header).
-  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setHeadSlot(document.getElementById("crm-head-status")); }, []);
   const loadHeld = useCallback(async () => { try { const r = await call<{ held?: HeldItem[] }>(`/api/conversations?view=held&clientId=${encodeURIComponent(scopeClientId || "agency")}`); setRealHeld((r.held || []) as HeldItem[]); } catch { /* keep the last list */ } }, [scopeClientId]);
   useEffect(() => { void loadHeld(); const t = setInterval(() => { if (document.visibilityState === "visible") void loadHeld(); }, 30000); return () => clearInterval(t); }, [loadHeld]);
   const loadThreads = useCallback(async () => {
@@ -245,13 +242,7 @@ export function ConversationsView({ scopeClientId, clients, staff = [], currentS
   // Emails the system sends (lead alerts, invoices, task emails…) live under Notifications, not mixed into live chats.
   const allThreads = demoLive ? [...demoLive.threads, ...threads] : threads;
   const approvalIds = new Set([...(sample ? [] : heldIds), ...(demoLive ? demoLive.threads.filter((t) => (demoLive.messages[t.id] || []).some((m) => m.status === "held")).map((t) => t.id) : [])]);
-  // Clicking AI approvals shows only those chats and opens the first one at its waiting draft.
-  const openApprovals = () => {
-    if (!approvalIds.size) { setFilter(filter === "approvals" ? "all" : "approvals"); return; }
-    setChannelFilter("all"); setStaffFilter("all"); setFilter("approvals");
-    const first = allThreads.find((t) => approvalIds.has(t.id));
-    if (first) { setActiveId(first.id); window.setTimeout(() => document.querySelector(".cv-held")?.scrollIntoView({ block: "center", behavior: "smooth" }), 350); }
-  };
+
   const byStatus = filter === "approvals" ? allThreads.filter((t) => approvalIds.has(t.id)) : channelFilter === "email" ? allThreads.filter((t) => t.channel === "email") : allThreads.filter((t) => filter === "notifications" ? t.channel === "email" : filter === "all" ? t.status !== "closed" && t.channel !== "email" : filter === "unread" ? t.unread > 0 : t.status === "handoff");
   const me = currentStaffId;
   const shown = byStatus.filter((t) => (channelFilter === "all" || t.channel === channelFilter) && (staffFilter === "all" || (staffFilter === "unassigned" ? !t.assigned_to : staffFilter === "me" ? t.assigned_to === me : t.assigned_to === staffFilter)));
@@ -273,18 +264,17 @@ export function ConversationsView({ scopeClientId, clients, staff = [], currentS
         try { await call("/api/conversations", { action: approve ? "held-approve" : "held-discard", id: h.threadId, messageId: h.id, body: text }); await loadHeld(); await loadThreads(); if (activeId === h.threadId) await loadThread(h.threadId); setNotice(approve ? "Reply sent" : "Draft dismissed"); }
         catch (e) { setError(e instanceof Error ? e.message : "Couldn't do that. Try again."); } finally { setApprBusy(""); }
       };
-      return <section className="dh-appr-list cv-appr-list" aria-label="AI approvals">
-        <div className="dh-appr-list-head"><b>AI approvals</b><button type="button" className="text-button" onClick={() => setApprOpen(false)}>Close</button></div>
+      const n = approvalIds.size; const tone = !n ? "clear" : n >= 5 ? "overload" : "waiting";
+      return <ApprovalsModal title="AI approvals" icon={<Sparkles size={18} />} count={n} tone={tone} onClose={() => setApprOpen(false)}><section className="dh-appr-list cv-appr-list" aria-label="AI approvals">
         {!items.length && <p className="dh-muted">Nothing waiting. 🎉</p>}
         {items.map((h) => <div key={h.id} className="dh-appr-item mine dh-held"><span className="dh-appr-dot" /><span className="dh-appr-main"><b>Send {h.name} a scheduling link?</b><small>{channelLabel(h.channel)}{!scopeClientId && clientName(h.clientId) ? ` · ${clientName(h.clientId)}` : ""}{h.reason ? ` · ${h.reason}` : ""}</small>
           <HeldDraftEditor key={h.id} body={h.body} clientId={h.clientId || scopeClientId || "agency"} contactName={h.name} demo={h.demo} busy={apprBusy === h.id} onApprove={(text) => void resolve(h, true, text)} onDismiss={() => void resolve(h, false)} onOpenChat={() => { setFilter("all"); setChannelFilter("all"); setStaffFilter("all"); setActiveId(h.threadId); setApprOpen(false); window.setTimeout(() => document.querySelector(".cv-held")?.scrollIntoView({ block: "center", behavior: "smooth" }), 350); }} onError={setError} /></span></div>)}
-      </section>;
+      </section></ApprovalsModal>;
     })()}
     {loading ? <div className="empty-state" role="status">Loading conversations…</div> : <>{!configured && <div className="cv-banner">💬 Emails the system sends show here already. To also text and WhatsApp customers, <button type="button" className="text-button" onClick={() => setWaSetupOpen(true)}>set up WhatsApp</button>.</div>}
     <div className={`cv-grid ${active ? "has-thread" : ""}`} ref={gridRef}>
       <aside className="cv-list" aria-label="Conversation list">
-        {(() => { const n = approvalIds.size; const tone = !n ? "clear" : n >= 5 ? "overload" : "waiting"; const card = <section className="dh-approvals head-status cv-status-card" aria-label="AI approvals"><button type="button" className={`dh-approval ${tone} ${apprOpen ? "open" : ""}`} aria-expanded={apprOpen} onClick={() => setApprOpen((o) => !o)} title="Replies the AI wants you to OK before they're sent"><span className="dh-approval-icon"><Sparkles size={18} /></span><span className="dh-approval-text"><b>AI approvals</b><small>{!n ? "All done" : tone === "overload" ? `${n} waiting — catch up` : `${n} waiting on you`}</small></span><span className="dh-approval-n">{n || "✓"}</span></button></section>; return headSlot ? createPortal(card, headSlot) : <div className="cv-head-status-fallback">{card}</div>; })()}
-        <div className="cv-filters" role="tablist">{([["all", "Open"], ["unread", `Unread${unread ? ` (${unread})` : ""}`]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{l}</button>)}<button type="button" role="tab" aria-selected={filter === "approvals"} className={`cv-appr ${filter === "approvals" ? "on" : ""} ${approvalIds.size ? "waiting" : ""}`} onClick={() => (filter === "approvals" ? setFilter("all") : openApprovals())} aria-label={`AI approvals${approvalIds.size ? ` (${approvalIds.size})` : ""}`} title="AI approvals: replies the AI wants you to OK"><Sparkles size={17} aria-hidden="true" />{approvalIds.size ? <b>{approvalIds.size}</b> : null}</button><button type="button" role="tab" aria-selected={filter === "notifications"} className={`cv-bell ${filter === "notifications" ? "on" : ""}`} onClick={() => setFilter("notifications")} aria-label={`Notifications${notes ? ` (${notes})` : ""}`} title="Notifications"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>{notes ? <b>{notes > 99 ? "99+" : notes}</b> : null}</button></div>
+        <div className="cv-filters" role="tablist">{([["all", "Open"], ["unread", `Unread${unread ? ` (${unread})` : ""}`]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>{l}</button>)}<button type="button" role="tab" aria-selected={filter === "approvals"} className={`cv-appr ${apprOpen ? "on" : ""} ${!approvalIds.size ? "clear" : approvalIds.size >= 5 ? "overload" : "waiting"}`} aria-haspopup="dialog" onClick={() => setApprOpen(true)} aria-label={`AI approvals${approvalIds.size ? ` (${approvalIds.size})` : ""}`} title="AI approvals: replies the AI wants you to OK"><Sparkles size={17} aria-hidden="true" />{approvalIds.size ? <b>{approvalIds.size}</b> : null}</button><button type="button" role="tab" aria-selected={filter === "notifications"} className={`cv-bell ${filter === "notifications" ? "on" : ""}`} onClick={() => setFilter("notifications")} aria-label={`Notifications${notes ? ` (${notes})` : ""}`} title="Notifications"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>{notes ? <b>{notes > 99 ? "99+" : notes}</b> : null}</button></div>
         <div className="cv-channel-bar" role="toolbar" aria-label="Filter by channel"><button type="button" className={channelFilter === "all" ? "on" : ""} onClick={() => setChannelFilter("all")} title="All channels">All</button>{presentChannels.map((c) => <button key={c.key} type="button" className={channelFilter === c.key ? "on" : ""} aria-pressed={channelFilter === c.key} title={`${c.label}${channelCount(c.key) ? ` · ${channelCount(c.key)}` : ""}`} onClick={() => setChannelFilter(channelFilter === c.key ? "all" : c.key)}><ChannelIcon channel={c.key} size={16} />{channelCount(c.key) ? <small>{channelCount(c.key)}</small> : null}</button>)}
           <label className={`cv-staff-select${staffFilter !== "all" ? " is-on" : ""}`} title="Show chats assigned to"><span className="sr-only">Assigned to</span><Users className="cv-staff-ico" size={18} aria-hidden="true" /><select value={staffFilter} onChange={(e) => setStaffFilter(e.target.value)}><option value="all">All staff</option>{me && <option value="me">Assigned to me</option>}<option value="unassigned">Unassigned</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label><button type="button" className="cv-settings-btn" aria-label="Conversation settings" title="Conversation settings (WhatsApp, numbers, AI bot)" onClick={() => setSettingsOpen(true)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg></button></div>
         <div className="cv-rows">{shown.length === 0 ? <p className="cv-none">{threads.length === 0 ? "Nothing yet. Emails the system sends, and customer texts, show up here." : filter === "notifications" ? "No notifications yet. Lead alerts and other emails the system sends will show here." : filter === "approvals" ? "No AI approvals waiting. 🎉" : "Nothing here."}</p> : shown.map((t) => <button type="button" key={t.id} className={`cv-row ${activeId === t.id ? "on" : ""} ${t.unread ? "unread" : ""}`} onClick={() => setActiveId(t.id)}>
@@ -334,7 +324,7 @@ export function ConversationsView({ scopeClientId, clients, staff = [], currentS
     {zoom && <div className="cv-zoom" role="dialog" aria-modal="true" onMouseDown={(e) => { if (e.target === e.currentTarget) setZoom(""); }}><button type="button" aria-label="Close" onClick={() => setZoom("")}>×</button><img src={zoom} alt="" /></div>}
     {newChat && <NewChat numbers={waNumbers} clients={clients} scopeClientId={scopeClientId} onClose={() => setNewChat(false)} onStarted={async (id) => { setNewChat(false); setFilter("all"); await loadThreads(); setActiveId(id); }} />}
     {waSetupOpen && <Suspense fallback={null}><WhatsAppSetup clients={clients} initialClientId={scopeClientId} onClose={() => { setWaSetupOpen(false); void loadThreads(); }} onLive={() => void loadThreads()} /></Suspense>}
-    {settingsOpen && <ConversationSettings clients={clients} onOpenWhatsApp={() => { setSettingsOpen(false); setWaSetupOpen(true); }} onClose={() => { setSettingsOpen(false); void loadThreads(); }} />}
+    {settingsOpen && <ConversationSettings clients={clients} scopeClientId={scopeClientId} onOpenWhatsApp={() => { setSettingsOpen(false); setWaSetupOpen(true); }} onClose={() => { setSettingsOpen(false); void loadThreads(); }} />}
   </section>;
 }
 
@@ -411,7 +401,10 @@ function NewChat({ numbers, clients, scopeClientId, onClose, onStarted }: { numb
   </div></div>;
 }
 
-function ConversationSettings({ clients, onClose, onOpenWhatsApp }: { clients: ClientLite[]; onClose: () => void; onOpenWhatsApp?: () => void }) {
+function ConversationSettings({ clients: allClients, onClose, onOpenWhatsApp, scopeClientId = "" }: { clients: ClientLite[]; onClose: () => void; onOpenWhatsApp?: () => void; scopeClientId?: string }) {
+  // Inside a sub-account only that account's numbers show and can be assigned (other accounts' rows are kept, just hidden).
+  const scoped = scopeClientId && scopeClientId !== "agency" ? scopeClientId : "";
+  const clients = scoped ? allClients.filter((c) => c.id === scoped) : allClients.filter((c) => !/inactive/i.test(String((c as { status?: string }).status || "")));
   const [s, setS] = useState<Settings | null>(null);
   const [token, setToken] = useState("");
   const [webhook, setWebhook] = useState("");
@@ -433,13 +426,13 @@ function ConversationSettings({ clients, onClose, onOpenWhatsApp }: { clients: C
     <div className="cv-2"><label>Account SID<input value={s.accountSid} placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" onChange={(e) => set({ accountSid: e.target.value })} spellCheck={false} /></label>
       <label>Auth Token<input type="password" value={token} placeholder={s.hasToken ? `Saved (ends ${s.tokenLast4}). Paste a new one to replace it.` : "Paste your Auth Token"} onChange={(e) => setToken(e.target.value)} autoComplete="new-password" /></label></div>
     <h3>Numbers</h3>
-    {s.numbers.map((n, i) => <div className="cv-num" key={i}>
+    {s.numbers.map((n, i) => scoped && n.clientId !== scoped ? null : <div className="cv-num" key={i}>
       <div className="cv-3"><label>Number<input value={n.number} placeholder="+353851234567" onChange={(e) => setNum(i, { number: e.target.value })} /></label>
         <label>Type<select value={n.channel} onChange={(e) => setNum(i, { channel: e.target.value as "sms" | "whatsapp" })}><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select></label>
-        <label>Client<select value={n.clientId} onChange={(e) => setNum(i, { clientId: e.target.value })}><option value="">Agency (no client)</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label></div>
+        <label>Client<select value={n.clientId} onChange={(e) => setNum(i, { clientId: e.target.value })}>{!scoped && <option value="">Agency (no client)</option>}{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label></div>
       <label>What the bot should know about this business (services, areas, hours, prices you’re happy to share)<textarea rows={3} value={n.info} onChange={(e) => setNum(i, { info: e.target.value })} /></label>
       <button type="button" className="cv-remove" onClick={() => set({ numbers: s.numbers.filter((_, j) => j !== i) })}>Remove this number</button></div>)}
-    <button type="button" className="secondary-button" onClick={() => set({ numbers: [...s.numbers, { number: "", channel: "sms", clientId: "", label: "", info: "" }] })}>＋ Add a number</button>
+    <button type="button" className="secondary-button" onClick={() => set({ numbers: [...s.numbers, { number: "", channel: "sms", clientId: scoped, label: "", info: "" }] })}>＋ Add a number</button>
     <h3>AI bot</h3>
     <label className="cv-check"><input type="checkbox" checked={s.botEnabled} onChange={(e) => set({ botEnabled: e.target.checked })} /> Let the AI bot reply to new customer messages</label>
     <div className="cv-2"><label>Bot name (optional)<input value={s.botName} maxLength={60} placeholder="e.g. Sam from Pro Roofers" onChange={(e) => set({ botName: e.target.value })} /></label>

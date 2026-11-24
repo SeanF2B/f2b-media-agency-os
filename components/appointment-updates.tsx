@@ -1,5 +1,6 @@
 "use client";
 
+import { ApprovalsModal } from "./approvals-modal";
 import { useEffect, useState } from "react";
 import { CalendarCheck } from "lucide-react";
 
@@ -75,8 +76,9 @@ export function useAppointmentUpdates({ scopeClientId, sample, enabled, onOpenSc
       const done = lists.completed.length + lists.no_show.length;
       const when = (iso: string) => new Date(iso).toLocaleString("en-IE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
       const who = (b: ApptRow) => [b.staffIds.map((id) => apptMeta.staff.get(id)).filter(Boolean).join(", "), apptMeta.calendars.get(b.calendarId)].filter(Boolean).join(" · ");
-      return <section className="dh-appr-list dh-appt-list" aria-label="Appointment updates">
-        <div className="dh-appr-list-head"><b>Appointments · last 30 days</b><button type="button" className="text-button" onClick={() => setApptOpen(false)}>Close</button></div>
+      const n = apptUpdates?.n || 0; const tone = !n ? "clear" : n >= 5 || (apptUpdates?.oldestHours || 0) >= 48 ? "overload" : "waiting";
+      return <ApprovalsModal title="Appointment updates" icon={<CalendarCheck size={18} />} count={n} tone={tone} onClose={() => setApptOpen(false)}><section className="dh-appr-list dh-appt-list" aria-label="Appointment updates">
+        <p className="dh-muted" style={{ margin: "0 0 8px" }}>Appointments in the last 30 days</p>
         <div className="dh-appt-stats"><span><b>{done ? Math.round((lists.completed.length / done) * 100) : 0}%</b> show-up rate</span><span><b>{lists.completed.length}</b> showed</span><span><b>{lists.no_show.length}</b> no-shows</span><span><b>{lists.cancelled.length}</b> cancelled</span></div>
         <div className="dh-appt-tabs" role="tablist">{([["todo", "To mark"], ["completed", "Showed"], ["no_show", "No-shows"], ["cancelled", "Cancelled"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={apptTab === k} className={apptTab === k ? "on" : ""} onClick={() => setApptTab(k)}>{l} <i>{lists[k].length}</i></button>)}</div>
         {apptErr && <p className="dh-appt-err" role="alert">{apptErr}</p>}
@@ -88,7 +90,7 @@ export function useAppointmentUpdates({ scopeClientId, sample, enabled, onOpenSc
           </> : <span className={`dh-appt-badge ${b.status}`}>{b.status === "completed" ? "Showed" : b.status === "no_show" ? "No-show" : "Cancelled"}</span>}</span></div>)
           : <p className="dh-muted">{apptTab === "todo" ? "Everything’s marked. Nice one." : "None in the last 30 days."}</p>}
         <div className="dh-appt-foot">{onOpenScheduling && <button type="button" className="text-button" onClick={onOpenScheduling}>Open Scheduling →</button>}{sample && <small>Sample data — marking here doesn’t save.</small>}</div>
-      </section>;
+      </section></ApprovalsModal>;
     })();
   return { card, list, open: apptOpen, setOpen: setApptOpen };
 }

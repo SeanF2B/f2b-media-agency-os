@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { crossAccountError } from "@/lib/viewed-client";
 import { authorizeAdminOrSubAccount, respond } from "@/lib/settings-auth";
 import { aiCredentialStorageReady } from "@/lib/ai-credentials";
 import { addMessage, suggestReplies, botReply, e164, ensureTables, getClientBot, listTwilioTemplates, sanitizeBot, saveClientBot, BLANK_BOT, loadSettings, saveSettings, sendTwilio, twilioCredentials, upsertThread, type NumberConfig } from "@/lib/conversations/core";
@@ -94,6 +95,8 @@ export async function POST(request: Request) {
   try {
     await ensureTables(); await ensureMetaTables();
     const action = String(b.action || "");
+    // Inside a sub-account, every pop-up (new chat, book, invoice, bot) is locked to that account.
+    { const cross = crossAccountError(request, b.clientId); if (cross) return cross; }
     if (action === "save-settings") {
       if (allowed) return respond({ error: "Only an admin can change Conversation settings." }, 403);
       if (b.authToken && !aiCredentialStorageReady()) return respond({ error: "Secure storage needs a one-time server setup before the Auth Token can be saved." }, 503);

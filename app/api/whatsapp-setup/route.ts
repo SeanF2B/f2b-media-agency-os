@@ -1,6 +1,7 @@
 // WhatsApp setup inside the OS: numbers, Meta account link, sender registration and live status.
 // Agency admins: every account. Sub-account Admins: only their own account (link their number or buy one).
 import { authorizeAccountAdmin, respond } from "@/lib/settings-auth";
+import { crossAccountError, viewedClientId } from "@/lib/viewed-client";
 import { twilioCredentials } from "@/lib/conversations/core";
 import { buyWaNumber, embeddedSignupConfig, listRegulatory, listSenders, ownedNumbers, refreshSender, registerSender, removeSender, searchWaNumbers, verifySender } from "@/lib/whatsapp-setup/server";
 
@@ -17,7 +18,8 @@ export async function GET(request: Request) {
     if (view === "owned-numbers") { if (auth.scope) return respond({ numbers: [] }); return respond({ numbers: await ownedNumbers(auth.ownerId) }); }
     if (view === "regulatory") return respond(await listRegulatory(auth.ownerId));
     const twilio = await twilioCredentials(auth.ownerId);
-    const clientParam = auth.scope ? (auth.scope.includes(clientKey(url.searchParams.get("clientId"))) ? clientKey(url.searchParams.get("clientId")) : auth.scope[0]) : url.searchParams.get("clientId");
+    const viewed = viewedClientId(request);
+    const clientParam = auth.scope ? (auth.scope.includes(clientKey(url.searchParams.get("clientId"))) ? clientKey(url.searchParams.get("clientId")) : auth.scope[0]) : viewed || url.searchParams.get("clientId");
     return respond({ twilioConnected: Boolean(twilio), embeddedSignup: embeddedSignupConfig(), senders: twilio ? await listSenders(auth.ownerId, clientParam === null ? undefined : clientKey(clientParam)) : [] });
   } catch (e) { return fail(e, "Could not load WhatsApp setup."); }
 }
@@ -28,6 +30,7 @@ export async function POST(request: Request) {
   let b: Record<string, unknown>; try { b = await request.json(); } catch { return respond({ error: "Send a valid request." }, 400); }
   const base = new URL(request.url).origin;
   const action = str(b.action, 40);
+  { const cross = crossAccountError(request, b.clientId); if (cross) return cross; }
   // Sub-account Admins: only their own account, and only senders that belong to it.
   if (auth.scope) {
     if (action === "register" && !auth.scope.includes(clientKey(b.clientId))) return respond({ error: "You can only set up WhatsApp for your own business." }, 403);
