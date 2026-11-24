@@ -148,3 +148,7 @@ html body .app-shell .crm-kanban .crm-stage-body > .crm-opportunity { width: 100
 html body .app-shell .crm-kanban .crm-opportunity > * { min-width: 0 !important; max-width: 100% !important; box-sizing: border-box; }
 html body .app-shell .crm-kanban .crm-card-metaline, html body .app-shell .crm-kanban .crm-card-metaline > * { min-width: 0 !important; max-width: 100% !important; width: auto !important; }
 html body .app-shell .crm-kanban .crm-card-icons { flex-wrap: wrap; overflow: hidden; }
+
+/* Links inside chat bubbles, emails and AI replies: clearly clickable, wrap long addresses */
+a.chat-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; word-break: break-all; cursor: pointer; }
+.cv-msg.in a.chat-link, .ac-msg.in a.chat-link, .ai-chat-msg.assistant a.chat-link, .ai-chat-msg.bot a.chat-link { color: var(--brand-primary, #1f6feb); }

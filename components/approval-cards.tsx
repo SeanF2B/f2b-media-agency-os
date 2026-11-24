@@ -2,6 +2,7 @@
 // AI approvals as visual cards: who asked, what they asked, a preview of the booking the AI wants to send
 // (service, length, price, staff faces), and a click-to-open pop-up with the conversation so far, where the
 // reply can be edited, approved or dismissed.
+import { Linkify } from "@/components/linkify";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { HeldDraftEditor } from "./held-draft-editor";
 
@@ -105,7 +106,7 @@ function HeldDetail({ h, preview, busy, onClose, onApprove, onDismiss, onOpenCha
     return () => { live = false; };
   }, [h]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
-  const history: ReactNode = useMemo(() => !msgs ? <p className="ac-muted">Loading the conversation…</p> : !msgs.length ? <p className="ac-muted">No earlier messages.</p> : msgs.map((m) => <div key={m.id} className={`ac-msg ${m.direction === "in" || m.direction === "inbound" ? "in" : "out"}`}><p>{m.body}</p>{m.created_at && <small>{new Date(m.created_at).toLocaleString("en-IE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small>}</div>), [msgs]);
+  const history: ReactNode = useMemo(() => !msgs ? <p className="ac-muted">Loading the conversation…</p> : !msgs.length ? <p className="ac-muted">No earlier messages.</p> : msgs.map((m) => <div key={m.id} className={`ac-msg ${m.direction === "in" || m.direction === "inbound" ? "in" : "out"}`}><p><Linkify text={m.body} /></p>{m.created_at && <small>{new Date(m.created_at).toLocaleString("en-IE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small>}</div>), [msgs]);
   return <div className="ac-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="ac-modal" role="dialog" aria-modal="true" aria-label={`Approve reply to ${h.name}`}>
       <header><div><b>Send {h.name} a booking link?</b><small>{CHANNEL[h.channel] || h.channel} · {ago(h)}{h.reason ? ` · ${h.reason}` : ""}</small></div><button type="button" className="ac-x" aria-label="Close" onClick={onClose}>×</button></header>
