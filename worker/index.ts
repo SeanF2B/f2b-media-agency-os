@@ -210,6 +210,8 @@ const worker = {
       import("../lib/voice-agent/server").then(({ processVoiceQueue }) => processVoiceQueue(new Date(controller.scheduledTime))),
       // ChatGPT / Claude visibility: weekly automatic check, one client per run (Dashboard → Where you show up).
       import("../lib/ai-visibility-run").then(({ processWeeklyAiVisibility }) => processWeeklyAiVisibility(new Date(controller.scheduledTime))),
+      // Live Google + Bing positions and the public Google Business listing (rating, reviews, every post) per client.
+      import("../lib/live-presence").then(({ processLivePresence }) => processLivePresence(new Date(controller.scheduledTime))),
       // Online onboarding: finish audits whose browser tab closed mid-way, time out stuck ones, prune usage counters.
       (async () => { const { processStalledOnboardingAudits } = await import("../lib/onboarding/server"); return processStalledOnboardingAudits(); })(),
       // Operations → Email campaigns: next email to up to 80 due contacts, one Resend batch call.

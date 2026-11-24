@@ -30,6 +30,39 @@ function citationsOf(payload: any, text: string) {
   return [...urls].slice(0, 20);
 }
 
+// One answer from the AI. When OpenRouter fails (e.g. out of credits) ChatGPT questions fall back to the
+// direct OpenAI key (OPENAI_API_KEY) with OpenAI's own web search, so checks keep running.
+async function askAi(provider: AiProvider, model: string, input: string, maxTokens: number, opts: { chatgpt: boolean; webSearch: boolean }) {
+  const direct = String((env as any).OPENAI_API_KEY || "").trim();
+  const viaOpenAi = async () => {
+    // First model that this OpenAI key can use (a retired or unavailable model moves on to the next).
+    const models = [...new Set([String((env as any).AI_VISIBILITY_OPENAI_DIRECT_MODEL || ""), "gpt-5.1", "gpt-5", "gpt-4.1"].filter(Boolean))];
+    let last = "";
+    for (const model of models) {
+      const body: Record<string, unknown> = { model, input, max_output_tokens: Math.max(maxTokens, 1200), store: false };
+      if (opts.webSearch) body.tools = [{ type: "web_search" }];
+      const res = await fetch("https://api.openai.com/v1/responses", { method: "POST", headers: { Authorization: `Bearer ${direct}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
+      const payload = await res.json().catch(() => null) as any;
+      if (res.ok && outputText(payload).trim()) return payload;
+      last = payload?.error?.message || (res.ok ? "Empty answer" : `HTTP ${res.status}`);
+      if (res.status === 401 || res.status === 429 || /quota|billing|credit/i.test(last)) break;
+    }
+    throw new Error(`OpenAI: ${last}`);
+  };
+  if (provider.name === "OpenAI") return viaOpenAi();
+  try {
+    const res = await fetch(`${provider.baseUrl}/responses`, { method: "POST", headers: aiHeaders(env as never, provider)!, body: JSON.stringify({ model, input, max_output_tokens: maxTokens, store: false }), signal: AbortSignal.timeout(45_000) });
+    const payload = await res.json().catch(() => null) as any;
+    if (!res.ok) throw new Error(payload?.error?.message || `HTTP ${res.status}`);
+    if (!outputText(payload).trim()) throw new Error("Empty answer");
+    return payload;
+  } catch (error) {
+    if (!opts.chatgpt || !direct) throw error;
+    try { return await viaOpenAi(); }
+    catch (second) { throw new Error(`${error instanceof Error ? error.message : "OpenRouter failed"} · ${second instanceof Error ? second.message : "OpenAI failed"}`.slice(0, 300)); }
+  }
+}
+
 export async function runAiVisibilityCheck(o: { db: D1Database; provider: AiProvider; ownerId: string; client: AiVisClient; prompts: string[]; competitors?: string[]; location?: string; webSearch?: boolean; platforms?: string[] }) {
   const { db, provider, ownerId, client } = o;
   const prompts = o.prompts.map((item) => String(item).trim().slice(0, 300)).filter(Boolean).slice(0, AI_VIS_LIMITS.promptsPerRun);
@@ -49,9 +82,7 @@ export async function runAiVisibilityCheck(o: { db: D1Database; provider: AiProv
   const results = await Promise.all(jobs.map(async ({ prompt, platform }) => {
     const model = webSearch && provider.name === "OpenRouter" ? `${platform.model}:online` : platform.model;
     try {
-      const response = await fetch(`${provider.baseUrl}/responses`, { method: "POST", headers: aiHeaders(env as never, provider)!, body: JSON.stringify({ model, input: `${prompt}\n\n(I'm based in ${location}.)`, max_output_tokens: 900, store: false }), signal: AbortSignal.timeout(45_000) });
-      const payload = await response.json().catch(() => null) as any;
-      if (!response.ok) throw new Error(payload?.error?.message || `HTTP ${response.status}`);
+      const payload = await askAi(provider, model, `${prompt}\n\n(I'm based in ${location}.)`, 900, { chatgpt: platform.key === "chatgpt", webSearch });
       const text = outputText(payload);
       if (!text.trim()) throw new Error("Empty answer");
       const citations = citationsOf(payload, text);
@@ -87,9 +118,7 @@ export async function suggestAiVisibility(db: D1Database, provider: AiProvider |
     try {
       // Read the client's own website (web search model) to learn what they do and where.
       const model = provider.name === "OpenRouter" ? `${String((env as any).AI_VISIBILITY_OPENAI_MODEL || "openai/gpt-chat-latest")}:online` : provider.model;
-      const res = await fetch(`${provider.baseUrl}/responses`, { method: "POST", headers: aiHeaders(env as never, provider)!, body: JSON.stringify({ model, input: `Look at this business and its website.\nBusiness: ${client.name}${client.company && client.company !== client.name ? ` (${client.company})` : ""}\nWebsite: ${site || "unknown"}${savedArea ? `\nArea: ${savedArea}` : ""}\n\nReply with JSON only: {"area": "main town or city they serve, e.g. Dublin", "questions": ["3 questions a real customer would type into ChatGPT when looking for a business like this, natural phrasing, include the town, never the business name"], "competitors": ["up to 3 real local competitor business names"]}`, max_output_tokens: 1500, store: false }), signal: AbortSignal.timeout(45_000) });
-      const payload = await res.json().catch(() => null) as any;
-      if (!res.ok) throw new Error(payload?.error?.message || `HTTP ${res.status}`);
+const payload = await askAi(provider, model, `Look at this business and its website.\nBusiness: ${client.name}${client.company && client.company !== client.name ? ` (${client.company})` : ""}\nWebsite: ${site || "unknown"}${savedArea ? `\nArea: ${savedArea}` : ""}\n\nReply with JSON only: {"area": "main town or city they serve, e.g. Dublin", "questions": ["3 questions a real customer would type into ChatGPT when looking for a business like this, natural phrasing, include the town, never the business name"], "competitors": ["up to 3 real local competitor business names"]}`, 1500, { chatgpt: true, webSearch: true });
       const text = outputText(payload);
       const json = JSON.parse((text.match(/\{[\s\S]*\}/) || ["{}"])[0]) as { area?: string; questions?: string[]; competitors?: string[] };
       const questions = (json.questions || []).map((q) => String(q).trim()).filter((q) => q.length > 10).slice(0, 3);
@@ -119,7 +148,7 @@ export async function processWeeklyAiVisibility(now = new Date()) {
   const today = await db.prepare("SELECT COUNT(DISTINCT run_id) AS runs FROM ai_visibility_tests WHERE owner_id = ?1 AND created_at >= ?2").bind(ownerId, since).first<{ runs: number }>();
   if (Number(today?.runs || 0) >= AI_VIS_LIMITS.runsPerDay - 5) return; // leave room for manual checks
   const clients = (JSON.parse(row.clients || "[]") as AiVisClient[]).filter((c) => c?.id && String(c.status || "Active") === "Active" && !/prospect/i.test(String((c as { kind?: string }).kind || "")) && clientWebsite(c));
-  const last = new Map(((await db.prepare("SELECT client_id, MAX(created_at) AS at FROM ai_visibility_tests WHERE owner_id = ?1 GROUP BY client_id").bind(ownerId).all<{ client_id: string; at: string }>()).results || []).map((r) => [r.client_id, r.at]));
+  const last = new Map(((await db.prepare("SELECT client_id, MAX(created_at) AS at FROM ai_visibility_tests WHERE owner_id = ?1 AND error IS NULL GROUP BY client_id").bind(ownerId).all<{ client_id: string; at: string }>()).results || []).map((r) => [r.client_id, r.at]));
   // A client whose automatic run just failed outright is retried after 6 hours, not every tick.
   const recentFail = new Set(((await db.prepare("SELECT client_id FROM ai_visibility_tests WHERE owner_id = ?1 AND created_at >= ?2 AND error IS NOT NULL").bind(ownerId, new Date(now.getTime() - 6 * 3_600_000).toISOString()).all<{ client_id: string }>()).results || []).map((r) => r.client_id));
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString();

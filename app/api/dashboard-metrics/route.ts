@@ -9,6 +9,7 @@ import { getGoogleAdsCallStats, getGoogleAdsKeywordPerformance, getGoogleAdsLand
 import { hasGoogleSearchConsoleConnection, listGoogleSearchConsoleProperties, readGoogleSearchConsoleRows } from "@/lib/google-search-console-direct";
 import { loadCachedMarketingData } from "@/lib/marketing-data-history";
 import { bingWebmasterKey, readBingStats } from "@/lib/bing-webmaster";
+import { readBingRanks, readPublicGbp } from "@/lib/live-presence";
 import { hasGoogleAnalyticsDirectConnection, readGoogleAnalyticsReport } from "@/lib/google-analytics-direct";
 
 // Dashboard tiles: marketing results for one client (from the same cached reads as client reports),
@@ -160,6 +161,11 @@ export async function GET(request: Request) {
       buildClientReport(db as never, workspace as never, clientId, "ads", period).catch(() => null),
       bingFor(clientId, period).catch(() => ({ bing: null, bingNote: "Bing data couldn’t be read." })),
     ]);
+    const [bingRank, publicGbp, aiError] = await Promise.all([
+      readBingRanks(db as never, ownerId, clientId),
+      readPublicGbp(db as never, ownerId, clientId),
+      db.prepare("SELECT error, created_at FROM ai_visibility_tests WHERE owner_id = ?1 AND client_id = ?2 AND platform = 'chatgpt' AND error IS NOT NULL ORDER BY created_at DESC LIMIT 1").bind(ownerId, clientId).first<{ error: string; created_at: string }>().catch(() => null),
+    ]);
     const ok = <T,>(section?: { status: string; data?: T; note?: string }) => section?.status === "ok" ? section.data || null : null;
     const why = (section?: { status: string; note?: string }) => section && section.status !== "ok" ? section.note || "Not connected" : "";
     const traffic = ok(seo?.traffic), ranks = ok(seo?.rankings), biz = ok(seo?.business), ai = ok(seo?.aiVisibility), adsData = ok(ads?.ads);
@@ -269,8 +275,10 @@ export async function GET(request: Request) {
       profileClicks: biz && biz.websiteClicks != null ? { value: biz.websiteClicks, previous: biz.previous?.websiteClicks ?? null } : null, businessNote: why(seo?.business),
       leads: leadsNow != null ? { value: leadsNow, previous: null } : null,
       google: positions.length ? { position: avg(positions), previous: avg(prevPositions), tracked: positions.length, top3: positions.filter((p) => p <= 3).length, keywords: (ranks?.keywords || []).map((k) => ({ keyword: k.keyword, position: k.position, previous: k.previousPosition, volume: k.volume })) } : null, rankNote: why(seo?.rankings) || (ranks && !positions.length ? "No ranking checks yet" : ""),
-      chatgpt: chatgpt ? { share: chatgpt.share, previous: chatgpt.previousShare, prompts: chatgpt.prompts, mentioned: chatgpt.mentioned, questions: aiQuestions } : null, aiNote: why(seo?.aiVisibility),
-      ...bingBlock,
+      chatgpt: chatgpt ? { share: chatgpt.share, previous: chatgpt.previousShare, prompts: chatgpt.prompts, mentioned: chatgpt.mentioned, questions: aiQuestions } : null,
+      aiNote: !chatgpt && aiError ? (/credit|quota|billing|afford/i.test(aiError.error) ? "The last ChatGPT check couldn’t run: the AI account is out of credit. It retries automatically every 6 hours." : `The last ChatGPT check failed (${aiError.error.slice(0, 120)}). It retries automatically every 6 hours.`) : why(seo?.aiVisibility),
+      ...bingBlock, bingRank,
+      googlePublic: publicGbp ? { title: publicGbp.title || "", rating: publicGbp.rating ?? null, reviews: publicGbp.reviews ?? null, url: publicGbp.url || "", infoAt: publicGbp.infoAt || "" } : null,
     };
   };
   const appointments = async () => {
