@@ -86,8 +86,8 @@ export const SERVICE_CATALOGUE: CatalogueService[] = [
     deliverables: ["Domain and email moved safely", "Google Analytics (GA4) set up", "Call & form tracking working", "All your SEO work kept"] },
   { key: "crm", name: "CRM & Reporting", group: "Websites & CRM", clientService: "CRM", visual: "dashboard", setupFee: 0, monthlyFee: 97,
     tagline: "See every enquiry and sale in one place.",
-    summary: "Every call, form and message in one simple app, with a clear view of what your marketing costs and what it brings in.",
-    deliverables: ["All your enquiries in one app", "Calls and forms tracked", "See what each lead is worth", "Monthly results chat"] },
+    summary: "Every call, form and message lands in one simple app with an estimated value the moment it arrives, and you see exactly where it came from: Google, Instagram, your website, ChatGPT or a referral. What your marketing costs and what it earns, side by side.",
+    deliverables: ["Every enquiry in one app", "An estimated value on every lead", "Exactly where each lead came from", "What you spend vs what you earn"] },
 ];
 
 export const catalogueByKey = (catalogue: CatalogueService[] = SERVICE_CATALOGUE) => new Map(catalogue.map((item) => [item.key, item]));

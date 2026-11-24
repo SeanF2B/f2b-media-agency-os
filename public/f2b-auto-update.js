@@ -10,6 +10,8 @@
  */
 (function () {
   if (window.__f2bAutoUpdate) return;
+  // Never inside proposal/demo screens or public pages (they must not show the note or reload themselves).
+  try { if (window.top !== window.self || location.pathname.indexOf("/f/") === 0) return; } catch (e) { return; }
   window.__f2bAutoUpdate = true;
 
   var CHECK_MS = 2 * 60 * 1000;
