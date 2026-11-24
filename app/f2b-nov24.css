@@ -496,3 +496,12 @@ html body .app-shell .cv-chat-head > div:first-of-type { padding-right: 92px; }
    clickable rows/headers (it ignores taps on plain divs without a pointer cursor). */
 html body :is(button, a, summary, label, select, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="link"]) { touch-action: manipulation; }
 html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="link"]) { cursor: pointer; }
+
+/* Phones: the account / client menus open right under the real top bar (iPhone home-screen app has the notch
+   area above it, so a fixed 58px put the menu ON the bar and taps missed the clients), and fit above the keyboard. */
+@media (max-width: 600px) {
+  html body .app-shell.topnav-layout:not(#_a) .tn-bar .client-scope-menu {
+    top: calc(var(--tn-bar-h, calc(58px + env(safe-area-inset-top, 0px))) + 4px) !important;
+    max-height: min(calc(100dvh - var(--tn-bar-h, calc(58px + env(safe-area-inset-top, 0px))) - 96px), 560px) !important;
+  }
+}
