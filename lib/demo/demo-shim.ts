@@ -31,6 +31,8 @@ function reply(status,body){return Promise.resolve(new Response(JSON.stringify(b
 function api(u,method){
 if(method!=="GET"&&method!=="HEAD")return reply(200,{ok:true,demo:true});
 if(u.pathname==="/api/workspace")return reply(200,{data:workspace,user:{id:"demo-owner",email:"demo@f2bmedia.com",name:"You"},canManage:true,aiModes:[]});
+if(u.pathname==="/api/scheduling"){if(u.searchParams.get("view")==="site")return reply(200,{loaded:true,services:services,locations:area?[area]:[],team:[],photos:{},work:{},gallery:[]});
+if(!u.searchParams.get("view"))return reply(200,{calendars:[],groups:[],bookings:[],staff:[],clients:[{id:"demo",name:name,logo:logo}],scope:"demo",canManage:true,isAdmin:true,ownTeamIds:[],meId:"demo-owner",googleAvailable:false,emailReady:true,publicBase:""})}
 if(u.pathname==="/api/email-marketing"&&!u.searchParams.get("view")){var st={brand:primary,background:"#f2f4f7",card:"#ffffff",text:"#1c2330",font:"sans",logo:logo};var blk=function(id,h,t,b){return[{id:id+"h",type:"heading",text:h,align:"center"},{id:id+"t",type:"text",text:t,align:"center"},{id:id+"b",type:"button",text:b,url:"#",align:"center"}]};
 var camp=function(i,nm,goal,status,steps,stats){return{id:"demo-c"+i,name:nm,goal:goal,status:status,audience:{tags:["customer"],tagMode:"any"},steps:steps,style:st,fromName:name,replyTo:"",footer:name+(area?" · "+area:""),stats:stats,updatedAt:now.toISOString(),launchedAt:now.toISOString()}};
 return reply(200,{templates:[{id:"demo-t0",name:"Monthly newsletter",subject:"What's new at "+name,preheader:"Fresh work and a little offer",blocks:blk("t0","New this month at "+name,"A look at our latest "+svc(0).toLowerCase()+" work, plus spaces opening up this month.","Book now"),style:st,updatedAt:now.toISOString()}],
