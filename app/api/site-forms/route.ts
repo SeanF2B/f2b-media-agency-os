@@ -79,10 +79,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const ctx = await context();
   if ("response" in ctx) return ctx.response;
-  const body = await request.json().catch(() => null) as { action?: string; clientId?: string } | null;
+  const body = await request.json().catch(() => null) as { action?: string; clientId?: string; toClient?: boolean } | null;
   if (body?.action !== "testLead" || !body.clientId || !ctx.clients.some((c) => c.id === body.clientId)) return reply("Choose a client to test.");
   const { runTestLead } = await import("../../../worker/site-lead");
-  return Response.json(await runTestLead(env as never, body.clientId), { headers: { "Cache-Control": "no-store" } });
+  return Response.json(await runTestLead(env as never, body.clientId, body.toClient === true), { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function PUT(request: Request) {

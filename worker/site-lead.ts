@@ -252,19 +252,21 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
 
   // Email the business. The lead is already saved, so an email failure never loses it.
   const emailStatus = b.skipEmail === true ? "not sent: the website already emailed this lead"
-    : await emailBusiness(env, site, { ownerId: owner, to: notifyTo, test: b.test === true, idempotencyKey: `site-lead/${subKey}`, replyTo: email, mail: { kind, job, answers, urgency, property, town, details, name, phone, email, photos, channel, page, when: now } });
+    : await emailBusiness(env, site, { ownerId: owner, to: notifyTo, test: b.test === true, testToClient: b.testToClient === true, idempotencyKey: `site-lead/${subKey}`, replyTo: email, mail: { kind, job, answers, urgency, property, town, details, name, phone, email, photos, channel, page, when: now } });
   if (stage) await db.prepare("INSERT INTO crm_activities (id, owner_id, opportunity_id, contact_id, activity_type, body, created_by, created_at) VALUES (?1,?2,?3,?4,'note',?5,?6,?7)")
     .bind(crypto.randomUUID(), owner, oppId, contactId, `✉️ Lead email ${emailStatus}`, `${site.name} website`, new Date().toISOString()).run().catch(() => undefined);
   return json({ ok: true, id: oppId, contactId, delivered: true, email: emailStatus });
 }
 
 /** Sends the branded lead email to the business and copies the exact email into System emails + Conversations. */
-export async function emailBusiness(env: Env, site: SiteConfig, o: { ownerId: string; to: string[]; test?: boolean; idempotencyKey: string; replyTo?: string; mail: MailIn }) {
+export async function emailBusiness(env: Env, site: SiteConfig, o: { ownerId: string; to: string[]; test?: boolean; testToClient?: boolean; idempotencyKey: string; replyTo?: string; mail: MailIn }) {
   if (!env.RESEND_API_KEY || !env.TASK_NOTIFICATION_FROM) return "not sent: email is not configured on the server";
   try {
     const mail = leadEmail(site, o.mail);
-    // Test leads (flag set only by an authorised edge-Worker test) go to the agency, not the client.
-    const to = o.test ? [TEST_INBOX] : o.to.length ? o.to : [TEST_INBOX];
+    // Test leads go to the agency only — unless an admin asked to send the test to the client's own recipients.
+    const clientOnly = o.to.filter((a) => a.toLowerCase() !== TEST_INBOX);
+    if (o.test && o.testToClient && !clientOnly.length) return "not sent: this client has no lead email address";
+    const to = o.test ? (o.testToClient ? clientOnly : [TEST_INBOX]) : o.to.length ? o.to : [TEST_INBOX];
     if (o.test) mail.subject = `TEST – ${mail.subject}`;
     const fromAddr = (env.TASK_NOTIFICATION_FROM.match(/<([^>]+)>/)?.[1] || env.TASK_NOTIFICATION_FROM).trim();
     const res = await fetch("https://api.resend.com/emails", {
@@ -280,12 +282,12 @@ export async function emailBusiness(env: Env, site: SiteConfig, o: { ownerId: st
 }
 /** Admin "send test lead": the full real flow (contact, pipeline card, branded email filed in the client's own
  * Conversations / System emails) but the email goes only to the agency test inbox and the card is tagged TEST. */
-export async function runTestLead(env: Env, clientId: string) {
+export async function runTestLead(env: Env, clientId: string, toClient = false) {
   const site = await resolveSite(env, new URL(`https://x/?client=${encodeURIComponent(clientId)}`));
   if (!site || !env.DB) return { ok: false, error: "unknown_site" };
   const id = `test-${Date.now().toString(36)}`;
-  const body = { kind: "quote", test: true, submissionId: id, name: "TEST Lead (F2B check)", email: "sean@f2bmedia.com", phone: "0870000000", jobLabel: "Test quote request", town: "Test town",
-    details: "Automatic end-to-end test from the F2B OS. Safe to delete.", answers: { "Heard About": "Google" }, page: site.website || "", attribution: { utm_source: "f2b-test" } };
+  const body = { kind: "quote", test: true, testToClient: toClient, submissionId: id, name: "TEST Lead (F2B check)", email: "sean@f2bmedia.com", phone: "0870000000", jobLabel: "Test quote request", town: "Test town",
+    details: "This is a test from F2B Media to check your website leads reach you. No action needed.", answers: { "Heard About": "Google" }, page: site.website || "", attribution: { utm_source: "f2b-test" } };
   const res = await saveLead(new Request("https://x/internal/site-lead", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }), env, site);
   return { site: site.name, ...(await res.json().catch(() => ({ ok: false }))) as Record<string, unknown> };
 }
