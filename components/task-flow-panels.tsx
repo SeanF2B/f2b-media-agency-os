@@ -229,7 +229,7 @@ export function TaskHistoryPanel({ tasks, clients, staff, canSendBack, busyTaskI
           {approval.ownerNote && <p><b>Note:</b> {approval.ownerNote}</p>}
         </details>}
         <Files task={task} />
-        {(task.flowHistory || []).length > 0 && <details className="tf-details"><summary>Timeline · {(task.flowHistory || []).length} steps</summary><ol className="tf-timeline">{(task.flowHistory || []).map((event) => <li key={event.id}><b>{event.action.replace(/_/g, " ")}</b> · {when(event.at)} · {event.by}{event.note ? <small>{event.note}</small> : null}</li>)}</ol></details>}
+        {(task.flowHistory || []).length > 0 && <details className="tf-details"><summary>Timeline · {(task.flowHistory || []).length} step{(task.flowHistory || []).length === 1 ? "" : "s"}</summary><ol className="tf-timeline">{(task.flowHistory || []).map((event) => <li key={event.id}><b>{event.action.replace(/_/g, " ")}</b> · {when(event.at)} · {event.by}{event.note ? <small>{event.note}</small> : null}</li>)}</ol></details>}
         {canSendBack && (isEditing ? <div className="tf-sendback">
           <label className="tf-field"><span>Your edits <small>Sent straight back to {assignee?.isBot ? "the AI" : "the assignee"} — no further approval</small></span><textarea rows={6} value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
           <label className="tf-field"><span>Note <small>Optional</small></span><input value={note} onChange={(event) => setNote(event.target.value)} /></label>
