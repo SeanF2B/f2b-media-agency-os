@@ -154,10 +154,13 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     const kw = (index: number) => kwField ? t(slide, `keywords.${index}`) : esc(keywords[index] || "");
     return `<div class="serp"><div class="serp-glow"></div><div class="serp-box">
       <div class="serp-q">${icon("search")}<b>${kw(0)}</b></div>
-      <div class="gad a d2"><small class="gad-sp">Sponsored</small><div class="gad-top"><i>${logoMark()}</i><span><b>${esc(name)}</b><small>https://${esc(domain)}</small></span></div>
+      <div class="gad a d2">${photoAt(1) ? `<span class="gad-imgasset">${photo(slide, "images.adImage", photoAt(1), "gad-thumb")}</span>` : ""}<small class="gad-sp">Sponsored</small><div class="gad-top"><i>${logoMark()}</i><span><b>${esc(name)}</b><small>https://${esc(domain)}</small></span></div>
         ${d.adHeadline !== undefined ? t(slide, "adHeadline", "b", "gad-h") : `<b class="gad-h">${esc(`${name} | ${tc(services[0] || "Local Experts")}`)}</b>`}
         ${d.adDescription !== undefined ? t(slide, "adDescription", "p") : `<p>${esc(String(brand.description || "").slice(0, 150))}</p>`}
-        <div class="gad-links">${(services.length ? services : ["Free Quote", "Contact Us", "Reviews"]).slice(0, 3).map((item) => `<span>${esc(tc(item))}</span>`).join("")}</div></div>
+        <p class="gad-call">${esc((model === "appointments" ? ["Walk-ins welcome", "Book online", "Friendly team", "Local to " + (area || "you")] : ["Free quotes", "Fully insured", "Local team", "Serving " + (area || "your area")]).join(" · "))}</p>
+        ${services.length > 1 ? `<p class="gad-snip"><b>Services:</b> ${esc(services.slice(0, 4).map((x) => tc(x)).join(", "))}</p>` : ""}
+        <div class="gad-sitelinks">${((model === "appointments" ? [["Book an appointment", "Choose a time that suits you"], [tc(services[0] || "Our work"), "See our latest work"], ["Prices", "Clear, upfront pricing"], ["Reviews", "What our customers say"]] : [["Get a free quote", "Quick reply, no obligation"], [tc(services[0] || "Our services"), "See recent jobs"], ["About us", "Local, insured and trusted"], ["Reviews", "What our customers say"]]) as Array<[string, string]>).map(([h, dsc]) => `<span><b>${esc(h)}</b><small>${esc(dsc)}</small></span>`).join("")}</div>
+        <div class="gad-loc">${icon("pin")}<span>${esc(area ? `${area}` : domain)}</span><i>·</i><b class="gad-open">Open today</b>${icon("phone")}<span>Call</span></div></div>
       <div class="serp-also">People also search for</div>
       ${keywords.slice(1, 5).map((_: string, index: number) => `<div class="serp-row" style="--d:${index}">${icon("search")}<span>${kw(index + 1)}</span></div>`).join("")}
     </div></div>`;
@@ -205,7 +208,17 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         const why = facts.length ? facts : services.slice(0, 3).map((x) => tc(x));
         const initials = name.split(/\s+/).filter((w) => !/^the$/i.test(w)).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
         const flows: Array<[string, string, string]> = appt ? [["New enquiry follow-up", "Sent the moment someone gets in touch", "68% open"], ["Appointment reminder", "Day before, with directions", "81% open"], ["Come back soon", "A few weeks after a visit", "54% open"], ["Monthly newsletter", "Your latest work and news", "47% open"]] : [["New enquiry follow-up", "Sent the moment someone gets in touch", "68% open"], ["Quote follow-up", "A friendly nudge after 3 days", "61% open"], ["Past customers", "Seasonal check-ins and offers", "52% open"], ["Monthly newsletter", "Your latest work and news", "47% open"]];
-        return `<div class="emx a d2">${phone(`<div class="em"><div class="em-top"><i>‹</i><b>${esc(subject)}</b><i>⋯</i></div><div class="em-from"><span class="em-av">${esc(initials)}</span><span><b>${esc(name)}</b><small>to me</small></span><small>9:41 AM</small></div><div class="em-body"><div class="em-logo">${logoMark()}</div><p class="em-hi">Hi [First Name],</p><h4 class="em-h">${esc(headline)}</h4><p class="em-sub">${esc(area ? `Here's what's new at ${name} in ${area} this month.` : `Here's what's new at ${name} this month.`)}</p>${photo(slide, "images.0", photoAt(0), "em-img")}<p class="em-sec">Why people choose us</p><ul class="em-why">${why.map((x) => `<li>${icon("check")}${esc(x)}</li>`).join("")}</ul><span class="em-btn">${appt ? "Book an appointment" : "Get a free quote"}</span><div class="em-foot"><span>${icon("mail")}${esc(domain)}</span></div><small class="em-unsub">Unsubscribe</small></div></div>`, "em-big")}<div class="sd-card emx-card"><div class="sd-h">${icon("mail")}<b>Emails that send themselves</b><em>in your branding</em></div>${flows.map(([nm, when, rate]) => `<div class="emx-row"><span><b>${esc(nm)}</b><small>${esc(when)}</small></span><i>${rate}</i></div>`).join("")}<p class="wa-note">Every email is written for ${esc(name)} and comes from your own address.</p></div></div>`;
+        const rating = String(brand.description || "").match(/(\d(?:\.\d)?)\s*★?\s*(?:stars?\s*)?from\s*([\d,]+\+?)\s*(?:Google\s*)?reviews/i);
+        const offer = appt ? "Book this month and your consultation is on us." : "Book a free quote this month — no obligation.";
+        const intro = appt ? `It's been a while! Here's some of our latest work — we'd love to see you back at ${name}.` : `Here's some of our latest work — if there's a job on your list, we'd love to help.`;
+        const em = `<div class="em2"><div class="em2-mail"><i>‹</i><b>${esc(subject)}</b><i>⋯</i></div><div class="em2-from"><span class="em-av">${esc(initials)}</span><span><b>${esc(name)}</b><small>to me · 9:41</small></span></div>
+          <div class="em2-hero">${photo(slide, "images.0", photoAt(0), "em2-img")}<div class="em2-shade"></div><div class="em2-logo">${logoMark()}</div><h4>${esc(headline)}</h4></div>
+          <div class="em2-body"><p class="em2-hi">Hi [First Name],</p><p class="em2-p">${esc(intro)}</p>
+          <p class="em2-sec">Our latest work</p><div class="em2-grid">${[1, 2, 3].map((n) => photo(slide, `images.${n}`, photoAt(n), "em2-cell")).join("")}</div>
+          ${rating ? `<div class="em2-rate"><span class="rv-stars">${[0, 1, 2, 3, 4].map(() => `<i class="on">${icon("star")}</i>`).join("")}</span><b>${esc(rating[1])} from ${esc(rating[2])} Google reviews</b></div>` : `<ul class="em2-why">${why.map((x) => `<li>${icon("check")}${esc(x)}</li>`).join("")}</ul>`}
+          <div class="em2-offer">${esc(offer)}</div><span class="em2-btn">${appt ? "Book your appointment" : "Get your free quote"}</span>
+          <div class="em2-foot"><b>${esc(name)}</b><span>${esc(domain)}</span><small>Unsubscribe</small></div></div></div>`;
+        return `<div class="emx a d2">${phone(em, "em-big")}<div class="sd-card emx-card"><div class="sd-h">${icon("mail")}<b>Emails that send themselves</b><em>in your branding</em></div>${flows.map(([nm, when, rate]) => `<div class="emx-row"><span><b>${esc(nm)}</b><small>${esc(when)}</small></span><i>${rate}</i></div>`).join("")}<p class="wa-note">Every email is written for ${esc(name)} and comes from your own address.</p></div></div>`;
       }
       case "whatsapp": return `<div class="feed a d2">${phone(`<div class="chatui"><div class="chat-top"><i class="ad-av">${logoMark()}</i>${esc(name)}</div><p class="in">Hi, how much would ${esc((services[0] || "a job").toLowerCase())} cost?</p><p class="out">Hi! Happy to help 😊 It depends on the size of the job. Can I grab a few details and get you a proper quote?</p><p class="in">Perfect, thanks</p><p class="out">Great — I can do Thursday 10am or Friday 2pm for a quick visit?</p></div>`, "sm")}<div class="wa-side"><div class="sd-card"><div class="sd-h">${icon("spark")}<b>Learns to sound like you</b></div><p class="wa-note">Trained on your past WhatsApp conversations: your prices, tone and answers.</p><div class="wa-learn"><span>Your tone</span><i style="--w:92%"></i><span>Prices &amp; FAQs</span><i style="--w:86%"></i></div></div><div class="sd-card wa-approve"><div class="sd-h">${icon("check")}<b>Waiting for your OK</b></div><div class="wa-req"><span>${icon("mail")}Send invoice · €450</span><span>${icon("clock")}Send booking link</span></div><div class="wa-btns"><em class="ok">Approve</em><em>Edit</em></div><small>Never sends an invoice or booking link without your approval.</small></div></div></div>`;
       case "reviews": {
@@ -660,6 +673,27 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .gad-h{display:block;color:#1a0dab;font-size:21u;font-weight:500;line-height:1.3;margin-bottom:3u}
 .gad p{font-size:14u;line-height:1.5;color:#4d5156}
 .gad-links{display:flex;gap:18u;margin-top:6u}.gad-links span{color:#1a0dab;font-size:14u}
+.em2{height:100%;display:flex;flex-direction:column;background:#fff;padding-top:42u;font-size:13u;color:#111827}
+.em2-mail{display:flex;align-items:center;gap:8u;padding:4u 14u;font-size:12u}.em2-mail b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.em2-mail i{font-style:normal;color:#9ca3af}
+.em2-from{display:flex;align-items:center;gap:8u;padding:4u 14u 8u}.em2-from span:last-child{display:flex;flex-direction:column}.em2-from b{font-size:12u}.em2-from small{font-size:10u;color:#9ca3af}
+.em2-hero{position:relative;height:250u;flex:none;overflow:hidden}.em2 .slot.em2-img{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
+.em2-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,0) 35%,rgba(0,0,0,.75));z-index:2}
+.em2-logo{position:absolute;top:12u;left:50%;transform:translateX(-50%);z-index:3}.em2-logo .lg{height:46u;max-width:150u;object-fit:contain;border-radius:6u}
+.em2-hero h4{position:absolute;left:16u;right:16u;bottom:14u;z-index:3;margin:0;color:#fff;font-family:Georgia,serif;font-weight:400;font-size:25u;line-height:1.12;text-align:center}
+.em2-body{flex:1;padding:12u 16u 10u;display:flex;flex-direction:column;gap:8u;overflow:hidden}
+.em2-hi{margin:0;font-family:Georgia,serif;font-size:14u}.em2-p{margin:0;font-size:12.5u;line-height:1.45;color:#374151}
+.em2-sec{margin:2u 0 0;font-family:Georgia,serif;font-size:15u;text-align:center;color:var(--brand)}
+.em2-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5u}.em2 .slot.em2-cell{aspect-ratio:1;height:auto;border-radius:8u}
+.em2-rate{display:flex;flex-direction:column;align-items:center;gap:3u;font-size:12u}.em2-rate .rv-stars i{width:17u;height:17u}
+.em2-why{list-style:none;margin:0;padding:0;display:grid;gap:4u;font-size:12u}.em2-why li{display:flex;gap:6u;align-items:center}.em2-why svg{width:12u;height:12u;color:var(--brand)}
+.em2-offer{background:color-mix(in srgb,var(--brand) 8%,#fff);border:1px dashed color-mix(in srgb,var(--brand) 40%,#ddd);border-radius:10u;padding:8u 10u;text-align:center;font-size:12u;font-weight:600}
+.em2-btn{align-self:center;background:var(--brand);color:var(--brand-ink);font-size:14u;font-weight:700;padding:11u 28u;border-radius:999px}
+.em2-foot{margin-top:auto;border-top:1px solid #eef0f3;padding-top:8u;display:flex;flex-direction:column;align-items:center;gap:2u;font-size:11u;color:#6b7280}.em2-foot b{color:#111827}.em2-foot small{text-decoration:underline;font-size:10u}
+.gad{position:relative}.gad-imgasset{position:absolute;right:22u;top:40u;width:118u;height:118u;border-radius:12u;overflow:hidden}.gad .slot.gad-thumb{width:100%;height:100%;border-radius:12u}
+.gad-imgasset~.gad-h,.gad-imgasset~p{margin-right:136u}
+.gad-call{margin:4u 0 0!important;font-size:13.5u!important;color:#4d5156}.gad-snip{margin:2u 0 0!important;font-size:13.5u!important}.gad-snip b{font-weight:600;color:#202124}
+.gad-sitelinks{display:grid;grid-template-columns:1fr 1fr;gap:6u 26u;margin-top:10u;border-top:1px solid #eef0f3;padding-top:9u}.gad-sitelinks span{display:flex;flex-direction:column}.gad-sitelinks b{color:#1a0dab;font-weight:500;font-size:15u}.gad-sitelinks small{font-size:12.5u;color:#4d5156}
+.gad-loc{display:flex;align-items:center;gap:6u;margin-top:9u;font-size:13u;color:#4d5156}.gad-loc svg{width:14u;height:14u}.gad-loc i{font-style:normal}.gad-open{color:#188038;font-weight:600;margin-right:12u}
 .serp-also{font-size:13u;font-weight:700;color:#202124;padding:10u 22u 2u}
 /* Meta / Instagram feed ad in their branding */
 .ad{height:100%;display:flex;flex-direction:column;background:#fff;padding-top:44u;color:#050505}
