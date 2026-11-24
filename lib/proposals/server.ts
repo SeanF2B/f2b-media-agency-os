@@ -7,7 +7,7 @@ import * as E from "@/lib/onboarding/engine.mjs";
 import { confirmCheckoutReturn, createProposalCheckout, extractWebsiteCached, getSession, proposalPaymentsReady, sourceTextOf } from "@/lib/onboarding/server";
 import { outputText, rawHtml, safeHttps, siteSignals } from "@/lib/onboarding/extract";
 import { mergeCatalogue, type CatalogueService } from "./catalogue";
-import { AI_COPY_INSTRUCTIONS, AI_COPY_SCHEMA, buildDeck, sanitizeDeck, type AiCopy, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide } from "./deck";
+import { AI_COPY_INSTRUCTIONS, AI_COPY_SCHEMA, buildDeck, mergeAeo, sanitizeDeck, type AiCopy, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide } from "./deck";
 
 // Proposal Studio — server side. One table of proposals per agency, reusing the onboarding engine's cached
 // website extraction and upload checks, the client report archive, the CRM, the configured AI provider
@@ -115,7 +115,7 @@ function fromRow(row: Row): ProposalRecord {
   return {
     id: row.id, clientId: row.client_id || null, contactId: row.contact_id || null, businessName: row.business_name, website: row.website, title: row.title, status: row.status,
     brand: { ...emptyBrand(), ...parse<Partial<ProposalBrand>>(row.brand, {}) }, inputs: { ...emptyInputs(), ...parse<Partial<ProposalInputs>>(row.inputs, {}) },
-    services: parse<SelectedService[]>(row.services, []), deck: sanitizeDeck(parse(row.deck, null)), uploads: parse<ProposalUpload[]>(row.uploads, []),
+    services: mergeAeo(parse<SelectedService[]>(row.services, [])), deck: sanitizeDeck(parse(row.deck, null)), uploads: parse<ProposalUpload[]>(row.uploads, []),
     shareToken: row.share_token || null, viewCount: Number(row.view_count || 0), viewedAt: row.viewed_at || null, approvedAt: row.approved_at || null, createdBy: row.created_by, createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
@@ -158,7 +158,7 @@ function cleanServices(input: unknown, catalogue: CatalogueService[]): SelectedS
   const keys = new Map(catalogue.map((item) => [item.key, item]));
   const seen = new Set<string>();
   return (Array.isArray(input) ? input : []).map((raw: Row) => {
-    const def = keys.get(String(raw?.key || ""));
+    const def = keys.get(String(raw?.key || "") === "aeo" ? "geo" : String(raw?.key || "")); // AEO is part of GEO now
     if (!def || seen.has(def.key)) return null;
     seen.add(def.key);
     const num = (value: unknown, fallback: number) => Number.isFinite(Number(value)) && value !== "" && value !== null ? Math.max(0, Math.round(Number(value))) : fallback;

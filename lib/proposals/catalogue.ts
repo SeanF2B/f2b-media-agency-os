@@ -27,6 +27,8 @@ export type CatalogueService = {
   visual: ServiceVisual;
   /** Usually sold as an optional add-on rather than the core package. */
   addon?: boolean;
+  /** Paid through usage credits (AI, calls, WhatsApp) rather than a fixed monthly fee. */
+  usage?: boolean;
 };
 
 export const SERVICE_CATALOGUE: CatalogueService[] = [
@@ -38,14 +40,10 @@ export const SERVICE_CATALOGUE: CatalogueService[] = [
     tagline: "Show up on Google and in AI answers, month after month.",
     summary: "We fix the technical side of your website, write advice posts that answer your customers' questions, and get you showing up on Google and in ChatGPT's answers, all tracked in Search Console and Analytics.",
     deliverables: ["Technical fixes and faster pages", "Advice posts answering real questions", "Found in ChatGPT & Google AI answers", "Search Console & Analytics reports"] },
-  { key: "geo", name: "GEO — Get recommended by AI", group: "Google", clientService: "SEO", clientCampaign: "GEO", visual: "ai", setupFee: 0, monthlyFee: 197, addon: true,
-    tagline: "Get recommended when people ask ChatGPT or Google's AI.",
-    summary: "More people now ask ChatGPT and Google's AI who to call. We make sure your business is the one they recommend.",
-    deliverables: ["Recommended by ChatGPT & Google AI", "Your details correct everywhere", "Content AI tools trust", "Monthly AI check-up"] },
-  { key: "aeo", name: "AEO — Answer your customers' questions", group: "Google", clientService: "SEO", clientCampaign: "AEO", visual: "ai", setupFee: 0, monthlyFee: 147, addon: true,
-    tagline: "Be the answer when customers ask a question online.",
-    summary: "We write clear answers to the questions your customers ask, so Google and voice assistants show your business as the answer.",
-    deliverables: ["Answers to real customer questions", "Shown in Google's answer boxes", "Works with voice search", "Monthly progress check"] },
+  { key: "geo", name: "GEO & AEO — Get recommended by AI", group: "Google", clientService: "SEO", clientCampaign: "GEO & AEO", visual: "ai", setupFee: 0, monthlyFee: 247, addon: true,
+    tagline: "Be the business ChatGPT and Google's AI recommend, and the answer to your customers' questions.",
+    summary: "More people now ask ChatGPT and Google's AI who to call. We make sure your business is the one they recommend, and we write clear answers to your customers' questions so Google and voice search show you as the answer.",
+    deliverables: ["Recommended by ChatGPT & Google AI", "Answers to real customer questions", "Your details correct everywhere", "Monthly AI check-up"] },
   { key: "gbp", name: "Google Business Profile", group: "Google", clientService: "Google Business Profile", visual: "maps", setupFee: 149, monthlyFee: 97,
     tagline: "Stand out on Google Maps in your area.",
     summary: "Your Google Maps listing kept fresh with posts, photos and a steady stream of 5-star reviews, so you're the business locals call first.",
@@ -74,11 +72,11 @@ export const SERVICE_CATALOGUE: CatalogueService[] = [
     tagline: "Stay in touch and turn interest into bookings.",
     summary: "Friendly emails that follow up with new enquiries and keep past customers coming back, sent automatically in your branding.",
     deliverables: ["Automatic follow-ups", "A monthly newsletter", "Designed in your branding", "See who opens and clicks"] },
-  { key: "whatsapp", name: "WhatsApp & AI Assistant", group: "AI", clientService: "AI Chat", visual: "whatsapp", setupFee: 0, monthlyFee: 20, addon: true,
+  { key: "whatsapp", name: "WhatsApp & AI Assistant", group: "AI", clientService: "AI Chat", visual: "whatsapp", setupFee: 0, monthlyFee: 0, addon: true, usage: true,
     tagline: "Reply to every enquiry in seconds, day or night.",
     summary: "Every enquiry gets an instant, friendly reply on WhatsApp. The assistant learns from your past conversations so it sounds like you, and it never sends an invoice or booking link without your approval.",
     deliverables: ["Instant replies, day or night", "Learns to sound like you", "Answers questions for you", "Invoices & booking links need your OK"] },
-  { key: "ai-calls", name: "AI Call Answering", group: "AI", clientService: "AI Phone Agent", visual: "calls", setupFee: 0, monthlyFee: 97, addon: true,
+  { key: "ai-calls", name: "AI Call Answering", group: "AI", clientService: "AI Phone Agent", visual: "calls", setupFee: 0, monthlyFee: 0, addon: true, usage: true,
     tagline: "Every call answered, even when you're busy on a job.",
     summary: "A friendly AI receptionist answers your calls day or night, takes the caller's details, answers common questions and offers appointment times. Every call is recorded and summarised in your CRM, so no enquiry slips through.",
     deliverables: ["Every call answered, 24/7", "Natural, friendly voice", "Call notes & recordings in your CRM", "Missed calls get a text back"] },
@@ -98,7 +96,7 @@ export const catalogueByKey = (catalogue: CatalogueService[] = SERVICE_CATALOGUE
 export function mergeCatalogue(overrides: Partial<CatalogueService>[] | null | undefined): CatalogueService[] {
   const out = SERVICE_CATALOGUE.map((item) => ({ ...item, deliverables: [...item.deliverables] }));
   for (const raw of Array.isArray(overrides) ? overrides : []) {
-    if (!raw || typeof raw.key !== "string") continue;
+    if (!raw || typeof raw.key !== "string" || raw.key === "aeo") continue; // AEO is part of GEO now
     const index = out.findIndex((item) => item.key === raw.key);
     const clean: Partial<CatalogueService> = {};
     if (typeof raw.name === "string" && raw.name.trim()) clean.name = raw.name.trim().slice(0, 80);
@@ -109,6 +107,8 @@ export function mergeCatalogue(overrides: Partial<CatalogueService>[] | null | u
     if (Number.isFinite(Number(raw.monthlyFee))) clean.monthlyFee = Math.max(0, Math.round(Number(raw.monthlyFee)));
     if (typeof raw.mediaNote === "string") clean.mediaNote = raw.mediaNote.slice(0, 160);
     if (typeof raw.addon === "boolean") clean.addon = raw.addon;
+    if (raw.key === "geo" && clean.name === "GEO — Get recommended by AI") { delete clean.name; if (clean.monthlyFee === 197) delete clean.monthlyFee; delete clean.tagline; delete clean.summary; delete clean.deliverables; }
+    if (index >= 0 && out[index].usage) delete clean.monthlyFee; // AI, calls and WhatsApp are billed on credits
     if (index >= 0) out[index] = { ...out[index], ...clean };
     else if (clean.name) out.push({ key: raw.key.replace(/[^a-z0-9-]/gi, "").slice(0, 40) || `custom-${out.length}`, group: "Websites & CRM", visual: "dashboard", tagline: "", summary: "", deliverables: [], setupFee: 0, monthlyFee: 0, ...clean } as CatalogueService);
   }

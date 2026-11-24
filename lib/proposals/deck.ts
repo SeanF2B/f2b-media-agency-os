@@ -6,7 +6,7 @@
 
 import { SERVICE_CATALOGUE, catalogueByKey, type CatalogueService } from "./catalogue";
 
-export type SlideKind = "aiteam" | "cover" | "goal" | "audience" | "findings" | "service" | "examples" | "cycle" | "dashboard" | "implementation" | "timeline" | "expect" | "investment" | "addons" | "closing";
+export type SlideKind = "aiteam" | "books" | "cover" | "goal" | "audience" | "findings" | "service" | "examples" | "cycle" | "dashboard" | "implementation" | "timeline" | "expect" | "investment" | "addons" | "closing";
 export type Slide = { id: string; kind: SlideKind; hidden?: boolean; data: Record<string, any> };
 export type ProposalDeck = { version: 1; accent: string; slides: Slide[] };
 
@@ -25,6 +25,12 @@ export type ProposalInputs = {
 };
 /** wasSetupFee / wasMonthlyFee: the original price, shown struck through when it's higher than the price offered (a discount). */
 export type SelectedService = { key: string; setupFee: number; monthlyFee: number; addon: boolean; wasSetupFee?: number; wasMonthlyFee?: number };
+/** GEO and AEO were merged into one service: an old AEO pick becomes GEO (once). */
+export function mergeAeo<T extends { key: string }>(services: T[]): T[] {
+  const hasGeo = services.some((item) => item.key === "geo");
+  let added = false;
+  return services.flatMap((item) => { if (item.key !== "aeo") return [item]; if (hasGeo || added) return []; added = true; return [{ ...item, key: "geo" }]; });
+}
 /** Rough monthly AI usage (credits) for the services picked, as a low–high range in the agency currency. */
 export function estimateAiCredits(keys: string[]): [number, number] {
   const per: Record<string, number> = { whatsapp: 20, "ai-calls": 40, seo: 10, geo: 5, aeo: 5, social: 10, email: 5, reviews: 5, "google-ads": 5, crm: 5 };
@@ -44,6 +50,7 @@ export const SLIDE_KINDS: Array<{ kind: SlideKind; label: string; hint: string }
   { kind: "service", label: "Service", hint: "One service with a branded example" },
   { kind: "timeline", label: "Project timeline", hint: "Month-by-month roadmap" },
   { kind: "dashboard", label: "CRM & AI assistant", hint: "Their CRM dashboard, pipeline and AI bot" },
+  { kind: "books", label: "Books, invoicing & payslips", hint: "Invoices, income & expenses, tax estimate and payslips" },
   { kind: "aiteam", label: "Your AI team", hint: "Telegram briefing bot, CRM assistant and Conversation AI" },
   { kind: "investment", label: "Investment", hint: "Pricing summary" },
   { kind: "addons", label: "Optional add-ons", hint: "Extras not included" },
@@ -125,7 +132,7 @@ export function buildDeck(input: {
   const ai = input.ai || {};
   const catalogue = catalogueByKey(input.catalogue || SERVICE_CATALOGUE);
   const name = first(brand.businessName, "Your business");
-  const picked = input.services.map((item) => ({ ...item, def: catalogue.get(item.key) })).filter((item): item is SelectedService & { def: CatalogueService } => Boolean(item.def));
+  const picked = mergeAeo(input.services).map((item) => ({ ...item, def: catalogue.get(item.key) })).filter((item): item is SelectedService & { def: CatalogueService } => Boolean(item.def));
   const core = picked.filter((item) => !item.addon);
   const handover = core.find((item) => item.key === "setup");
   const coreServices = core.filter((item) => item.key !== "setup").sort((a, b) => storyRank(a.key) - storyRank(b.key));
@@ -168,7 +175,8 @@ export function buildDeck(input: {
   const months = monthsFrom(inputs.startMonth, 4);
   const captions = ["In this stage we will be working together closely", "Launch — testing & optimising", "Starting to see an increase in enquiries", "Organic growth supports paid campaigns with a steady flow of enquiries"];
   add("timeline", { heading: "Project Timeline", steps: months.map((month, index) => ({ month, caption: first(ai.timeline?.[index]?.caption || "", captions[index]) })) });
-  add("dashboard", { heading: "Your CRM & AI Assistant", cardTitle: "One place for every lead", cardBody: `Every call, form and message lands in one simple app with the ${name} logo. Our AI assistant replies straight away, answers questions and books customers in, day or night.`, bullets: ["See every enquiry in one place", "AI replies and books for you", "Calls, forms & WhatsApp together", "Simple monthly results"], labels: ["Lead Count", "Ad Spend", "Pipeline"] });
+  add("dashboard", { heading: "Your CRM & AI Assistant", cardTitle: "One place for every lead", cardBody: `Every call, form and message lands in one simple app with the ${name} logo. Our AI assistant replies straight away and answers questions day or night, and anything it wants to send, like a booking link, waits for your OK in AI approvals.`, bullets: ["See every enquiry in one place", "AI replies, you approve", "Calls, forms & WhatsApp together", "Simple monthly results"], labels: ["Lead Count", "Ad Spend", "Pipeline"] });
+  add("books", booksData(name));
   add("aiteam", aiTeamData(name));
   const setup = core.reduce((sum, item) => sum + item.setupFee, 0);
   const monthly = core.reduce((sum, item) => sum + item.monthlyFee, 0);
@@ -182,18 +190,18 @@ export function buildDeck(input: {
     setupLabel: `Initial setup: ${priceWithWas(setup, core.reduce((sum, item) => sum + Math.max(item.setupFee, item.wasSetupFee || 0), 0), currency)} / one time`,
     setupItems: core.filter((item) => item.setupFee > 0 || (item.wasSetupFee || 0) > 0).map((item) => (item.wasSetupFee || 0) > item.setupFee ? `${item.def.name} setup — ${priceWithWas(item.setupFee, item.wasSetupFee, currency)}` : `${item.def.name} setup`),
     monthlyLabel: `Ongoing: ${priceWithWas(monthly, core.reduce((sum, item) => sum + Math.max(item.monthlyFee, item.wasMonthlyFee || 0), 0), currency)} / month`,
-    monthlyItems: core.map((item) => `${item.def.name} — ${item.monthlyFee || item.setupFee || item.wasMonthlyFee ? priceWithWas(item.monthlyFee, item.wasMonthlyFee, currency) : "included"}`),
-    aiLabel: "AI credits",
-    aiItems: [`Additional AI credits are billed monthly, based on usage — estimated ${inputs.aiCredits?.trim() || (() => { const [low, high] = estimateAiCredits(picked.map((item) => item.key)); return `${money(low, currency)}–${money(high, currency)}`; })()} / month`],
+    monthlyItems: core.map((item) => `${item.def.name} — ${item.def.usage && !item.monthlyFee ? "usage credits" : item.monthlyFee || item.setupFee || item.wasMonthlyFee ? priceWithWas(item.monthlyFee, item.wasMonthlyFee, currency) : "included"}`),
+    aiLabel: "Usage credits",
+    aiItems: [`AI, phone calls and WhatsApp messages run on credits, billed monthly based on usage — estimated ${inputs.aiCredits?.trim() || (() => { const [low, high] = estimateAiCredits(picked.map((item) => item.key)); return `${money(low, currency)}–${money(high, currency)}`; })()} / month`],
     mediaLabel: core.some((item) => item.def.mediaNote) ? "Ad spend" : "",
     mediaItems: core.map((item) => item.def.mediaNote).filter(Boolean),
     addonsLabel: addons.length ? "Optional add-ons (see below)" : "",
-    addonItems: addons.map((item) => `${item.def.name} — ${priceWithWas(item.monthlyFee, item.wasMonthlyFee, currency)}/month`),
+    addonItems: addons.map((item) => `${item.def.name} — ${item.def.usage && !item.monthlyFee ? "usage credits" : `${priceWithWas(item.monthlyFee, item.wasMonthlyFee, currency)}/month`}`),
     terms: first(inputs.terms, "3-month minimum. Onboarding begins once the setup fee is received. Monthly fee billed every 30 days thereafter."),
     note: "Additional website pages, SEO or larger development work are scoped separately.",
   });
   if (addons.length) {
-    add("addons", { heading: "Optional Add-ons", eyebrow: "(Not included)", items: addons.map((item) => ({ serviceKey: item.key, title: item.def.name, text: item.def.tagline, price: `${money(item.monthlyFee, currency)}/month` })) });
+    add("addons", { heading: "Optional Add-ons", eyebrow: "(Not included)", items: addons.map((item) => ({ serviceKey: item.key, title: item.def.name, text: item.def.tagline, price: item.def.usage && !item.monthlyFee ? "Usage credits" : `${money(item.monthlyFee, currency)}/month` })) });
   }
   add("closing", {
     heading: first(ai.closingHeading || "", "Let's get started"),
@@ -262,6 +270,15 @@ export function renumberPhases(deck: ProposalDeck): ProposalDeck {
   });
   return { ...deck, slides };
 }
+/** "Books, Invoicing & Payslips" slide: the money side of the OS. */
+export function booksData(name: string) {
+  return {
+    heading: "Books, Invoicing & Payslips",
+    cardTitle: "Your money, sorted",
+    cardBody: `Send invoices and recurring payments from the same app${name ? ` with the ${name} logo` : ""}, get paid by bank, card or Apple Pay, and see your income, expenses and tax estimate all year. Ad spend and our fees are logged for you, and payslips for your team take one click.`,
+    bullets: ["Invoices & recurring payments", "Paid by bank, card or Apple Pay", "Expenses logged for you", "Payslips for your team"],
+  };
+}
 /** "Your AI Team" slide: Telegram briefing bot, AI assistant in the CRM, and Conversation AI that learns from past chats. */
 export function aiTeamData(name: string) {
   return {
@@ -308,6 +325,15 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
   const accent = /^#[0-9a-f]{6}$/i.test(String(raw.accent || "")) ? String(raw.accent) : "#1463ff";
   const crmIndex = slides.findIndex((slide) => slide.kind === "dashboard");
   if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "aiteam")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "aiteam", hidden: false, data: aiTeamData("") });
+  if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "books")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "books", hidden: false, data: booksData("") });
+  // GEO and AEO are one service now: old AEO slides go, and the GEO slide takes the combined name.
+  const merged = current.get("geo");
+  for (let i = slides.length - 1; i >= 0; i--) {
+    const slide = slides[i];
+    if (slide.kind === "service" && slide.data.serviceKey === "aeo") { if (slides.some((other) => other.kind === "service" && other.data.serviceKey === "geo")) slides.splice(i, 1); else if (merged) { slide.data.serviceKey = "geo"; slide.data.heading = String(slide.data.heading || "").replace(/AEO[^:]*$/i, merged.name); slide.data.cardTitle = merged.name; } }
+    else if (slide.kind === "service" && slide.data.serviceKey === "geo" && merged && /^GEO — Get recommended by AI$/.test(String(slide.data.cardTitle || ""))) { slide.data.cardTitle = merged.name; slide.data.heading = String(slide.data.heading || "").replace("GEO — Get recommended by AI", merged.name); }
+    if (slide.kind === "addons" && Array.isArray(slide.data.items)) slide.data.items = slide.data.items.filter((item: any) => item?.serviceKey !== "aeo");
+  }
   return renumberPhases({ version: 1, accent, slides });
 }
 

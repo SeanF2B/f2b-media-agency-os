@@ -127,6 +127,14 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
       like: '<path d="M7 11v9H4v-9zM7 11l4-8c1.5 0 2.5 1 2.5 2.5V9h5a2 2 0 0 1 2 2.3l-1.2 6.8A2 2 0 0 1 17.3 20H7"/>',
       comment: '<path d="M4 18l1.5-4A8 8 0 1 1 9 19z"/>',
       share: '<path d="M14 5l7 7-7 7M21 12H9a6 6 0 0 0-6 6"/>',
+      grid: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+      users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6 6 0 0 1 3.5 5.5"/>',
+      calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+      image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 4 4 3-3 4 4"/>',
+      book: '<path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
+      file: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/>',
+      wallet: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16 14.5h2"/>',
+      menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     };
     return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[iconName] || paths.spark}</svg>`;
   };
@@ -223,23 +231,53 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
       default: return `<div class="duo a d2">${desktop(browser(site(slide, "brand.screenshotDesktop", "d")), "big")}${phone(site(slide, "brand.screenshotMobile", "m", 1), "front")}</div>`;
     }
   };
+  /** Currency symbol used in the CRM/Books mock-ups (follows the prices in the deck). */
+  const cur = (() => { const raw = JSON.stringify(deck.slides); return raw.includes("£") ? "£" : raw.includes("$") ? "$" : "€"; })();
+  const m = (value: number) => `${cur}${value.toLocaleString("en-IE")}`;
+  /** The real OS top bar: glass bar, the client's logo, floating pill nav with icon above label. */
+  const osBar = (active: string) => `<div class="os-bar"><span class="os-logo">${logoMark()}</span><span class="os-nav">${([["Dashboard", "grid"], ["Leads", "users"], ["Scheduling", "calendar"], ["Content", "image"], ["Books", "book"]] as Array<[string, string]>).map(([label, ico]) => `<i class="${label === active ? "act" : ""}">${icon(ico)}<em>${label}</em></i>`).join("")}</span><span class="os-right"><span class="os-ai">${botMark()}</span><span class="os-me"></span></span></div>`;
+  /** Mobile web app: header with logo, content, and the bottom bar. */
+  const osMobile = (inner: string, active: string) => `<div class="osm"><div class="osm-top"><span class="os-logo">${logoMark()}</span><span class="osm-ai">${botMark()}</span></div><div class="osm-body">${inner}</div><div class="osm-tabs">${([["Home", "grid"], ["Leads", "users"], ["Calendar", "calendar"], ["Books", "book"], ["Menu", "menu"]] as Array<[string, string]>).map(([label, ico]) => `<i class="${label === active ? "act" : ""}">${icon(ico)}<em>${label}</em></i>`).join("")}</div></div>`;
   const crmGraphic = () => {
     const svc = (i: number) => tc(services[i % Math.max(services.length, 1)] || ["New enquiry", "Quote request", "Consultation"][i % 3]);
     const cols: Array<[string, Array<[string, string, string]>]> = [
-      ["New lead", [["Sarah M.", svc(0), "€850"], ["Tom K.", svc(1), "€1,200"], ["Aoife R.", svc(2), "€640"]]],
-      ["Contacted", [["James B.", svc(1), "€2,400"], ["Niamh O.", svc(0), "€950"]]],
-      ["Quote sent", [["Mark D.", svc(2), "€3,100"], ["Lisa F.", svc(0), "€1,750"]]],
-      ["Won", [["Ciara H.", svc(1), "€4,200"]]],
+      ["New lead", [["Sarah M.", svc(0), m(850)], ["Tom K.", svc(1), m(1200)], ["Aoife R.", svc(2), m(640)]]],
+      ["Contacted", [["James B.", svc(1), m(2400)], ["Niamh O.", svc(0), m(950)]]],
+      ["Quote sent", [["Mark D.", svc(2), m(3100)], ["Lisa F.", svc(0), m(1750)]]],
+      ["Won", [["Ciara H.", svc(1), m(4200)]]],
     ];
-    return `<div class="crmwrap a d2">${desktop(`<div class="crm"><div class="crm-top"><span class="crm-logo">${logoMark()}</span><span class="crm-nav"><i class="on">Dashboard</i><i>Leads</i><i>Scheduling</i><i>Reports</i></span><span class="crm-me"></span></div>
-      <div class="crm-kpis">${[["New leads", "24"], ["Pipeline", "€18,450"], ["Booked", "9"], ["Won this month", "€7,200"]].map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join("")}</div>
-      <div class="crm-pipe">${cols.map(([title, cards]) => `<div class="crm-col"><small>${title}<em>${cards.length}</em></small>${cards.map(([who, what, val]) => `<span class="crm-card"><b>${who}</b><i>${esc(what)}</i><em>${val}</em></span>`).join("")}</div>`).join("")}</div></div>`, "crm-mac")}
-      ${phone(`<div class="bot"><div class="bot-top"><i class="ad-av ad-bot">${botMark()}</i><span><b>${esc(name)}</b><small><i></i>AI assistant · online</small></span></div>
-        <p class="in">Hi, do you do ${esc((services[0] || "your services").toLowerCase())}${area ? ` in ${esc(area)}` : ""}?</p>
-        <p class="out">Yes, we do! ${area ? `We cover all of ${esc(area)}. ` : ""}Would you like a free quote? I have Thursday 10am or Friday 2pm.</p>
+    const stageTotal = (cards: Array<[string, string, string]>) => m(cards.reduce((sum, card) => sum + Number(card[2].replace(/\D/g, "")), 0));
+    const status = ([["AI approvals", "2 waiting on you", "2", "waiting", "spark"], ["Team approvals", "All done", "✓", "clear", "users"], ["Appointment updates", "All marked", "✓", "clear", "calendar"]] as Array<[string, string, string, string, string]>)
+      .map(([label, sub, count, tone, ico]) => `<span class="os-status ${tone}"><i>${icon(ico)}</i><span><b>${label}</b><small>${sub}</small></span><em>${count}</em></span>`).join("");
+    const approvals = [
+      ["WhatsApp reply", "Sarah M.", `Booking link for ${svc(0).toLowerCase()} · Thu 10am`, "chat"],
+      ["Review reply", "Google review", "Thanks so much Tom, great to hear…", "star"],
+    ].map(([kind, who, what, ico]) => `<span class="os-appr"><span class="os-appr-h"><i>${icon(ico)}</i><b>${kind}</b><small>${who}</small></span><p>${esc(what)}</p><span class="os-appr-b"><u>Approve</u><s>Edit</s></span></span>`).join("");
+    return `<div class="crmwrap a d2">${desktop(`<div class="crm os">${osBar("Dashboard")}
+      <div class="os-statuses">${status}</div>
+      <div class="crm-kpis">${[["New leads", "24"], ["Pipeline", m(18450)], ["Booked", "9"], ["Won this month", m(7200)]].map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join("")}</div>
+      <div class="os-main"><div class="crm-pipe">${cols.map(([title, cards]) => `<div class="crm-col"><small>${title}<em>${cards.length}</em></small><strong class="crm-total">${stageTotal(cards)}</strong>${cards.map(([who, what, val]) => `<span class="crm-card"><b>${who}</b><i>${esc(what)}</i><em>${val}</em></span>`).join("")}</div>`).join("")}</div>
+      <div class="os-apprs"><small class="os-apprs-h">${icon("spark")} AI approvals <em>2</em></small>${approvals}</div></div></div>`, "crm-mac")}
+      ${phone(osMobile(`<div class="osm-chat"><small class="osm-who"><b>Sarah M.</b> · WhatsApp</small>
+        <p class="in">Hi, do you do ${esc((services[0] || "your services").toLowerCase())}${area ? ` in ${esc(area)}` : ""}? Could someone come Thursday?</p>
+        <p class="out">Yes, we do! ${area ? `We cover all of ${esc(area)}. ` : ""}I have Thursday at 10am — shall I book you in?</p>
         <p class="in">Thursday 10am please</p>
-        <p class="out">Booked ✓ You'll get a text confirmation shortly.</p>
-        <span class="bot-booked">${icon("check")} Appointment booked · added to CRM</span></div>`, "bot-phone")}</div>`;
+        <div class="osm-held"><small>${icon("spark")} AI wants to send · needs your OK</small><p>Lovely! Here's your booking link to confirm Thursday 10am.</p><span class="os-appr-b"><u>Approve</u><s>Edit</s></span></div></div>`, "Leads"), "bot-phone")}</div>`;
+  };
+  /** Books: invoicing, income & expenses with the yearly tax estimate, and payslips. */
+  const booksGraphic = () => {
+    const svc = (i: number) => tc(services[i % Math.max(services.length, 1)] || ["Service", "Quote", "Consultation"][i % 3]);
+    const invoices: Array<[string, string, string, string, string]> = [
+      ["INV-1048", "Sarah M.", svc(0), m(850), "paid"], ["INV-1047", "Tom K.", svc(1), m(1200), "sent"], ["INV-1046", "Mark D.", svc(2), m(3100), "overdue"], ["INV-1045", "Ciara H.", `${svc(1)} · monthly`, m(240), "recurring"],
+    ];
+    const label: Record<string, string> = { paid: "Paid", sent: "Sent", overdue: "Overdue", recurring: "Recurring" };
+    return `<div class="crmwrap a d2">${desktop(`<div class="crm os">${osBar("Books")}
+      <div class="os-subtabs"><i class="act">${icon("file")}Invoicing</i><i>${icon("book")}Books</i><i>${icon("wallet")}Payslips</i><i>${icon("gear")}Settings</i></div>
+      <div class="crm-kpis">${[["Income this year", m(84250)], ["Expenses", m(21380)], ["Profit", m(62870)], ["Tax estimate", m(13920)]].map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join("")}</div>
+      <div class="os-main bk"><div class="bk-inv"><small class="os-apprs-h">${icon("file")} Invoices <em>4</em><u>+ New invoice</u></small>${invoices.map(([num, who, what, amount, state]) => `<span class="bk-row"><b>${num}</b><span>${who}<i>${esc(what)}</i></span><em>${amount}</em><s class="bk-st ${state}">${label[state]}</s></span>`).join("")}
+        <span class="bk-auto">${icon("check")} Ad spend and receipts logged automatically</span></div>
+      <div class="bk-slip"><small class="os-apprs-h">${icon("wallet")} Payslip · Nov</small><span class="bk-slip-logo">${logoMark()}</span>${[["Hours", "152"], ["Gross pay", m(2840)], ["Tax & PRSI", `−${m(512)}`], ["Commission", m(320)]].map(([k, v]) => `<span class="bk-line"><span>${k}</span><b>${v}</b></span>`).join("")}<span class="bk-line net"><span>Net pay</span><b>${m(2648)}</b></span><u class="bk-dl">Download PDF</u></div></div></div>`, "crm-mac")}
+      ${phone(osMobile(`<div class="osm-invoice"><span class="osm-inv-logo">${logoMark()}</span><small>Invoice INV-1047</small><b class="osm-inv-amt">${m(1200)}</b><span class="bk-line"><span>${esc(svc(1))}</span><b>${m(1200)}</b></span><span class="bk-line"><span>Due</span><b>7 days</b></span><span class="osm-pay apple">Pay with Apple Pay</span><span class="osm-pay bank">Pay by bank</span><span class="osm-pay card">Pay by card</span></div>`, "Books"), "bot-phone")}</div>`;
   };
   const dashboardGraphic = (slide: Slide) => `<div class="dash a d2">
     <div class="dash-tile">${desktop(`<div class="kpi"><small>Leads</small><strong class="count" data-to="${attr(String(slide.data.leadCount || "75").replace(/\D/g, "") || "75")}">${esc(slide.data.leadCount || "75")}</strong><div class="spark">${[30, 45, 38, 60, 52, 74, 88].map((h) => `<i style="height:${h}%"></i>`).join("")}</div></div>`)}<span class="pill">${esc((slide.data.labels || [])[0] || "Lead Count")}</span></div>
@@ -282,6 +320,8 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         ${stages.map((_: unknown, i: number) => { const a = (i / count) * 2 * Math.PI - Math.PI / 2 + (Math.PI / count); const x = 50 + Math.cos(a) * 23.3, y = 50 + Math.sin(a) * 23.3; const lx = 50 + Math.cos(a) * 40, ly = 50 + Math.sin(a) * 40; return `<span class="node" style="left:${x}%;top:${y}%;--d:${i}">${icon(ico[i % ico.length])}</span><div class="lab ${Math.cos(a) < -0.2 ? "l" : Math.cos(a) > 0.2 ? "r" : "c"}" style="left:${lx}%;top:${ly}%">${t(slide, `stages.${i}.title`, "b")}${t(slide, `stages.${i}.text`, "small")}</div>`; }).join("")}
         </div>${n}</div></section>`;
       }
+      case "books": return `<section class="slide dashboard books" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}
+        <div class="svc"><div class="svc-panel a">${card(slide, "wallet", "cardTitle", "cardBody")}<ul class="ticks">${(d.bullets || []).map((_: string, i: number) => `<li class="a" style="--d:${i + 2}">${icon("check")}${t(slide, `bullets.${i}`)}</li>`).join("")}</ul></div><div class="svc-visual">${booksGraphic()}</div></div>${n}</div></section>`;
       case "dashboard": return `<section class="slide dashboard" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}
         <div class="svc"><div class="svc-panel a">${card(slide, "gear", "cardTitle", "cardBody")}<ul class="ticks">${(d.bullets || []).map((_: string, i: number) => `<li class="a" style="--d:${i + 2}">${icon("check")}${t(slide, `bullets.${i}`)}</li>`).join("")}</ul></div><div class="svc-visual">${crmGraphic()}</div></div>${n}</div></section>`;
       case "implementation": return `<section class="slide implementation" id="s-${attr(slide.id)}"><div class="in">${swoosh("tl")}${t(slide, "heading", "h2", "title up a")}
@@ -652,6 +692,65 @@ h1,h2,b{font-weight:800}
 .crm-card{background:#fff;border-radius:.9cqw;padding:.9cqw 1cqw;display:grid;gap:.2cqw;border-left:.45cqw solid var(--brand);box-shadow:0 .3cqw .8cqw rgba(15,23,42,.06)}
 .crm-card b{font-size:1.25cqw}.crm-card i{font-style:normal;font-size:1.05cqw;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crm-card em{font-style:normal;font-size:1.15cqw;font-weight:800;color:#15803d}
 .bot-phone{position:relative;flex:none;width:230u}
+/* the real OS look: glass top bar, status cards, AI approvals, Books and the mobile app */
+.crm.os{background:linear-gradient(160deg,#eef2f8,#f7f8fb 55%,color-mix(in srgb,var(--brand) 8%,#f4f6fa))}
+.os-bar{display:flex;align-items:center;gap:1.6cqw;margin:1.2cqw 1.6cqw 0;padding:.8cqw 1.2cqw;border-radius:2cqw;background:linear-gradient(135deg,rgba(255,255,255,.85),rgba(255,255,255,.55));border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,0 1cqw 2.6cqw rgba(30,40,70,.1)}
+.os-logo{display:flex;align-items:center;min-width:0}.os-logo .lg{height:3.6cqw;max-width:14cqw;object-fit:contain}.os-logo .lg-t{font-size:1.8cqw;color:var(--brand);white-space:nowrap}
+.os-nav{margin:0 auto;display:flex;gap:.3cqw;padding:.4cqw;border-radius:1.6cqw;background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.9);box-shadow:0 .5cqw 1.4cqw rgba(30,40,70,.07)}
+.os-nav i{font-style:normal;display:flex;flex-direction:column;align-items:center;gap:.3cqw;min-width:7cqw;padding:.6cqw .8cqw;border-radius:1.2cqw;color:#3a4650}
+.os-nav i svg{width:1.9cqw;height:1.9cqw}.os-nav i em{font-style:normal;font-size:1.05cqw;font-weight:700}
+.os-nav i.act{background:color-mix(in srgb,var(--brand) 16%,#fff);color:color-mix(in srgb,var(--brand) 70%,#0b1620);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 22%,transparent)}
+.os-right{display:flex;align-items:center;gap:.8cqw}.os-ai{width:3.2cqw;height:3.2cqw;border-radius:30%;background:#0d1d2c;display:grid;place-items:center;box-shadow:0 0 0 1px rgba(105,197,255,.45)}
+.os-me{width:3.2cqw;height:3.2cqw;border-radius:50%;background:linear-gradient(135deg,#c7d2fe,#93c5fd)}
+.os-statuses{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2cqw;padding:1.3cqw 2.4cqw 0}
+.os-status{display:flex;align-items:center;gap:1cqw;padding:.9cqw 1.2cqw;border-radius:1.2cqw;background:#fff;border:1px solid #e3e8ef;box-shadow:0 .4cqw 1.2cqw rgba(15,23,42,.05)}
+.os-status>i{flex:none;width:2.8cqw;height:2.8cqw;border-radius:30%;display:grid;place-items:center}.os-status>i svg{width:1.6cqw;height:1.6cqw}
+.os-status>span{display:grid;min-width:0}.os-status b{font-size:1.2cqw}.os-status small{font-size:1cqw;color:#6b7280}
+.os-status em{margin-left:auto;font-style:normal;font-weight:800;font-size:1.2cqw;min-width:2.6cqw;height:2.6cqw;border-radius:99px;display:grid;place-items:center}
+.os-status.clear>i,.os-status.clear em{background:#dcfce7;color:#15803d}.os-status.clear{border-color:#bbf7d0}
+.os-status.waiting>i,.os-status.waiting em{background:#fef3c7;color:#b45309}.os-status.waiting{border-color:#fde68a}
+.crm.os .crm-kpis{padding-top:1.2cqw}.crm.os .crm-kpis b{font-size:2.3cqw}
+.os-main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 23cqw;gap:1.2cqw;padding:1.3cqw 2.4cqw 1.8cqw}
+.os-main .crm-pipe{padding:0;gap:1cqw}
+.crm-total{font-size:1.15cqw;color:#15803d;padding:0 .3cqw;margin-top:-.4cqw}
+.os-apprs,.bk-inv,.bk-slip{background:#fff;border-radius:1.2cqw;padding:1cqw;display:flex;flex-direction:column;gap:.8cqw;box-shadow:0 .4cqw 1.2cqw rgba(15,23,42,.06);overflow:hidden}
+.os-apprs-h{display:flex;align-items:center;gap:.6cqw;font-size:1.2cqw;font-weight:800;color:#374151}.os-apprs-h svg{width:1.5cqw;height:1.5cqw;color:#b45309}
+.os-apprs-h em{font-style:normal;background:#fef3c7;color:#b45309;border-radius:99px;padding:0 .8cqw}.os-apprs-h u{margin-left:auto;text-decoration:none;background:var(--brand);color:var(--brand-ink);border-radius:99px;padding:.3cqw 1cqw;font-size:1cqw}
+.os-appr{border:1px solid #fde68a;background:#fffbeb;border-radius:1cqw;padding:.8cqw 1cqw;display:grid;gap:.5cqw}
+.os-appr-h{display:flex;align-items:center;gap:.6cqw}.os-appr-h i{width:2.2cqw;height:2.2cqw;border-radius:30%;background:#0d1d2c;color:#55baff;display:grid;place-items:center}.os-appr-h i svg{width:1.3cqw;height:1.3cqw}
+.os-appr-h b{font-size:1.1cqw}.os-appr-h small{margin-left:auto;font-size:.95cqw;color:#6b7280}
+.os-appr p{font-size:1cqw;color:#374151;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.os-appr-b{display:flex;gap:.6cqw}.os-appr-b u,.os-appr-b s{text-decoration:none;font-weight:800;font-size:1cqw;padding:.4cqw 1.2cqw;border-radius:99px}.os-appr-b u{background:#16a34a;color:#fff}.os-appr-b s{background:#fff;border:1px solid #e3e8ef;color:#374151}
+.os-subtabs{display:flex;gap:.6cqw;padding:1.2cqw 2.4cqw 0}.os-subtabs i{font-style:normal;display:flex;align-items:center;gap:.5cqw;font-size:1.15cqw;font-weight:700;color:#5b6475;padding:.6cqw 1.3cqw;border-radius:99px;background:rgba(255,255,255,.6)}.os-subtabs i svg{width:1.4cqw;height:1.4cqw}
+.os-subtabs i.act{background:var(--brand);color:var(--brand-ink)}
+.os-main.bk{grid-template-columns:1fr 21cqw}
+.bk-row{display:grid;grid-template-columns:8cqw 1fr auto 7.5cqw;align-items:center;gap:1cqw;padding:.7cqw .6cqw;border-bottom:1px solid #eef1f5;font-size:1.1cqw}
+.bk-row b{color:#6b7280;font-size:1cqw}.bk-row span{display:grid;font-weight:700;min-width:0}.bk-row span i{font-style:normal;font-weight:500;font-size:.95cqw;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bk-row em{font-style:normal;font-weight:800}
+.bk-st{text-decoration:none;font-weight:800;font-size:.95cqw;text-align:center;border-radius:99px;padding:.3cqw 0}.bk-st.paid{background:#dcfce7;color:#15803d}.bk-st.sent{background:#e0ecff;color:#1d4ed8}.bk-st.overdue{background:#fee2e2;color:#b91c1c}.bk-st.recurring{background:#f3e8ff;color:#7e22ce}
+.bk-auto{margin-top:auto;display:flex;align-items:center;gap:.6cqw;font-size:1cqw;font-weight:700;color:#15803d}.bk-auto svg{width:1.4cqw;height:1.4cqw}
+.bk-slip-logo .lg{height:3cqw;max-width:12cqw;object-fit:contain}.bk-slip-logo .lg-t{font-size:1.4cqw;color:var(--brand)}
+.bk-line{display:flex;justify-content:space-between;gap:.8cqw;font-size:1.05cqw;color:#4b5563}.bk-line b{color:#111}.bk-line.net{border-top:1px solid #e5e7eb;padding-top:.6cqw;font-weight:800}.bk-line.net b{color:#15803d;font-size:1.3cqw}
+.bk-dl{margin-top:auto;text-decoration:none;text-align:center;font-weight:800;font-size:1.05cqw;border-radius:99px;padding:.5cqw;background:var(--brand);color:var(--brand-ink)}
+/* mobile web app */
+.osm{height:100%;display:flex;flex-direction:column;background:#f4f6fa;color:#111}
+.osm-top{display:flex;align-items:center;justify-content:space-between;padding:46u 12u 8u;background:rgba(255,255,255,.9);border-bottom:1px solid #e6e9ef}
+.osm-top .os-logo .lg{height:22u;max-width:110u}.osm-top .os-logo .lg-t{font-size:12u}
+.osm-ai{width:24u;height:24u;border-radius:30%;background:#0d1d2c;display:grid;place-items:center}
+.osm-body{flex:1;min-height:0;overflow:hidden;padding:9u 10u}
+.osm-tabs{display:flex;justify-content:space-around;padding:6u 4u 14u;background:#fff;border-top:1px solid #e6e9ef}
+.osm-tabs i{font-style:normal;display:flex;flex-direction:column;align-items:center;gap:2u;color:#6b7280}.osm-tabs i svg{width:15u;height:15u}.osm-tabs i em{font-style:normal;font-size:7.5u;font-weight:700}.osm-tabs i.act{color:var(--brand)}
+.osm-chat{display:flex;flex-direction:column;gap:6u}.osm-who{font-size:9u;color:#6b7280;text-align:center}
+.osm-chat p{max-width:88%;font-size:9.5u;line-height:1.35;padding:6u 8u;border-radius:12u}
+.osm-chat p.in{background:#fff;align-self:flex-start;border-bottom-left-radius:4u;box-shadow:0 2u 6u rgba(0,0,0,.05)}
+.osm-chat p.out{background:var(--accent);color:#fff;align-self:flex-end;border-bottom-right-radius:4u}
+.osm-held{border:1.5u dashed #f59e0b;background:#fffbeb;border-radius:12u;padding:7u 8u;display:grid;gap:5u}
+.osm-held small{display:flex;align-items:center;gap:4u;font-size:8u;font-weight:800;color:#b45309}.osm-held small svg{width:10u;height:10u}
+.osm-held p{max-width:none;padding:0;font-size:9.5u}.osm-held .os-appr-b u,.osm-held .os-appr-b s{font-size:8.5u;padding:4u 12u}
+.osm-invoice{display:flex;flex-direction:column;gap:7u;background:#fff;border-radius:14u;padding:12u;box-shadow:0 4u 12u rgba(15,23,42,.08)}
+.osm-inv-logo .lg{height:26u;max-width:120u;object-fit:contain}.osm-inv-logo .lg-t{font-size:13u;color:var(--brand)}
+.osm-invoice small{font-size:9u;color:#6b7280}.osm-inv-amt{font-size:22u}.osm-invoice .bk-line{font-size:9.5u}
+.osm-pay{display:block;text-align:center;font-weight:800;font-size:10u;padding:8u;border-radius:10u}.osm-pay.apple{background:#000;color:#fff}.osm-pay.bank{background:#16a34a;color:#fff}.osm-pay.card{background:#fff;border:1px solid #e3e8ef;color:#111}
+
 .bot{height:100%;background:#f5f7fb;display:flex;flex-direction:column;gap:8u;padding:0 10u}
 .bot-top{display:flex;align-items:center;gap:8u;margin:0 -10u 4u;padding:48u 12u 10u;background:#fff;border-bottom:1px solid #e6e9ef}
 .bot-top span{display:grid}.bot-top b{font-size:12.5u}.bot-top small{font-size:9.5u;color:#16a34a;display:flex;align-items:center;gap:4u}.bot-top small i{width:7u;height:7u;border-radius:50%;background:#22c55e}
