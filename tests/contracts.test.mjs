@@ -84,3 +84,23 @@ test("hash changes when the terms change", async () => {
   assert.notEqual(a, b);
   assert.equal(addDays("2026-12-01", 89), "2027-02-28");
 });
+
+test("edited wording: reworded, removed and added sections flow into the document and the signed text", () => {
+  const base = sample();
+  const data = sanitizeData({ wording: [
+    { key: "Results", heading: "Results we aim for", body: ["We aim for more leads each month."] },
+    { key: "Ownership", removed: true },
+    { key: "custom-abc", heading: "Exclusivity", body: ["We won't work with a direct competitor in your town.", ["Applies for the Minimum Term"]], after: "Term and notice" },
+  ] }, base);
+  const list = clauses(data);
+  const heads = list.map((c) => c.heading);
+  assert.ok(heads.includes("Results we aim for"));
+  assert.ok(!heads.includes("Ownership"));
+  assert.equal(heads[heads.indexOf("Term and notice") + 1], "Exclusivity");
+  const html = renderContractBody(data);
+  assert.match(html, /Exclusivity/);
+  assert.match(canonicalText(data), /direct competitor/);
+  // Saving the form again (no wording sent) keeps the edits; sending [] resets to standard wording.
+  assert.equal(sanitizeData({ title: "X" }, data).wording.length, 3);
+  assert.equal(sanitizeData({ wording: [] }, data).wording, undefined);
+});

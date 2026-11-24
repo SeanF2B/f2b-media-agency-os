@@ -160,7 +160,7 @@ export function ClientContracts({ clientId, clientName, onCount }: { clientId: s
 
       <div className="cc-actions">
         <button type="button" className="secondary-button" onClick={() => setEdit(null)} disabled={busy === "save"}>Cancel</button>
-        <button type="button" className="secondary-button" onClick={() => void save("preview")} disabled={busy === "save"}><EyeIcon /> Preview</button>
+        <button type="button" className="secondary-button" onClick={() => void save("preview")} disabled={busy === "save"}><EyeIcon /> Preview &amp; edit text</button>
         <button type="button" className="secondary-button" onClick={() => void save()} disabled={busy === "save"}>{busy === "save" ? "Saving…" : "Save draft"}</button>
         <button type="button" className="secondary-button" onClick={() => void save("link")} disabled={busy === "save" || !d.services.length}><LinkIcon /> Copy signing link</button>
         <button type="button" className="primary-button" onClick={() => void save("send")} disabled={busy === "save" || !d.services.length}><MailIcon size={15} /> Send to sign</button>
@@ -176,7 +176,7 @@ export function ClientContracts({ clientId, clientName, onCount }: { clientId: s
           <div className="cc-row-main"><b>{r.title}</b><small>{r.reference} · {r.monthlyTotal ? `${fmt(r.monthlyTotal, r.currency)}/mo · ` : ""}{r.status === "signed" ? `Signed by ${r.signer} · ${day(r.signedAt)}` : r.viewedAt ? `Opened ${day(r.viewedAt)}` : r.sentAt ? `Sent ${day(r.sentAt)}` : `Updated ${day(r.updatedAt)}`}</small></div>
           <span className={`cc-pill s-${r.status}`}>{STATUS[r.status] || r.status}</span>
           <span className="cc-row-actions">
-            <a className="cc-icon" href={`/api/contracts?html=${encodeURIComponent(r.id)}`} target="_blank" rel="noopener" title={r.status === "signed" ? "View signed copy" : "Preview"} aria-label={`View ${r.title}`}><EyeIcon /></a>
+            <a className="cc-icon" href={`/api/contracts?html=${encodeURIComponent(r.id)}`} target="_blank" rel="noopener" title={r.status === "signed" ? "View signed copy" : "Preview & edit text"} aria-label={`View ${r.title}`}><EyeIcon /></a>
             {r.status === "signed" && <a className="cc-icon" href={`/api/contracts?html=${encodeURIComponent(r.id)}&print=1`} target="_blank" rel="noopener" title="Download PDF" aria-label={`Download ${r.title} as PDF`}><DownIcon /></a>}
             {r.status !== "void" && r.status !== "signed" && <button type="button" className="cc-icon" title="Edit" aria-label={`Edit ${r.title}`} disabled={busy === r.id} onClick={() => void openEdit(r.id)}><PenIcon /></button>}
             {r.status !== "void" && <button type="button" className="cc-icon" title="Copy link" aria-label={`Copy link for ${r.title}`} disabled={busy === `link-${r.id}`} onClick={() => void copyLink(r.id)}><LinkIcon /></button>}

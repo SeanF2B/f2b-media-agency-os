@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { agencyBrand, emailList, renderDocumentEmail, savedCompanyEmail, sendDocumentEmail } from "@/lib/document-email";
-import { canonicalText, CONTRACT_CSS, defaultData, renderContractBody, sanitizeData, sha256Hex, cleanSignatureImage, totals, money, type ContractData, type ContractSignature } from "./core";
+import { canonicalText, clauses, CONTRACT_CSS, defaultData, renderContractBody, sanitizeData, sha256Hex, cleanSignatureImage, totals, money, type ContractData, type ContractSignature } from "./core";
 
 // Client contracts — storage, sending and signing. Agency admins only (a client's contract with F2B is
 // private to the agency and never shown inside the client's sub-account). Signed contracts are frozen:
@@ -226,7 +226,67 @@ export async function contractHtml(ctx: ContractContext, id: string, origin: str
   const c = await getContract(ctx, id);
   if (c.status === "signed") { const html = await readSignedHtml(ctx.ownerId, c.id); if (html) return html; }
   const client = ctx.clients.find((x) => x.id === c.clientId);
-  return contractPage(c.data.title, renderContractBody(c.data, { reference: c.reference, agencySignedAt: c.sentAt || undefined, agencyLogo: `${origin}/f2b-login-logo.png`, clientLogo: client?.logo && /^https:\/\//.test(client.logo) ? client.logo : "" }));
+  const body = renderContractBody(c.data, { reference: c.reference, agencySignedAt: c.sentAt || undefined, agencyLogo: `${origin}/f2b-login-logo.png`, clientLogo: client?.logo && /^https:\/\//.test(client.logo) ? client.logo : "" });
+  if (c.status === "signed" || c.status === "void") return contractPage(c.data.title, body);
+  return contractPage(c.data.title, body + contractEditor(c), CONTRACT_EDIT_CSS);
+}
+
+// Live wording editor on the OS preview (drafts and sent contracts only; signed copies are frozen).
+const CONTRACT_EDIT_CSS = `.ct-bar{position:sticky;top:0;z-index:5;max-width:820px;margin:0 auto 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#161a22;border:1px solid #2a303c;border-radius:14px;padding:10px 12px;color:#e5e7eb;font:13px Poppins,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.ct-bar b{font-weight:600;margin-right:auto}.ct-bar small{color:#9ca3af}.ct-bar button{font:600 13px Poppins,system-ui,sans-serif;border:0;border-radius:10px;padding:8px 14px;cursor:pointer;background:#2a303c;color:#fff;transition:transform .15s,background .15s}.ct-bar button:hover{transform:translateY(-1px);background:#374151}.ct-bar button.primary{background:#2563eb}.ct-bar button.primary:hover{background:#1d4ed8}.ct-bar button[disabled]{opacity:.5;cursor:default;transform:none}
+.ct-editing .ct-clause{position:relative;border-radius:10px;outline:1px dashed transparent;outline-offset:8px;transition:outline-color .15s}.ct-editing .ct-clause:hover{outline-color:#93c5fd}
+.ct-editing [contenteditable="true"]{cursor:text;border-radius:4px}.ct-editing [contenteditable="true"]:hover{background:#f1f5ff}.ct-editing [contenteditable="true"]:focus{outline:2px solid #2563eb;outline-offset:2px;background:#f8faff}
+.ct-tools{display:flex;gap:6px;margin:8px 0 4px;user-select:none}.ct-tools button{font:600 12px Poppins,system-ui,sans-serif;border:1px solid #d1d5db;background:#fff;color:#374151;border-radius:8px;padding:5px 10px;cursor:pointer}.ct-tools button:hover{border-color:#2563eb;color:#2563eb}.ct-tools button.del:hover{border-color:#dc2626;color:#dc2626}
+.ct-edited{display:inline-block;margin-left:8px;font-size:11px;font-weight:600;color:#2563eb;background:#eff6ff;border-radius:999px;padding:2px 8px;vertical-align:middle}
+@media print{.ct-bar,.ct-tools,.ct-edited{display:none!important}}`;
+
+function contractEditor(c: ContractRecord) {
+  const pristine = clauses({ ...c.data, wording: undefined }).map((x) => ({ key: x.key, heading: x.heading, body: x.body }));
+  const edited = (c.data.wording || []).filter((w) => !w.key.startsWith("custom-")).map((w) => w.key);
+  const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
+  return `<script>(function(){
+var ID=${json(c.id)},PRISTINE=${json(pristine)},EDITED=${json(edited)},SCOPE="Services and scope of work";
+var doc=document.querySelector(".ct-doc");if(!doc)return;
+var bar=document.createElement("div");bar.className="ct-bar";
+bar.innerHTML='<b>Contract wording</b><small id="ct-status">${c.data.wording?.length ? "Custom wording in use" : "Standard wording"}</small><button type="button" id="ct-edit" class="primary">Edit text</button><button type="button" id="ct-save" class="primary" hidden>Save changes</button><button type="button" id="ct-cancel" hidden>Cancel</button><button type="button" id="ct-reset"${c.data.wording?.length ? "" : " hidden"}>Back to standard wording</button>';
+doc.parentNode.insertBefore(bar,doc);
+var $=function(id){return document.getElementById(id)};
+EDITED.forEach(function(k){var s=sec(k);if(s){var t=document.createElement("span");t.className="ct-edited";t.textContent="Edited";s.querySelector("h2").appendChild(t)}});
+function sec(k){var all=doc.querySelectorAll(".ct-clause");for(var i=0;i<all.length;i++)if(all[i].getAttribute("data-key")===k)return all[i];return null}
+function editable(el){el.setAttribute("contenteditable","true");el.setAttribute("spellcheck","true")}
+function texts(sel,root){return Array.prototype.map.call(root.querySelectorAll(sel),function(e){return e.innerText.replace(/\\s+/g," ").trim()}).filter(Boolean)}
+function tools(s){var t=document.createElement("div");t.className="ct-tools";t.innerHTML='<button type="button" data-a="add">+ Add section below</button><button type="button" data-a="para">+ Paragraph</button><button type="button" data-a="list">+ Bullet point</button><button type="button" class="del" data-a="del">Remove section</button>';s.appendChild(t)}
+function renumber(){Array.prototype.forEach.call(doc.querySelectorAll(".ct-clause"),function(s,i){var n=s.querySelector(".ct-num");if(n)n.textContent=(i+1)+"."})}
+function wire(s){Array.prototype.forEach.call(s.querySelectorAll(".ct-h,p,li,h4"),editable);tools(s)}
+function on(){document.body.classList.add("ct-editing");Array.prototype.forEach.call(doc.querySelectorAll(".ct-clause"),wire);$("ct-edit").hidden=true;$("ct-save").hidden=false;$("ct-cancel").hidden=false;$("ct-status").textContent="Click any text to change it"}
+$("ct-edit").onclick=on;$("ct-cancel").onclick=function(){location.reload()};
+doc.addEventListener("paste",function(e){if(!e.target.closest||!e.target.closest("[contenteditable]"))return;e.preventDefault();document.execCommand("insertText",false,(e.clipboardData||window.clipboardData).getData("text/plain").replace(/\\s*\\n+\\s*/g," "))});
+doc.addEventListener("keydown",function(e){var el=e.target.closest&&e.target.closest("[contenteditable]");if(!el)return;
+ if(e.key==="Enter"&&(el.tagName==="P"||el.tagName==="LI")){e.preventDefault();var n=document.createElement(el.tagName);editable(n);el.after(n);n.focus()}
+ else if(e.key==="Enter"){e.preventDefault()}
+ else if(e.key==="Backspace"&&!el.innerText.trim()&&(el.tagName==="P"||el.tagName==="LI")){e.preventDefault();var prev=el.previousElementSibling;var ul=el.parentNode;el.remove();if(ul.tagName==="UL"&&!ul.children.length)ul.remove();if(prev&&prev.focus)prev.focus()}});
+doc.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest(".ct-tools button");if(!b)return;var s=b.closest(".ct-clause"),a=b.getAttribute("data-a"),t=s.querySelector(".ct-tools");
+ if(a==="del"){if(confirm("Remove this section from the contract?")){s.remove();renumber()}}
+ else if(a==="para"){var p=document.createElement("p");p.textContent="";editable(p);s.insertBefore(p,t);p.focus()}
+ else if(a==="list"){var ul=t.previousElementSibling&&t.previousElementSibling.tagName==="UL"?t.previousElementSibling:null;if(!ul){ul=document.createElement("ul");s.insertBefore(ul,t)}var li=document.createElement("li");editable(li);ul.appendChild(li);li.focus()}
+ else if(a==="add"){var n=document.createElement("section");n.className="ct-clause";n.setAttribute("data-key","custom-"+Math.random().toString(36).slice(2,10));n.innerHTML='<h2><span class="ct-num"></span> <span class="ct-h">New section</span></h2><p>Write the wording here.</p>';s.after(n);wire(n);renumber();var h=n.querySelector(".ct-h");h.focus();document.execCommand("selectAll",false,null)}});
+function bodyOf(s){var out=[];Array.prototype.forEach.call(s.children,function(c){
+ if(c.tagName==="P"){var v=c.innerText.replace(/\\s+/g," ").trim();if(v)out.push(v)}
+ else if(c.tagName==="UL"){var l=texts("li",c);if(l.length)out.push(l)}
+ else if(c.classList.contains("ct-scope")){var h=(c.querySelector("h4")||{}).innerText||"",p=(c.querySelector("p")||{}).innerText||"";out.push((h.trim()+": "+p.replace(/\\s+/g," ").trim()).trim());
+  out.push(Array.prototype.map.call(c.querySelectorAll("li"),function(li){var v=li.innerText.replace(/\\s+/g," ").trim();return v?(li.classList.contains("out")?"Not included: ":"Includes: ")+v:""}).filter(Boolean))}});return out}
+function collect(){var wording=[],seen={},prev="^";
+ Array.prototype.forEach.call(doc.querySelectorAll(".ct-clause"),function(s){var key=s.getAttribute("data-key"),heading=(s.querySelector(".ct-h")||{}).innerText||"",body=bodyOf(s);heading=heading.replace(/\\s+/g," ").trim();seen[key]=1;
+  var orig=PRISTINE.filter(function(c){return c.key===key})[0];
+  if(!orig)wording.push({key:key,heading:heading,body:body,after:prev});
+  else if(heading!==orig.heading||JSON.stringify(body)!==JSON.stringify(orig.body))wording.push({key:key,heading:heading,body:body});
+  prev=key});
+ PRISTINE.forEach(function(c){if(!seen[c.key])wording.push({key:c.key,heading:"",body:[],removed:true})});return wording}
+function send(wording,btn){btn.disabled=true;$("ct-status").textContent="Saving…";
+ fetch("/api/contracts",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({action:"update",id:ID,data:{wording:wording}})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Couldn't save");location.reload()})}).catch(function(err){btn.disabled=false;$("ct-status").textContent=err.message})}
+$("ct-save").onclick=function(){send(collect(),this)};
+$("ct-reset").onclick=function(){if(confirm("Go back to the standard F2B wording? Your text changes will be removed."))send([],this)};
+})();</script>`;
 }
 
 // ============================ public (signing) ============================

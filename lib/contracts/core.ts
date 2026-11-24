@@ -16,7 +16,9 @@ export type ContractParties = {
   clientName: string; clientAddress: string; signerName: string; signerEmail: string;
 };
 export type ContractSignature = { name: string; image: string; signedAt: string; ip: string; country: string; userAgent: string; hash: string };
-export type ContractData = { title: string; services: ContractService[]; terms: ContractTerms; parties: ContractParties };
+/** Wording edited in the live document: a standard clause (key = its standard heading) reworded or removed, or a new section (key "custom-…") placed after another. */
+export type ContractWording = { key: string; heading: string; body: Array<string | string[]>; removed?: boolean; after?: string };
+export type ContractData = { title: string; services: ContractService[]; terms: ContractTerms; parties: ContractParties; wording?: ContractWording[] };
 
 export const STANDARD = { minimumTermDays: 90, noticeDays: 30, billingDay: 1, overdueDays: 14 } as const;
 export const GOVERNING_LAWS = ["Ireland", "England and Wales", "Northern Ireland", "Scotland"] as const;
@@ -116,7 +118,9 @@ export function sanitizeData(input: Partial<ContractData> | undefined, base: Con
   })).filter((s) => s.name && !seen.has(`${s.name}|${s.notes}`) && seen.add(`${s.name}|${s.notes}`)).slice(0, 20);
   const currency = (["EUR", "GBP", "USD"] as const).find((c) => c === t.currency) || base.terms.currency;
   const law = (GOVERNING_LAWS as readonly string[]).includes(String(p.governingLaw)) ? String(p.governingLaw) : base.parties.governingLaw;
+  const wording = src.wording !== undefined ? cleanWording(src.wording) : cleanWording(base.wording);
   return {
+    ...(wording.length ? { wording } : {}),
     title: str(src.title, 120) || base.title,
     services,
     terms: { ...STANDARD, startDate: isoDate(t.startDate) || base.terms.startDate, currency, subscriptionDiscountPct: num(t.subscriptionDiscountPct ?? base.terms.subscriptionDiscountPct, 0, 50, 0), extraTerms: str(t.extraTerms ?? base.terms.extraTerms, 3000) },
@@ -126,6 +130,16 @@ export function sanitizeData(input: Partial<ContractData> | undefined, base: Con
       clientName: str(p.clientName ?? base.parties.clientName, 160), clientAddress: str(p.clientAddress ?? base.parties.clientAddress, 300), signerName: str(p.signerName ?? base.parties.signerName, 120), signerEmail: email(p.signerEmail ?? base.parties.signerEmail),
     },
   };
+}
+
+export function cleanWording(input: unknown): ContractWording[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  return input.slice(0, 40).map((w: any) => {
+    const key = str(w?.key, 120); if (!key || seen.has(key)) return null; seen.add(key);
+    const body = (Array.isArray(w?.body) ? w.body : []).slice(0, 40).map((b: unknown) => Array.isArray(b) ? b.slice(0, 40).map((x) => str(x, 2000)).filter(Boolean) : str(b, 4000)).filter((b: string | string[]) => Array.isArray(b) ? b.length : b);
+    return { key, heading: str(w?.heading, 160), body, ...(w?.removed ? { removed: true } : {}), ...(w?.after ? { after: str(w.after, 120) } : {}) } as ContractWording;
+  }).filter((w): w is ContractWording => Boolean(w && (w.removed || w.heading || w.body.length)));
 }
 
 export function totals(data: ContractData) {
@@ -145,7 +159,7 @@ const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (c) => (
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
 /** The numbered clauses, as plain data (heading + paragraphs/bullets) so the HTML and the hash use the same text. */
-export function clauses(data: ContractData): Array<{ heading: string; body: Array<string | string[]> }> {
+export function clauses(data: ContractData): Array<{ key: string; heading: string; body: Array<string | string[]> }> {
   const t = data.terms, p = data.parties, cur = t.currency, tot = totals(data);
   const provider = p.providerName || "F2B Media", client = p.clientName || "the Client";
   const minEnd = addDays(t.startDate, t.minimumTermDays - 1);
@@ -218,7 +232,24 @@ export function clauses(data: ContractData): Array<{ heading: string; body: Arra
     `Neither party is responsible for delays caused by events outside its reasonable control. The Client may not transfer this agreement without our written consent.`,
     `This agreement is governed by the law of ${p.governingLaw}, and the courts of ${p.governingLaw} have exclusive jurisdiction. It may be signed electronically, and an electronic signature has the same effect as a handwritten one.`,
   ] });
-  return list;
+  return applyWording(list.map((c) => ({ ...c, key: c.heading })), data.wording);
+}
+
+/** Applies wording edited in the live document to the standard clauses (the result is what's signed and hashed). */
+function applyWording(list: Array<{ key: string; heading: string; body: Array<string | string[]> }>, wording?: ContractWording[]) {
+  if (!wording?.length) return list;
+  const byKey = new Map(wording.map((w) => [w.key, w]));
+  const out: typeof list = [];
+  const place = (after: string) => { for (const w of wording) if (w.key.startsWith("custom-") && !w.removed && (w.after || "") === after) { out.push({ key: w.key, heading: w.heading || "Additional terms", body: w.body }); place(w.key); } };
+  place("^");
+  for (const c of list) {
+    const w = byKey.get(c.key);
+    if (!w?.removed) out.push(w ? { key: c.key, heading: w.heading || c.heading, body: w.body.length ? w.body : c.body } : c);
+    place(c.key);
+  }
+  const placed = new Set(out.map((c) => c.key));
+  for (const w of wording) if (w.key.startsWith("custom-") && !w.removed && !placed.has(w.key)) out.push({ key: w.key, heading: w.heading || "Additional terms", body: w.body });
+  return out;
 }
 
 /** Canonical text of everything that is signed (used for the SHA-256 fingerprint stored with the signature). */
@@ -267,7 +298,7 @@ export function renderContractBody(data: ContractData, opts: { signature?: Contr
     <ul class="ct-keyterms"><li><b>${t.minimumTermDays}-day</b> minimum term</li><li><b>${t.noticeDays} days'</b> notice to end</li><li>Billed on the <b>${ordinal(t.billingDay)}</b> of every month</li><li>Services paused at <b>${t.overdueDays} days</b> overdue</li></ul>
     <p class="ct-small">Prices exclude VAT where it applies. Ad spend is paid directly to the ad platforms.</p>
   </section>
-  ${clauses(data).map((c, i) => `<section><h2>${i + 1}. ${esc(c.heading)}</h2>${i === 0 ? scopeBlock(c) : c.body.map(para).join("")}</section>`).join("")}
+  ${clauses(data).map((c, i) => `<section class="ct-clause" data-key="${esc(c.key)}"><h2><span class="ct-num">${i + 1}.</span> <span class="ct-h">${esc(c.heading)}</span></h2>${c.key === "Services and scope of work" ? scopeBlock(c) : c.body.map(para).join("")}</section>`).join("")}
   <section class="ct-sign"><h2>Signatures</h2><div class="ct-sign-grid">
     <div><small>For ${esc(p.providerName)}</small>${p.providerSignature ? `<div class="ct-sigline"><img src="${esc(p.providerSignature)}" alt="Signature of ${esc(p.providerSigner || p.providerName)}"></div>` : `<div class="ct-sigline typed">${esc(p.providerSigner || p.providerName)}</div>`}<span>${esc(p.providerSigner || "Authorised signatory")}${(p.providerSignedDate || opts.agencySignedAt) ? ` · ${esc(new Date(p.providerSignedDate ? `${p.providerSignedDate}T12:00:00Z` : String(opts.agencySignedAt)).toLocaleDateString("en-IE", { day: "numeric", month: "long", year: "numeric" }))}` : ""}</span></div>
     <div><small>For ${esc(p.clientName || "the Client")}</small>${sig ? `<div class="ct-sigline"><img src="${esc(sig.image)}" alt="Signature of ${esc(sig.name)}"></div><span>${esc(sig.name)} · ${esc(new Date(sig.signedAt).toLocaleString("en-IE", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Dublin" }))}</span>` : `<div class="ct-sigline empty">Awaiting signature</div><span>${esc(p.signerName || "Authorised signatory")}</span>`}</div>

@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     if (html) {
       const page = await contractHtml(context, html, url.origin);
       const print = url.searchParams.get("print") === "1" ? `<script>addEventListener("load",function(){setTimeout(function(){print()},300)})</script>` : "";
-      return new Response(page.replace("</body>", `${print}</body>`), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'" } });
+      return new Response(page.replace("</body>", `${print}</body>`), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'unsafe-inline'; connect-src 'self'" } });
     }
     if (url.searchParams.get("counts") === "1") return reply({ counts: await contractCounts(context) });
     const id = url.searchParams.get("id");
