@@ -412,6 +412,7 @@ function Brief({ proposal, catalogue, clients, onOnboard, sources, busy, change,
 function Editor({ proposal, change, flush, setProposal, onUpload, uploadOne, onRegenerate }: { proposal: Proposal; change: (next: Partial<Proposal>) => void; flush: () => Promise<void>; setProposal: (p: Proposal) => void; onUpload: (files: FileList | File[] | null) => void; uploadOne: (file: File) => Promise<{ proposal: Proposal; asset: string }>; onRegenerate: () => void }) {
   const deck = proposal.deck!;
   const [selectedId, setSelectedId] = useState(deck.slides[0]?.id || "");
+  const [visibleId, setVisibleId] = useState("");
   const [renderKey, setRenderKey] = useState(0);
   const [picker, setPicker] = useState<{ slide: string; key: string } | null>(null);
   const [rewrite, setRewrite] = useState(""); const [rewriting, setRewriting] = useState(false); const [rewriteError, setRewriteError] = useState("");
@@ -443,7 +444,8 @@ function Editor({ proposal, change, flush, setProposal, onUpload, uploadOne, onR
         const file = (data as unknown as { file: File }).file; const slideId = data.slide, key = data.key;
         uploadOne(file).then(({ proposal: next, asset }) => { setProposal(next); brandLive.current = next.brand; setSlotImage(slideId, key, asset); }).catch((reason) => { window.alert(reason instanceof Error ? reason.message : "Couldn't upload that image."); rerender(); });
       }
-      else if ((data.type === "f2b-proposal-select" || data.type === "f2b-proposal-visible") && data.slide) setSelectedId(data.slide);
+      else if (data.type === "f2b-proposal-select" && data.slide) setSelectedId(data.slide);
+      else if (data.type === "f2b-proposal-visible" && data.slide) setVisibleId(data.slide); // scrolling only highlights; the editor panel changes on click, so nothing jumps
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -496,7 +498,7 @@ function Editor({ proposal, change, flush, setProposal, onUpload, uploadOne, onR
     </div>
     <div className="ps-editor-grid">
       <aside className="ps-slides" aria-label="Slides">
-        <ol>{deck.slides.map((slide, index) => <li key={slide.id} className={`${slide.id === selected?.id ? "on" : ""} ${slide.hidden ? "hidden" : ""}`}>
+        <ol>{deck.slides.map((slide, index) => <li key={slide.id} className={`${slide.id === selected?.id ? "on" : ""} ${slide.id === visibleId && slide.id !== selected?.id ? "seen" : ""} ${slide.hidden ? "hidden" : ""}`}>
           <button type="button" className="ps-slide-btn" onClick={() => scrollTo(slide.id)}><span className="ps-slide-n">{index + 1}</span><span><b>{slideTitle(slide)}</b><small>{kindLabel(slide.kind)}{slide.hidden ? " · hidden" : ""}</small></span></button>
           <span className="ps-slide-tools"><button type="button" title="Move up" disabled={!index} onClick={() => move(index, -1)}>↑</button><button type="button" title="Move down" disabled={index === deck.slides.length - 1} onClick={() => move(index, 1)}>↓</button><button type="button" title={slide.hidden ? "Show slide" : "Hide slide"} onClick={() => setDeck({ ...deck, slides: deck.slides.map((item) => item.id === slide.id ? { ...item, hidden: !item.hidden } : item) })}>{slide.hidden ? "◌" : "◉"}</button><button type="button" title="Delete slide" onClick={() => { if (window.confirm(`Delete the "${slideTitle(slide)}" slide?`)) setDeck({ ...deck, slides: deck.slides.filter((item) => item.id !== slide.id) }); }}>×</button></span>
         </li>)}</ol>
