@@ -442,3 +442,18 @@ html body .app-shell:not(#_a):not(#_b):not(#_c) :is(b, strong, small, em, p, h1,
   html body .app-shell:not(#_a):not(#_b):not(#_c) :is(.dh-approval-text, .dh-action > span:last-child) { min-width: 0; flex: 1 1 auto; }
   html body .app-shell:not(#_a):not(#_b):not(#_c) :is(.dh-approval-text b, .dh-action b) { line-height: 1.2; }
 }
+
+/* ---------- 17. Client Books records on phones (24 Nov): description gets the width, date underneath ---------- */
+@media (max-width: 640px) {
+  html body .app-shell:not(#_a):not(#_b) .client-tax-list > div {
+    grid-template-columns: 28px minmax(0, 1fr) auto auto !important;
+    grid-template-areas: "kind desc amount extra" "kind date amount extra";
+    column-gap: 10px !important; row-gap: 2px !important;
+  }
+  html body .app-shell:not(#_a):not(#_b) .client-tax-list > div > .finance-kind { grid-area: kind; }
+  html body .app-shell:not(#_a):not(#_b) .client-tax-list > div > b { grid-area: desc; min-width: 0; white-space: normal !important; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: normal; overflow-wrap: anywhere; font-size: 14px; line-height: 1.25; }
+  html body .app-shell:not(#_a):not(#_b) .client-tax-list > div > .client-tax-date { grid-area: date; font-size: 12px; }
+  html body .app-shell:not(#_a):not(#_b) .client-tax-list > div > strong { grid-area: amount; }
+  html body .app-shell:not(#_a):not(#_b) .client-tax-list > div > :is(.client-tax-auto, .client-tax-row-actions) { grid-area: extra; }
+  html body .app-shell:not(#_a):not(#_b) .client-tax-list > div > .client-tax-row-actions { display: flex; gap: 4px; }
+}
