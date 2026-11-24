@@ -2000,6 +2000,7 @@ export async function processDueAiTasks(env: SchedulerEnv, scheduledTime = new D
           AND NOT EXISTS (SELECT 1 FROM json_each(workspace.data, '$.hiddenAiAgentIds') hidden
             WHERE hidden.value = json_extract(member.value, '$.id'))
           AND (json_type(member.value, '$.aiModeAccess') IS NULL
+            OR json_array_length(member.value, '$.aiModeAccess') = 0
             OR EXISTS (SELECT 1 FROM json_each(member.value, '$.aiModeAccess') mode
               WHERE mode.value = json_extract(task.value, '$.aiMode'))))
     ORDER BY CASE WHEN COALESCE(json_extract(task.value, '$.aiStartNowRequestedAt'), '') <> '' THEN 0 ELSE 1 END,
@@ -2037,7 +2038,8 @@ export async function processDueAiTasks(env: SchedulerEnv, scheduledTime = new D
   if (!contextRow?.client_json || !contextRow.agent_json) return;
   let client: any, agent: any, owner: any;
   try { client = JSON.parse(contextRow.client_json); agent = JSON.parse(contextRow.agent_json); owner = contextRow.owner_json ? JSON.parse(contextRow.owner_json) : null; } catch { return; }
-  if (!agent.isBot || (Array.isArray(agent.aiModeAccess) && !agent.aiModeAccess.includes(task.aiMode))) return;
+  // An empty mode list means "any mode" (every AI agent can take any task mode) — otherwise approved tasks are never picked up.
+  if (!agent.isBot || (Array.isArray(agent.aiModeAccess) && agent.aiModeAccess.length > 0 && !agent.aiModeAccess.includes(task.aiMode))) return;
   const parseArray = (value: string | null) => { try { return value ? JSON.parse(value) : []; } catch { return []; } };
   const workspace: any = {
     ownerId: contextRow.owner_id,
