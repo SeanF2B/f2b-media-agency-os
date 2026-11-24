@@ -44,6 +44,8 @@ async function accessToken(ownerId: string, staffId: string) {
 }
 
 const busyCache = new Map<string, { at: number; value: Array<{ start: number; end: number }> }>();
+/** Staff whose Google connection predates the "all calendars" permission (only their main calendar can be read). */
+export const needsCalendarReconnect = new Set<string>();
 const eventCache = new Map<string, { at: number; value: Array<{ id: string; summary: string; start: string; end: string; allDay: boolean; location: string; link: string }> }>();
 const api = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
@@ -109,6 +111,7 @@ export function createGoogleOps(): GoogleOps {
       let calendars = ["primary"];
       try {
         const lr = await fetch("https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader&fields=items(id,selected,hidden,primary)", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+        if (!lr.ok && (lr.status === 403 || lr.status === 401)) needsCalendarReconnect.add(staffId); else needsCalendarReconnect.delete(staffId);
         if (lr.ok) {
           const list = ((await lr.json()) as { items?: Array<{ id?: string; selected?: boolean; hidden?: boolean; primary?: boolean }> }).items || [];
           const ids = list.filter((c) => c.id && !c.hidden && (c.selected || c.primary) && !/#(holiday|contacts|weeknum)@group\.v\.calendar\.google\.com$/.test(c.id)).map((c) => (c.primary ? "primary" : c.id!));

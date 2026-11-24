@@ -121,7 +121,9 @@ export async function GET(request: Request) {
       const evTo = new Date(Math.min(to, from + 62 * 86_400_000)).toISOString();
       await Promise.all(who.map(async (id) => { try { for (const e of await deps.google!.events!(ctx.ws.ownerId, id, new Date(from).toISOString(), evTo)) googleEvents.push({ ...e, staffId: id }); } catch (e) { googleErrors[id] = e instanceof Error ? e.message : "Google Calendar couldn't be read."; } }));
     }
-    return json({ googleEvents, googleErrors, calendars, groups, bookings, staff, clients, scope: ctx.scope, canManage: ctx.canManage, ownOnly: ctx.ownOnly, isAdmin: ctx.admin, ownTeamIds: (ctx as { ownTeamIds?: string[] }).ownTeamIds || [], meId: ctx.me?.id || "", googleAvailable: googleSchedulingAvailable(), emailReady: Boolean(deps.sendEmail), publicBase: `${deps.baseUrl}/f/book/` });
+    const { needsCalendarReconnect } = await import("@/lib/scheduling/google");
+    const googleReconnect = staffIds.filter((id) => needsCalendarReconnect.has(id) && google[id]).map((id) => ({ staffId: id, name: (ctx.staff.find((s) => s.id === id)?.name || "").split("|")[0].trim(), canFix: ctx.admin || ctx.me?.id === id }));
+    return json({ googleEvents, googleErrors, googleReconnect, calendars, groups, bookings, staff, clients, scope: ctx.scope, canManage: ctx.canManage, ownOnly: ctx.ownOnly, isAdmin: ctx.admin, ownTeamIds: (ctx as { ownTeamIds?: string[] }).ownTeamIds || [], meId: ctx.me?.id || "", googleAvailable: googleSchedulingAvailable(), emailReady: Boolean(deps.sendEmail), publicBase: `${deps.baseUrl}/f/book/` });
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Scheduling could not load.", error instanceof SchedulingError ? error.status : 500);
   }
