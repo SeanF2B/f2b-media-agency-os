@@ -107,7 +107,9 @@ export function MessagingLaunchpad({ clients, onOpenWhatsApp, onNavigate, team =
   const load = useCallback(async () => { try { const d = await call<Overview>("/api/meta-messaging"); setData(d); setError(""); return d; } catch (e) { setError(e instanceof Error ? e.message : "Couldn't load."); return null; } }, []);
   useEffect(() => { void load(); const again = () => void load(); window.addEventListener("f2b-messaging-changed", again); return () => window.removeEventListener("f2b-messaging-changed", again); }, [load]);
   const rows: Client[] = scopeClientId ? clients.filter((c) => c.id === scopeClientId) : [{ id: "", name: "F2B Media (agency)" }, ...clients];
-  const people = team.filter((m) => !m.isBot && !(scopeClientId && isAiTeammate(m)) && (!scopeClientId || (Array.isArray(m.clientAccessIds) && m.clientAccessIds.includes(scopeClientId))));
+  // Inside a client account: only that account's own people (like its Team page) — agency staff who merely have access stay out.
+  const isOwnStaff = (m: Member) => (m as { staffType?: string }).staffType === "subaccount" || /^Sub-account /.test(String((m as { role?: string }).role || ""));
+  const people = team.filter((m) => !m.isBot && !(scopeClientId && isAiTeammate(m)) && (!scopeClientId || (Array.isArray(m.clientAccessIds) && m.clientAccessIds.includes(scopeClientId) && isOwnStaff(m))));
   const disconnect = async (p: Page) => { if (!(await appConfirm(`Disconnect ${p.pageName}${p.igUsername ? ` and @${p.igUsername}` : ""}? New messages will stop coming into Conversations.`))) return; setBusy(true); try { await call("/api/meta-messaging", { action: "disconnect", clientId: p.clientId || "agency", pageId: p.pageId }); await load(); } catch (e) { setError(e instanceof Error ? e.message : "Couldn't disconnect."); } finally { setBusy(false); } };
   // The business's own Stripe (deposits and payments from their customers go straight to them). Sub-accounts only.
   const [stripe, setStripe] = useState<null | { connected: boolean; mode: string; account: string }>(null);

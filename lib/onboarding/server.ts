@@ -137,6 +137,10 @@ export async function saveStripeSecrets(ownerId: string, input: { testKey?: stri
   }
   return getSettings(ownerId);
 }
+/** The agency's own Stripe secret key (live if set, else test) — the Connect platform key for one-click client connections. */
+export async function platformStripeKey(ownerId: string) {
+  return (await stripeSecret(ownerId, "live", "key")) || (await stripeSecret(ownerId, "test", "key"));
+}
 async function stripeSecret(ownerId: string, mode: "test" | "live", kind: "key" | "webhook") {
   const column = `stripe_${mode}_${kind}`;
   const row = await db().prepare(`SELECT ${column} AS value, ${column}_iv AS iv FROM onboarding_settings WHERE owner_id = ?1`).bind(ownerId).first<{ value: string; iv: string }>();
