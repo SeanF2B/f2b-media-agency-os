@@ -1,5 +1,6 @@
 "use client";
 import { ApprovalsModal } from "./approvals-modal";
+import { clientCurrency } from "@/lib/client-locale";
 import { isTradeBusiness } from "@/lib/trade-wording";
 import { HeldApprovalCards } from "@/components/approval-cards";
 import { useSampleData } from "@/hooks/use-sample-data";
@@ -247,7 +248,7 @@ export function DashboardHub({ isAdmin = false, ownerView = false, salesStats = 
       {list.length ? list.map((t) => { const mine = mineFor(t, apprOpen === "human" ? t.reviewApproverId : undefined); return <div key={t.id} className={`dh-appr-item ${mine ? "mine" : ""}`}><span className="dh-appr-dot" /><span className="dh-appr-main"><b>{t.title}</b><small>{apprOpen === "human" ? `Submitted by ${who(t.assigneeId) || "the team"}${t.reviewApproverId ? ` · approver ${who(t.reviewApproverId)}` : ""}` : `${who(t.assigneeId) || "AI"} · ${t.service || "Task"}`}{mine ? " · needs you" : ""}</small></span>
         <span className="dh-appr-acts">{apprOpen === "human" && onReviewTask && mine && <><button type="button" className="dh-appr-ok" onClick={() => onReviewTask(t.id, "approve")}>Approve</button><button type="button" className="dh-appr-no" onClick={() => onReviewTask(t.id, "request_changes")}>Changes</button></>}{onOpenTask && <button type="button" className="dh-appr-open" onClick={() => onOpenTask(t.id)}>Open</button>}</span></div>; })
         : heldReplies.length && apprOpen === "ai" ? null : <p className="dh-muted">Nothing waiting. 🎉</p>}
-      {apprOpen === "ai" && <HeldApprovalCards items={heldReplies} scopeClientId={scopeClientId} clientLogo={(id) => { const c = clientOf(id); return c ? { name: c.name, logo: c.logo } : undefined; }} busyId={heldBusy} onApprove={(h, text) => void resolveHeld(h as Held, true, text)} onDismiss={(h) => void resolveHeld(h as Held, false)} onOpenChat={(h) => openChat(h as Held)} onError={setHeldError} />}
+      {apprOpen === "ai" && <HeldApprovalCards items={heldReplies} scopeClientId={scopeClientId} currency={clientCurrency(clientOf(scopeClientId) as never)} clientLogo={(id) => { const c = clientOf(id); return c ? { name: c.name, logo: c.logo } : undefined; }} busyId={heldBusy} onApprove={(h, text) => void resolveHeld(h as Held, true, text)} onDismiss={(h) => void resolveHeld(h as Held, false)} onOpenChat={(h) => openChat(h as Held)} onError={setHeldError} />}
       {apprOpen === "ai" && heldError && <p className="dh-held-err" role="alert">{heldError}</p>}
     </section></ApprovalsModal>; })()}
     {appt.list}

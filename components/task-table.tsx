@@ -1,7 +1,7 @@
 "use client";
 
 import { appAlert, appConfirm, appPrompt } from "./app-dialog";
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { BarChart3, LifeBuoy, CircleCheck, FileText, Globe, Mail, Megaphone, MapPin, PenLine, Phone, Search, Settings, Share2, Users, Wrench, type LucideIcon } from "lucide-react";
 
 // A small icon per task, picked from its service (or the title when no service is set).
@@ -76,8 +76,23 @@ export function TaskTable({ onQuickAdd, tasks, clients, staff, statuses, onStatu
   const sortButton = (key: typeof sort, label: string) => <button type="button" className={`tt-sort ${sort === key ? "active" : ""}`} onClick={() => setSort(key)}>{label}{sort === key ? " ↓" : ""}</button>;
   const counts = { open: tasks.filter(isOpen).length, scheduled: tasks.filter((task) => isOpen(task) && isScheduled(task)).length, done: tasks.filter((task) => !isOpen(task)).length };
 
-  return <section className="task-table-view" aria-label="Task table">
-    <div className="tt-toolbar">
+  // Phones (24 Nov): the Open / Scheduled / Done tabs, Filters and Collapse all sit in a dock just above the
+  // bottom bar; Filters opens the page's filter row as a bottom sheet.
+  useEffect(() => {
+    // Tap outside the filter sheet closes it; leaving the page closes it too.
+    const close = (e: MouseEvent) => { const t = e.target as HTMLElement | null; if (document.body.classList.contains("tasks-filters-open") && t && !t.closest(".pipeline-toolbar-filters") && !t.closest(".tasks-mobile-dock")) document.body.classList.remove("tasks-filters-open"); };
+    document.addEventListener("click", close, true);
+    return () => { document.removeEventListener("click", close, true); document.body.classList.remove("tasks-filters-open"); };
+  }, []);
+  const toggleFilters = () => { if (typeof document !== "undefined") document.body.classList.toggle("tasks-filters-open"); };
+  const dock = <div className="tasks-mobile-dock" role="toolbar" aria-label="Task views">
+    <button type="button" className="tmd-icon" aria-label="Filters" title="Filters" onClick={toggleFilters}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4" /></svg></button>
+    <div className="tmd-tabs" role="tablist">{([["open", "Open"], ["scheduled", "Scheduled"], ["done", "Done"]] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={view === key} className={view === key ? "on" : ""} onClick={() => { setView(key); setPicked(new Set()); }}>{label}<b>{counts[key]}</b></button>)}</div>
+    <button type="button" className="tmd-icon" aria-label={expanded.size ? "Collapse all" : "Expand all"} title={expanded.size ? "Collapse all" : "Expand all"} onClick={() => { if (expanded.size) { setExpanded(new Set()); return; } setExpanded(new Set(groups.map((group) => group.clientId))); saveOwnerClosed(new Set()); }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{expanded.size ? <path d="m7 15 5-5 5 5" /> : <path d="m7 9 5 5 5-5" />}</svg></button>
+  </div>;
+  return <section className="task-table-view tasks-has-dock" aria-label="Task table">
+    {dock}
+    <div className="tt-toolbar tasks-top-controls">
       <div className="tt-views" role="tablist" aria-label="Table views">{([["open", "Open"], ["scheduled", "Scheduled & recurring"], ["done", "Done"]] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={view === key} className={view === key ? "active" : ""} onClick={() => { setView(key); setPicked(new Set()); }}>{label}<span>{counts[key]}</span></button>)}</div>
       <button type="button" className="text-button tt-collapse" onClick={() => { if (expanded.size) { setExpanded(new Set()); return; } setExpanded(new Set(groups.map((group) => group.clientId))); saveOwnerClosed(new Set()); }}>{expanded.size ? "Collapse all" : "Expand all"}</button>
     </div>

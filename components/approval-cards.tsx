@@ -33,29 +33,46 @@ function useBookingData(clientId: string, demo: boolean) {
   return d;
 }
 
-function previewFor(body: string, data: { calendars: Cal[]; groups: Grp[]; staff: Person[] } | null, demo: boolean): Preview | null {
+// The one staff member the AI is recommending (24 Nov): a staff id/name in the link, else someone named in the
+// reply, else the only person on that calendar, else the first available on it (stable per conversation).
+function recommended(people: Person[], body: string, seed: string): Person[] {
+  if (people.length <= 1) return people;
+  const url = (body.match(/https?:\/\/\S+/) || [])[0] || "";
+  let param = ""; try { const u = new URL(url); param = (u.searchParams.get("staff") || u.searchParams.get("with") || "").toLowerCase(); } catch { /* no link */ }
+  const first = (p: Person) => p.name.split("|")[0].trim().split(/\s+/)[0].toLowerCase();
+  const byParam = param ? people.find((p) => p.id.toLowerCase() === param || p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").includes(param) || first(p) === param) : undefined;
+  if (byParam) return [byParam];
+  const text = body.replace(/https?:\/\/\S+/g, " ").toLowerCase();
+  const named = people.find((p) => first(p).length > 1 && new RegExp(`\\b${first(p).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(text));
+  if (named) return [named];
+  let h = 0; for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return [people[h % people.length]];
+}
+
+function previewFor(body: string, data: { calendars: Cal[]; groups: Grp[]; staff: Person[] } | null, demo: boolean, seed = "", currency = "EUR"): Preview | null {
   const slug = slugOf(body); if (!slug) return null;
-  const staffOf = (ids: string[]) => (data?.staff || []).filter((p) => !ids.length || ids.includes(p.id)).slice(0, 5);
+  const staffOf = (ids: string[]) => recommended((data?.staff || []).filter((p) => !ids.length || ids.includes(p.id)), body, seed || body);
   const cal = data?.calendars.find((c) => c.slug === slug);
-  if (cal) return { name: cal.name, durationMin: cal.durationMin, price: cal.price || undefined, currency: cal.currency, color: cal.color, staff: staffOf(cal.staffIds) };
+  if (cal) return { name: cal.name, durationMin: cal.durationMin, price: cal.price || undefined, currency: cal.currency || currency, color: cal.color, staff: staffOf(cal.staffIds) };
   const grp = data?.groups.find((g) => g.slug === slug);
-  if (grp) { const cals = (data?.calendars || []).filter((c) => grp.calendarIds.includes(c.id)); return { name: grp.name, staff: staffOf([...new Set(cals.flatMap((c) => c.staffIds))]), price: cals.length ? Math.min(...cals.map((c) => c.price || 0)) || undefined : undefined }; }
+  if (grp) { const cals = (data?.calendars || []).filter((c) => grp.calendarIds.includes(c.id)); return { name: grp.name, staff: staffOf([...new Set(cals.flatMap((c) => c.staffIds))]), price: cals.length ? Math.min(...cals.map((c) => c.price || 0)) || undefined : undefined, currency: cals.find((c) => c.currency)?.currency || currency }; }
   if (!demo) return { name: "Booking link", staff: [] };
   // Sample: guess the service from the link (…-consultation, …-piercings, …-free-quote).
   const kind = /consult/.test(slug) ? { name: "Free consultation", durationMin: 30, price: 0 } : /pierc/.test(slug) ? { name: "Piercings", durationMin: 20, price: 40 } : /quote|visit/.test(slug) ? { name: "Free quote visit", durationMin: 60, price: 0 } : { name: "Booking", durationMin: 60, price: 0 };
-  return { ...kind, color: "#16a34a", staff: staffOf([]) };
+  return { ...kind, currency, color: "#16a34a", staff: staffOf([]) };
 }
 
 function BookingPreview({ p }: { p: Preview }) {
   return <div className="ac-book" style={{ ["--c" as string]: p.color || "var(--brand-primary,#2563eb)" }}>
     <span className="ac-book-ico" aria-hidden="true">📅</span>
     <span className="ac-book-main"><b>{p.name}</b><small>{[p.durationMin ? `${p.durationMin} min` : "", p.price ? money(p.price, p.currency) : p.price === 0 ? "Free" : ""].filter(Boolean).join(" · ") || "Booking page"}</small></span>
-    {p.staff.length > 0 && <span className="ac-faces" title={p.staff.map((s) => s.name.split("|")[0].trim()).join(", ")}>{p.staff.slice(0, 4).map((s) => s.avatar && /^(https:|data:image\/)/.test(s.avatar) ? <img key={s.id} src={s.avatar} alt="" /> : <i key={s.id}>{initials(s.name.split("|")[0])}</i>)}{p.staff.length > 4 && <em>+{p.staff.length - 4}</em>}</span>}
+    {p.staff.length === 1 && <span className="ac-with">with {p.staff[0].name.split("|")[0].trim().split(/\s+/)[0]}</span>}
+    {p.staff.length > 0 && <span className="ac-faces" title={`Recommended: ${p.staff.map((s) => s.name.split("|")[0].trim()).join(", ")}`}>{p.staff.slice(0, 4).map((s) => s.avatar && /^(https:|data:image\/)/.test(s.avatar) ? <img key={s.id} src={s.avatar} alt="" /> : <i key={s.id}>{initials(s.name.split("|")[0])}</i>)}{p.staff.length > 4 && <em>+{p.staff.length - 4}</em>}</span>}
   </div>;
 }
 
-export function HeldApprovalCards({ items, scopeClientId, clientLogo, busyId, onApprove, onDismiss, onOpenChat, onError }: {
-  items: HeldCardItem[]; scopeClientId: string; clientLogo: (clientId: string) => { name: string; logo?: string } | undefined; busyId: string;
+export function HeldApprovalCards({ items, scopeClientId, clientLogo, busyId, onApprove, onDismiss, onOpenChat, onError, currency = "EUR" }: {
+  items: HeldCardItem[]; scopeClientId: string; currency?: string; clientLogo: (clientId: string) => { name: string; logo?: string } | undefined; busyId: string;
   onApprove: (h: HeldCardItem, text: string) => void; onDismiss: (h: HeldCardItem) => void; onOpenChat: (h: HeldCardItem) => void; onError: (m: string) => void;
 }) {
   const [open, setOpen] = useState<HeldCardItem | null>(null);
@@ -63,7 +80,7 @@ export function HeldApprovalCards({ items, scopeClientId, clientLogo, busyId, on
   const data = useBookingData(items[0]?.clientId || scopeClientId, demo);
   if (!items.length) return null;
   return <>
-    <div className="ac-grid">{items.map((h) => { const p = previewFor(h.body, data, Boolean(h.demo)); const client = !scopeClientId ? clientLogo(h.clientId) : undefined;
+    <div className="ac-grid">{items.map((h) => { const p = previewFor(h.body, data, Boolean(h.demo), h.threadId || h.id, currency); const client = !scopeClientId ? clientLogo(h.clientId) : undefined;
       return <article key={h.id} className="ac-card" role="button" tabIndex={0} onClick={() => setOpen(h)} onKeyDown={(e) => { if (e.key === "Enter") setOpen(h); }}>
         <header><span className={`ac-ch ${h.channel}`}>{CHANNEL[h.channel] || h.channel}</span><b>{h.name}</b><small>{ago(h)}</small>{client?.logo ? <img className="ac-logo" src={client.logo} alt={client.name} title={client.name} /> : null}</header>
         {h.ask && <p className="ac-ask">“{h.ask}”</p>}
@@ -75,7 +92,7 @@ export function HeldApprovalCards({ items, scopeClientId, clientLogo, busyId, on
           <button type="button" className="ac-no" disabled={busyId === h.id} onClick={() => onDismiss(h)}>Reject</button>
         </footer>
       </article>; })}</div>
-    {open && <HeldDetail h={open} preview={previewFor(open.body, data, Boolean(open.demo))} busy={busyId === open.id} onClose={() => setOpen(null)} onApprove={(t) => { onApprove(open, t); setOpen(null); }} onDismiss={() => { onDismiss(open); setOpen(null); }} onOpenChat={() => onOpenChat(open)} onError={onError} scopeClientId={scopeClientId} />}
+    {open && <HeldDetail h={open} preview={previewFor(open.body, data, Boolean(open.demo), open.threadId || open.id, currency)} busy={busyId === open.id} onClose={() => setOpen(null)} onApprove={(t) => { onApprove(open, t); setOpen(null); }} onDismiss={() => { onDismiss(open); setOpen(null); }} onOpenChat={() => onOpenChat(open)} onError={onError} scopeClientId={scopeClientId} />}
   </>;
 }
 
