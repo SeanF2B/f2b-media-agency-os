@@ -127,3 +127,32 @@ export async function processWeeklyAiVisibility(now = new Date(), perTick = 2) {
     } catch (error) { console.warn("Weekly AI visibility check failed", client.id, error); }
   }
 }
+
+/** Weekly automatic check (cron): the active client with a website whose last check is oldest (or never) and more
+ * than 7 days old gets one run — at most one client per cron tick, within the daily limit. Same engine as the button. */
+export async function processWeeklyAiVisibility(now = new Date()) {
+  const db = env.DB as D1Database | undefined;
+  if (!db) return;
+  const { resolveAiProvider: resolve } = await import("@/lib/ai-provider");
+  const row = await db.prepare("SELECT owner_id, json_extract(data, '$.ownerId') AS owner, json_extract(data, '$.clients') AS clients FROM workspace_documents WHERE id = 'f2b-agency'").first<{ owner_id: string; owner: string | null; clients: string | null }>();
+  if (!row) return;
+  const ownerId = String(row.owner || row.owner_id);
+  const provider = await resolve(env as never, row.owner_id);
+  if (!provider) return;
+  await db.prepare(AI_VIS_TABLE).run(); await db.prepare(AI_VIS_INDEX).run();
+  const since = new Date(now.getTime() - 86_400_000).toISOString();
+  const today = await db.prepare("SELECT COUNT(DISTINCT run_id) AS runs FROM ai_visibility_tests WHERE owner_id = ?1 AND created_at >= ?2").bind(ownerId, since).first<{ runs: number }>();
+  if (Number(today?.runs || 0) >= AI_VIS_LIMITS.runsPerDay - 5) return; // leave room for manual checks
+  const clients = (JSON.parse(row.clients || "[]") as AiVisClient[]).filter((c) => c?.id && String(c.status || "Active") === "Active" && !/prospect/i.test(String((c as { kind?: string }).kind || "")) && clientWebsite(c));
+  const last = new Map(((await db.prepare("SELECT client_id, MAX(created_at) AS at FROM ai_visibility_tests WHERE owner_id = ?1 GROUP BY client_id").bind(ownerId).all<{ client_id: string; at: string }>()).results || []).map((r) => [r.client_id, r.at]));
+  // A client whose automatic run just failed outright is retried after 6 hours, not every tick.
+  const recentFail = new Set(((await db.prepare("SELECT client_id FROM ai_visibility_tests WHERE owner_id = ?1 AND created_at >= ?2 AND error IS NOT NULL").bind(ownerId, new Date(now.getTime() - 6 * 3_600_000).toISOString()).all<{ client_id: string }>()).results || []).map((r) => r.client_id));
+  const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString();
+  const due = clients.filter((c) => (!last.has(c.id) || String(last.get(c.id)) < weekAgo) && !recentFail.has(c.id)).sort((a, b) => String(last.get(a.id) || "").localeCompare(String(last.get(b.id) || "")));
+  const client = due[0];
+  if (!client) return;
+  const suggestion = await suggestAiVisibility(db, provider, ownerId, client).catch(() => null);
+  const prompts = (suggestion?.questions || []).slice(0, AI_VIS_LIMITS.promptsPerRun);
+  if (!prompts.length) return;
+  await runAiVisibilityCheck({ db, provider, ownerId, client, prompts, competitors: suggestion?.competitors || [], location: suggestion?.area || client.seoLocations?.[0] || "Ireland", webSearch: true });
+}
