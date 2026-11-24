@@ -69,3 +69,5 @@
   .cc-row-actions { width: 100%; justify-content: flex-end; }
   .cc-actions button { flex: 1 1 calc(50% - 8px); justify-content: center; }
 }
+
+.cc-agency-sign{display:grid;gap:8px}.cc-sigpad{display:flex;align-items:flex-end;gap:10px}.cc-sigpad canvas{width:100%;max-width:420px;height:126px;border:1px dashed #cbd5e1;border-radius:12px;background:#fff;touch-action:none;cursor:crosshair}.cc-date{display:flex;gap:8px;align-items:center;max-width:240px}

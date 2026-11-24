@@ -3,7 +3,7 @@
 // one), with F2B's standard terms: 90-day minimum, 30 days' notice, billed on the 1st, subscription discount,
 // services paused at 14 days overdue, ad-account downtime on the client, GDPR terms. Send it to sign online;
 // once signed, the frozen signed copy is filed here on the client's profile. Agency admins only.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { appConfirm } from "./app-dialog";
 import { SendDocumentEmail, MailIcon, type DocumentEmailTarget } from "./send-document-email";
 import "./client-contracts.css";
@@ -12,7 +12,7 @@ type Service = { name: string; monthlyFee: number; setupFee: number; notes: stri
 type Data = {
   title: string; services: Service[];
   terms: { startDate: string; currency: "EUR" | "GBP" | "USD"; minimumTermDays: number; noticeDays: number; billingDay: number; overdueDays: number; subscriptionDiscountPct: number; extraTerms: string };
-  parties: { providerName: string; providerAddress: string; providerEmail: string; providerSigner: string; governingLaw: string; clientName: string; clientAddress: string; signerName: string; signerEmail: string };
+  parties: { providerName: string; providerAddress: string; providerEmail: string; providerSigner: string; providerSignature?: string; providerSignedDate?: string; governingLaw: string; clientName: string; clientAddress: string; signerName: string; signerEmail: string };
 };
 type Row = { id: string; reference: string; title: string; status: string; monthlyTotal: number; shared: boolean; sentAt: string | null; viewedAt: string | null; signedAt: string | null; signer: string; currency: string; updatedAt: string };
 type Catalogue = Array<{ name: string; summary: string }>;
@@ -155,6 +155,7 @@ export function ClientContracts({ clientId, clientName, onCount }: { clientId: s
         <p className="cc-hint full">Saved as your default for future contracts.</p>
       </div>}
 
+      <div className="field cc-agency-sign"><span>Your signature (for {d.parties.providerName || "the agency"}) · saved for next time</span><SignaturePad value={d.parties.providerSignature || ""} onChange={(v) => set((x) => { x.parties.providerSignature = v; })} /><label className="cc-date"><span>Date</span><input type="date" value={d.parties.providerSignedDate || ""} onChange={(e) => set((x) => { x.parties.providerSignedDate = e.target.value; })} /></label></div>
       <label className="field cc-extra"><span>Additional terms (optional)</span><textarea rows={3} maxLength={3000} value={d.terms.extraTerms} onChange={(e) => set((x) => { x.terms.extraTerms = e.target.value; })} placeholder="Anything specific to this client" /></label>
 
       <div className="cc-actions">
@@ -187,4 +188,25 @@ export function ClientContracts({ clientId, clientName, onCount }: { clientId: s
     </div>}
     <SendDocumentEmail target={emailTarget} onClose={() => setEmailTarget(null)} onSent={() => { setNote("Contract sent"); void load(); }} />
   </section>;
+}
+
+/** Draw your signature once; it's saved with your agency details and added to every contract you send. */
+function SignaturePad({ value, onChange }: { value: string; onChange: (dataUrl: string) => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const drawing = useRef(false);
+  const dirty = useRef(false);
+  useEffect(() => {
+    const c = ref.current; if (!c) return;
+    const ctx = c.getContext("2d"); if (!ctx) return;
+    ctx.clearRect(0, 0, c.width, c.height);
+    if (value) { const img = new Image(); img.onload = () => ctx.drawImage(img, 0, 0, c.width, c.height); img.src = value; }
+  }, [value]);
+  const point = (e: RPointerEvent<HTMLCanvasElement>) => { const c = ref.current!; const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * (c.width / r.width), (e.clientY - r.top) * (c.height / r.height)] as const; };
+  return <div className="cc-sigpad">
+    <canvas ref={ref} width={600} height={180} aria-label="Draw your signature"
+      onPointerDown={(e) => { const ctx = ref.current?.getContext("2d"); if (!ctx) return; e.currentTarget.setPointerCapture(e.pointerId); drawing.current = true; dirty.current = true; const [x, y] = point(e); ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#111827"; ctx.beginPath(); ctx.moveTo(x, y); }}
+      onPointerMove={(e) => { if (!drawing.current) return; const ctx = ref.current?.getContext("2d"); if (!ctx) return; const [x, y] = point(e); ctx.lineTo(x, y); ctx.stroke(); }}
+      onPointerUp={() => { drawing.current = false; if (dirty.current && ref.current) { dirty.current = false; onChange(ref.current.toDataURL("image/png")); } }} />
+    <button type="button" className="text-button" onClick={() => { const c = ref.current; c?.getContext("2d")?.clearRect(0, 0, c.width, c.height); onChange(""); }}>Clear</button>
+  </div>;
 }
