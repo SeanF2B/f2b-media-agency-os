@@ -46,6 +46,8 @@ async function accessToken(ownerId: string, staffId: string) {
 const busyCache = new Map<string, { at: number; value: Array<{ start: number; end: number }> }>();
 /** Staff whose Google connection predates the "all calendars" permission (only their main calendar can be read). */
 export const needsCalendarReconnect = new Set<string>();
+/** Last read per staff member: which Google calendars were found and how many events each gave (admin diagnostics). */
+export const calendarDiag = new Map<string, { at: string; listOk: boolean; calendars: Array<{ name: string; events: number; error?: string }> }>();
 const eventCache = new Map<string, { at: number; value: Array<{ id: string; summary: string; start: string; end: string; allDay: boolean; location: string; link: string }> }>();
 const api = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
@@ -109,17 +111,27 @@ export function createGoogleOps(): GoogleOps {
       // Every calendar the person shows in Google Calendar (owned or shared with them), skipping holidays /
       // birthdays / weeks; falls back to the main calendar when the connection can't list calendars.
       let calendars = ["primary"];
+      const names = new Map<string, string>([["primary", "Main calendar"]]);
+      let listOk = false;
       try {
-        const lr = await fetch("https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader&fields=items(id,selected,hidden,primary)", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+        const lr = await fetch("https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=freeBusyReader&fields=items(id,summary,summaryOverride,selected,hidden,primary)", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
         if (!lr.ok && (lr.status === 403 || lr.status === 401)) needsCalendarReconnect.add(staffId); else needsCalendarReconnect.delete(staffId);
         if (lr.ok) {
-          const list = ((await lr.json()) as { items?: Array<{ id?: string; selected?: boolean; hidden?: boolean; primary?: boolean }> }).items || [];
-          const ids = list.filter((c) => c.id && !c.hidden && (c.selected || c.primary) && !/#(holiday|contacts|weeknum)@group\.v\.calendar\.google\.com$/.test(c.id)).map((c) => (c.primary ? "primary" : c.id!));
-          if (ids.length) calendars = [...new Set(ids)].slice(0, 8);
+          listOk = true;
+          const list = ((await lr.json()) as { items?: Array<{ id?: string; summary?: string; summaryOverride?: string; selected?: boolean; hidden?: boolean; primary?: boolean }> }).items || [];
+          // Every calendar on the account that isn't hidden — not only the ones ticked on Google's web view, since
+          // calendars added on a phone (or subscribed booking apps) are often left unticked there.
+          const keep = list.filter((c) => c.id && !c.hidden && !/#(holiday|contacts|weeknum)@group\.v\.calendar\.google\.com$/.test(c.id));
+          for (const c of keep) names.set(c.primary ? "primary" : c.id!, String(c.summaryOverride || c.summary || c.id).slice(0, 60));
+          const ids = keep.sort((a, b) => Number(Boolean(b.primary)) - Number(Boolean(a.primary))).map((c) => (c.primary ? "primary" : c.id!));
+          if (ids.length) calendars = [...new Set(["primary", ...ids])].slice(0, 12);
         }
       } catch { /* main calendar only */ }
       const seen = new Set<string>();
+      const diag: Array<{ name: string; events: number; error?: string }> = [];
       for (const cal of calendars) {
+      const d = { name: names.get(cal) || cal, events: 0 } as { name: string; events: number; error?: string };
+      diag.push(d);
       let pageToken = "";
       for (let page = 0; page < 4; page++) {
         const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events`);
@@ -127,7 +139,7 @@ export function createGoogleOps(): GoogleOps {
         const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12_000) });
         if (!res.ok) {
           const why = String(((await res.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message || "").slice(0, 160);
-          if (cal !== "primary") { console.error("Google Calendar secondary calendar failed", staffId, res.status, why); break; }
+          if (cal !== "primary") { d.error = `HTTP ${res.status}`; console.error("Google Calendar secondary calendar failed", staffId, res.status, why); break; }
           throw new Error(res.status === 403 ? `Google didn't give permission to read the calendar — reconnect and tick "See and edit events on all your calendars"${why ? ` (${why})` : ""}` : `Google Calendar returned HTTP ${res.status}${why ? `: ${why}` : ""}`);
         }
         const data = await res.json() as { nextPageToken?: string; items?: Array<{ id?: string; status?: string; summary?: string; location?: string; htmlLink?: string; start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string }; extendedProperties?: { private?: { f2bBooking?: string } } }> };
@@ -137,6 +149,7 @@ export function createGoogleOps(): GoogleOps {
           const start = item.start?.dateTime || (item.start?.date ? `${item.start.date}T00:00:00` : ""), end = item.end?.dateTime || (item.end?.date ? `${item.end.date}T00:00:00` : "");
           if (!start || !end || seen.has(`${item.id}|${start}`)) continue;
           seen.add(`${item.id}|${start}`);
+          d.events++;
           out.push({ id: item.id, summary: String(item.summary || "Busy").slice(0, 140), start, end, allDay, location: String(item.location || "").slice(0, 140), link: String(item.htmlLink || "") });
         }
         if (!data.nextPageToken) break;
@@ -144,6 +157,7 @@ export function createGoogleOps(): GoogleOps {
       }
       }
       out.sort((a, b) => a.start.localeCompare(b.start));
+      calendarDiag.set(staffId, { at: new Date().toISOString(), listOk, calendars: diag });
       eventCache.set(cacheKey, { at: Date.now(), value: out });
       if (eventCache.size > 200) eventCache.delete(eventCache.keys().next().value as string);
       return out;
