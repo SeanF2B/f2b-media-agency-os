@@ -457,3 +457,11 @@ html body .app-shell:not(#_a):not(#_b):not(#_c) :is(b, strong, small, em, p, h1,
   html body .app-shell:not(#_a):not(#_b) .client-tax-list > div > :is(.client-tax-auto, .client-tax-row-actions) { grid-area: extra; }
   html body .app-shell:not(#_a):not(#_b) .client-tax-list > div > .client-tax-row-actions { display: flex; gap: 4px; }
 }
+
+/* ---------- 18. Conversations list (24 Nov): the filter rows never get squashed (buttons were clipped at the top) ---------- */
+html body .app-shell:not(#_a) .cv-list > :is(.cv-filters, .cv-channel-bar) { flex: 0 0 auto !important; min-height: max-content; overflow: visible !important; }
+html body .app-shell:not(#_a) .cv-list > .cv-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+@media (max-width: 860px) {
+  html body .app-shell:not(#_a) .cv-list > .cv-filters { padding: 12px 10px 8px !important; align-items: center !important; }
+  html body .app-shell:not(#_a) .cv-list > .cv-filters > button { height: 40px !important; min-height: 40px !important; }
+}
