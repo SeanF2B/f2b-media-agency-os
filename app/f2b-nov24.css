@@ -491,3 +491,8 @@ html body .app-shell .cv-chat-head > div:first-of-type { padding-right: 92px; }
   html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-toolbar > .cm-count { order: -1; margin-right: auto; }
   html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-toolbar > .cm-spacer { display: none !important; }
 }
+
+/* Phones: taps go straight through on every control (no double-tap-zoom wait), and iOS sends taps on
+   clickable rows/headers (it ignores taps on plain divs without a pointer cursor). */
+html body :is(button, a, summary, label, select, [role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="link"]) { touch-action: manipulation; }
+html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"], [role="link"]) { cursor: pointer; }

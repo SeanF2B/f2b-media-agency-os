@@ -1,0 +1,71 @@
+"use client";
+
+import { useEffect } from "react";
+
+// Touch devices only: when a tap doesn't produce a click (or a script error happens), send a small report
+// (what was tapped, what was on top, whether something blocked it) so phone-only bugs can be found and fixed.
+const describe = (el: Element | null) => {
+  if (!el) return "none";
+  const out: string[] = [];
+  let node: Element | null = el;
+  for (let i = 0; node && i < 4; i++, node = node.parentElement) {
+    const cls = typeof node.className === "string" ? node.className.trim().split(/\s+/).slice(0, 3).join(".") : "";
+    out.push(`${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ""}${cls ? `.${cls}` : ""}`);
+  }
+  return out.join(" < ").slice(0, 300);
+};
+
+export function TapProbe() {
+  useEffect(() => {
+    if (!window.matchMedia("(pointer: coarse)").matches && !(navigator.maxTouchPoints > 0)) return;
+    let sent = 0;
+    const errors: string[] = [];
+    const send = (kind: string, data: Record<string, unknown>) => {
+      if (sent++ > 25) return;
+      const body = JSON.stringify({ kind, path: location.pathname + location.search, vw: innerWidth, vh: innerHeight, vv: window.visualViewport ? [Math.round(window.visualViewport.width), Math.round(window.visualViewport.height), Math.round(window.visualViewport.offsetTop), window.visualViewport.scale] : null, standalone: window.matchMedia("(display-mode: standalone)").matches, errors: errors.slice(-5), ...data });
+      try { if (!navigator.sendBeacon?.("/api/tap-probe", new Blob([body], { type: "text/plain" }))) void fetch("/api/tap-probe", { method: "POST", body, keepalive: true }); } catch { /* ignore */ }
+    };
+    const onError = (event: ErrorEvent) => { errors.push(String(event.message || event.error?.message || "error").slice(0, 200)); if (errors.length <= 3) send("error", { message: errors[errors.length - 1] }); };
+    const onRejection = (event: PromiseRejectionEvent) => { errors.push(`rejection: ${String((event.reason as Error)?.message || event.reason).slice(0, 200)}`); };
+    let down: { x: number; y: number; at: number; target: string; top: string; control: string; moved: boolean } | null = null;
+    let clicked = false, cancelled = false, touchPrevented = false;
+    let timer = 0;
+    const onDown = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      window.clearTimeout(timer);
+      clicked = false; cancelled = false; touchPrevented = false;
+      down = { x: Math.round(event.clientX), y: Math.round(event.clientY), at: Date.now(), target: describe(event.target as Element), top: describe(document.elementFromPoint(event.clientX, event.clientY)), control: describe((event.target as Element)?.closest?.("button, a, select, input, label, summary, [role='button'], [role='tab'], [role='option'], [role='menuitem']") || null), moved: false };
+    };
+    const onMove = (event: PointerEvent) => { if (down && event.pointerType === "touch" && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 10) down.moved = true; };
+    const onCancel = () => { cancelled = true; };
+    const onTouchLate = (event: TouchEvent) => { if (event.defaultPrevented) touchPrevented = true; };
+    const onClick = () => { clicked = true; };
+    const onUp = (event: PointerEvent) => {
+      if (event.pointerType !== "touch" || !down) return;
+      const d = down; down = null;
+      if (d.moved) return; // a scroll, not a tap
+      timer = window.setTimeout(() => {
+        if (clicked) return;
+        if (d.control === "none" || /^(input|select)/.test(d.control)) return; // only taps on buttons/links
+        send("no-click", { ...d, upTarget: describe(event.target as Element), cancelled, touchPrevented, ms: Date.now() - d.at });
+      }, 800);
+    };
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onCancel, true);
+    window.addEventListener("touchstart", onTouchLate, { passive: true });
+    window.addEventListener("touchend", onTouchLate, { passive: true });
+    window.addEventListener("click", onClick, true);
+    const hello = window.setTimeout(() => send("loaded", { ua: navigator.userAgent.slice(0, 200) }), 4000);
+    return () => {
+      window.clearTimeout(timer); window.clearTimeout(hello);
+      window.removeEventListener("error", onError); window.removeEventListener("unhandledrejection", onRejection);
+      window.removeEventListener("pointerdown", onDown, true); window.removeEventListener("pointermove", onMove, true); window.removeEventListener("pointerup", onUp, true); window.removeEventListener("pointercancel", onCancel, true);
+      window.removeEventListener("touchstart", onTouchLate); window.removeEventListener("touchend", onTouchLate); window.removeEventListener("click", onClick, true);
+    };
+  }, []);
+  return null;
+}
