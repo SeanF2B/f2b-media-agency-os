@@ -73,6 +73,7 @@ export const SLIDE_KINDS: Array<{ kind: SlideKind; label: string; hint: string }
   { kind: "marketing", label: "Marketing results", hint: "Overall results, organic, Google Ads and email marketing" },
   { kind: "books", label: "Books, invoicing & payslips", hint: "Invoices, income & expenses, tax estimate and payslips" },
   { kind: "aiteam", label: "Your AI team", hint: "Telegram briefing bot, CRM assistant and Conversation AI" },
+  { kind: "cycle", label: "Marketing cycle", hint: "How the chosen services work together, from being found to being booked" },
   { kind: "investment", label: "Investment", hint: "Pricing summary" },
   { kind: "addons", label: "Optional add-ons", hint: "Extras not included" },
   { kind: "closing", label: "Next steps", hint: "Closing slide and call to action" },
