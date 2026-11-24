@@ -84,3 +84,44 @@ test("hash changes when the terms change", async () => {
   assert.notEqual(a, b);
   assert.equal(addDays("2026-12-01", 89), "2027-02-28");
 });
+
+test("live-document edits: reword a clause, add sections, remove one, edit a service scope", () => {
+  const base = sample();
+  const edited = sanitizeData({
+    ...base,
+    services: [{ ...base.services[0], summary: "Running Google Ads for roofing jobs in Galway.", includes: ["Search campaigns only"], excludes: [] }, base.services[1]],
+    edits: {
+      clauses: { results: { heading: "What we promise", body: ["We work hard.", "- Weekly check-ins\n- Monthly report"] }, liability: { removed: true }, bogus: { heading: "x" } },
+      custom: [{ id: "abc", heading: "Exclusivity", body: ["We won't work for a competitor within 10 km."], after: "term" }, { id: "top1", heading: "Background", body: ["Intro."], after: "top" }],
+    },
+  }, base);
+  const list = clauses(edited);
+  const keys = list.map((c) => c.key);
+  assert.equal(keys[0], "c:top1");
+  assert.equal(keys[keys.indexOf("term") + 1], "c:abc");
+  assert.ok(!keys.includes("liability"));
+  const results = list.find((c) => c.key === "results");
+  assert.equal(results.heading, "What we promise");
+  assert.deepEqual(results.body, ["We work hard.", ["Weekly check-ins", "Monthly report"]]);
+  assert.equal(results.edited, true);
+  assert.equal(edited.edits.clauses.bogus, undefined);
+  const html = renderContractBody(edited);
+  assert.match(html, /2\. Services and scope of work/);
+  assert.match(html, /Exclusivity/);
+  assert.match(html, /Running Google Ads for roofing jobs in Galway\./);
+  assert.match(html, /<li>Search campaigns only<\/li>/);
+  assert.doesNotMatch(html, /Keyword research, negative keywords/);
+  assert.doesNotMatch(html, /Liability<\/h2>/);
+  // Edits are part of what gets signed.
+  assert.notEqual(canonicalText(edited), canonicalText(base));
+});
+
+test("an empty edits object clears earlier edits; unknown anchors fall back", () => {
+  const withEdits = sanitizeData({ ...sample(), edits: { clauses: { general: { heading: "Misc" } }, custom: [{ id: "x", heading: "Odd", body: ["Text"], after: "nowhere" }] } });
+  assert.equal(withEdits.edits.custom[0].after, "general");
+  const cleared = sanitizeData({ ...withEdits, edits: {} }, withEdits);
+  assert.equal(cleared.edits, undefined);
+  assert.equal(clauses(cleared).find((c) => c.key === "general").heading, "General");
+  const kept = sanitizeData({ title: "Changed" }, withEdits);
+  assert.equal(kept.edits.clauses.general.heading, "Misc");
+});
