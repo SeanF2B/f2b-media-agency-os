@@ -26,9 +26,20 @@ export function AiVisibilityPanel({ clientId, clientName, area, services }: { cl
       if (response.ok && lines.length) setPrompts(lines.join("\n"));
     } catch { /* keep the current questions */ } finally { setDrafting(false); }
   };
-  useEffect(() => { setPrompts(suggestions); setLocation(area); if (generic) void draftQuestions(); }, [clientId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [competitors, setCompetitors] = useState("");
   const [location, setLocation] = useState(area);
+  // Picking a client fills everything in: the last check's questions, or questions, town and competitors read from their website.
+  const [filling, setFilling] = useState(false);
+  useEffect(() => {
+    let live = true; setFilling(true); setPrompts(""); setCompetitors(""); setLocation(area);
+    fetch(`/api/ai-visibility?clientId=${encodeURIComponent(clientId)}&suggest=1`, { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j: { questions?: string[]; area?: string; competitors?: string[] } | null) => {
+      if (!live) return;
+      if (j?.questions?.length) setPrompts(j.questions.join("\n")); else if (!generic) setPrompts(suggestions); else void draftQuestions();
+      if (j?.area) setLocation(j.area);
+      if (j?.competitors?.length) setCompetitors(j.competitors.join(", "));
+    }).catch(() => { if (live) { if (generic) void draftQuestions(); else setPrompts(suggestions); } }).finally(() => { if (live) setFilling(false); });
+    return () => { live = false; };
+  }, [clientId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [webSearch, setWebSearch] = useState(true);
   const [checks, setChecks] = useState<Check[]>([]);
   const [busy, setBusy] = useState(false);
@@ -55,11 +66,11 @@ export function AiVisibilityPanel({ clientId, clientName, area, services }: { cl
 
   return <div className="aiv">
     <div className="aiv-form">
-      <label className="aiv-wide"><span>Questions customers might ask (one per line, max 5) <button type="button" className="text-button aiv-ai" disabled={drafting} onClick={(event) => { event.preventDefault(); void draftQuestions(prompts.trim() ? "polish" : "suggest"); }}>{drafting ? "✨ Writing…" : prompts.trim() ? "✨ AI polish" : "✨ AI suggest"}</button></span><textarea rows={3} value={prompts} onChange={(event) => setPrompts(event.target.value)} /></label>
-      <label><span>Competitors to watch (comma-separated)</span><input value={competitors} onChange={(event) => setCompetitors(event.target.value)} placeholder="Name or website" /></label>
+      <label className="aiv-wide"><span>Questions customers might ask (one per line, max 5) <button type="button" className="text-button aiv-ai" disabled={drafting} onClick={(event) => { event.preventDefault(); void draftQuestions(prompts.trim() ? "polish" : "suggest"); }}>{drafting ? "✨ Writing…" : prompts.trim() ? "✨ AI polish" : "✨ AI suggest"}</button></span><textarea rows={3} value={prompts} disabled={filling} placeholder={filling ? `Reading ${clientName}’s website to write the questions…` : ""} onChange={(event) => setPrompts(event.target.value)} /></label>
+      <label><span>Competitors to watch (comma-separated)</span><input value={competitors} onChange={(event) => setCompetitors(event.target.value)} placeholder={filling ? "Finding local competitors…" : "Name or website"} /></label>
       <label><span>Location</span><input value={location} onChange={(event) => setLocation(event.target.value)} /></label>
       <label className="aiv-check"><input type="checkbox" checked={webSearch} onChange={(event) => setWebSearch(event.target.checked)} /> Let the AI search the web (closer to how people use it)</label>
-      <button type="button" className="primary-button" disabled={busy || !prompts.trim()} onClick={() => void run()}>{busy ? "Asking ChatGPT and Claude…" : "Run visibility check"}</button>
+      <button type="button" className="primary-button" disabled={busy || filling || !prompts.trim()} onClick={() => void run()}>{busy ? "Asking ChatGPT and Claude…" : "Run visibility check"}</button>
     </div>
     {error && <p className="ops-error" role="alert">{error}</p>}
     <p className="muted aiv-note">Answers come from the ChatGPT and Claude APIs and vary each time — positions are the order of mentions inside one sampled answer, not a fixed ranking, and API answers can differ from the consumer apps.</p>

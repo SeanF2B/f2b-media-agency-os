@@ -230,9 +230,14 @@ export type AiVisibilityData = { platforms: Array<{ platform: "chatgpt" | "claud
 async function aiVisibility(db: D1Database, ownerId: string, client: Client, current: Window, previous: Window): Promise<Section<AiVisibilityData>> {
   try {
     const rows = ((await db.prepare("SELECT created_at, platform, mentioned, error FROM ai_visibility_tests WHERE owner_id = ?1 AND client_id = ?2 AND created_at >= ?3 AND created_at <= ?4").bind(ownerId, client.id, `${previous.start}T00:00:00Z`, `${current.end}T23:59:59Z`).all<{ created_at: string; platform: string; mentioned: number; error: string | null }>()).results || []).filter((row) => !row.error);
-    const inWin = (window: Window) => rows.filter((row) => row.created_at.slice(0, 10) >= window.start && row.created_at.slice(0, 10) <= window.end);
-    const cur = inWin(current), prev = inWin(previous);
-    if (!cur.length) return off("not_connected", "No ChatGPT or Claude visibility tests were recorded in this period. Run one in Operations → AI visibility.");
+    const inWin = (window: Window) => rows.filter((row) => !row.error && row.created_at.slice(0, 10) >= window.start && row.created_at.slice(0, 10) <= window.end);
+    let cur = inWin(current); const prev = inWin(previous);
+    if (!cur.length) {
+      // Nothing in this period: show the most recent check instead (checks run automatically every week).
+      const last = await db.prepare("SELECT run_id FROM ai_visibility_tests WHERE owner_id = ?1 AND client_id = ?2 ORDER BY created_at DESC LIMIT 1").bind(ownerId, client.id).first<{ run_id: string }>();
+      if (last?.run_id) cur = ((await db.prepare("SELECT created_at, platform, mentioned, error FROM ai_visibility_tests WHERE run_id = ?1").bind(last.run_id).all<{ created_at: string; platform: string; mentioned: number; error: string | null }>()).results || []).filter((row) => !row.error) as typeof rows;
+    }
+    if (!cur.length) return off("not_connected", "The first ChatGPT and Claude visibility check for this client runs automatically within the next few hours. You can also run one now in Operations → AI visibility.");
     const share = (list: typeof rows) => list.length ? list.filter((row) => row.mentioned).length / list.length : null;
     const platforms = (["chatgpt", "claude"] as const).map((platform) => { const c = cur.filter((row) => row.platform === platform), p = prev.filter((row) => row.platform === platform); return { platform, prompts: c.length, mentioned: c.filter((row) => row.mentioned).length, share: share(c) ?? 0, previousShare: share(p) }; }).filter((row) => row.prompts);
     return ok({ platforms, overall: share(cur) ?? 0, previousOverall: share(prev), lastRun: cur.map((row) => row.created_at).sort().pop() || "" }, "Recorded AI visibility tests (ChatGPT and Claude APIs)", cur.map((row) => row.created_at).sort().pop() || "", "Sampled API answers vary between runs; this is the share of recorded test prompts that mentioned the business.");
