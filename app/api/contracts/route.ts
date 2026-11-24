@@ -1,7 +1,7 @@
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { SERVICE_NAMES, SERVICE_SCOPES, STANDARD, GOVERNING_LAWS } from "@/lib/contracts/core";
 import {
-  ContractError, contractContext, contractCounts, contractHtml, createContract, deleteContract, draftFor, getContract, listContracts, shareLink, updateContract, voidContract,
+  ContractError, contractContext, contractCounts, contractFromProposal, contractHtml, createContract, deleteContract, draftFor, getContract, listContracts, shareLink, updateContract, voidContract,
 } from "@/lib/contracts/server";
 
 // Client contracts (Client workroom → Contracts). Agency admins only; the public signing page is /f/contract/<token>.
@@ -49,6 +49,7 @@ export async function POST(request: Request) {
     const id = String(body.id || "");
     switch (body.action) {
       case "create": return reply({ contract: await createContract(context, String(body.clientId || ""), body.data) });
+      case "fromProposal": return reply({ contract: await contractFromProposal(context, String(body.proposalId || "")) });
       case "update": return reply({ contract: await updateContract(context, id, body.data || {}) });
       case "share": return reply(await shareLink(context, id, origin));
       case "void": return reply({ contract: await voidContract(context, id) });

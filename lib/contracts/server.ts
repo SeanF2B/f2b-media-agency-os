@@ -267,6 +267,13 @@ export async function signByToken(t: string, input: { name?: unknown; image?: un
   const res = await db().prepare("UPDATE contracts SET status = 'signed', signed_at = ?3, signature = ?4, signed_html_key = ?5, signed_html = ?6, updated_at = ?3 WHERE owner_id = ?1 AND id = ?2 AND status != 'signed' AND status != 'void'")
     .bind(ownerId, c.id, signedAt, JSON.stringify(signature), key, b ? null : html).run();
   if (!res.meta?.changes) return { already: true, record: c };
+  // File the signed copy on the client card (Client workroom → Files) so it's kept with their documents.
+  if (b && key) {
+    try {
+      const file = { id: crypto.randomUUID(), clientId: c.clientId, name: `Signed contract – ${c.data.title} – ${signedAt.slice(0, 10)}.html`.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 160), type: "text/html", size: new TextEncoder().encode(html).byteLength, uploadedAt: signedAt, key };
+      await db().prepare("UPDATE workspace_documents SET data = json_set(data, '$.files', json_insert(COALESCE(json_extract(data, '$.files'), json('[]')), '$[#]', json(?1))), updated_at = ?2 WHERE id = 'f2b-agency'").bind(JSON.stringify(file), signedAt).run();
+    } catch (error) { console.error("contract file on client", error); }
+  }
   // Copies to the signer and the agency (best effort — the signature is already saved).
   try {
     const brand = agencyBrand(ws, meta.origin, await savedCompanyEmail(db(), ownerId).catch(() => ""));
@@ -277,4 +284,18 @@ export async function signByToken(t: string, input: { name?: unknown; image?: un
     if (to.length || cc.length) await sendDocumentEmail(db(), { ownerId, clientId: c.clientId, brand, to: to.length ? to : cc, cc: to.length ? cc : [], subject: `Signed: ${c.data.title} – ${c.data.parties.clientName}`, html: mail, text: `${message}\n\n${link}`, toName: name, idempotencyKey: `contract-signed/${c.id}` });
   } catch (error) { console.error("contract signed email", error); }
   return { already: false, record: { ...c, status: "signed", signedAt } };
+}
+
+/** A contract drafted from a proposal: the proposal's services and prices, for the proposal's client. */
+export async function contractFromProposal(ctx: ContractContext, proposalId: string) {
+  const { getProposal, getCatalogue } = await import("@/lib/proposals/server");
+  const proposal = await getProposal(ctx.ownerId, proposalId).catch(() => null);
+  if (!proposal) throw new ContractError("That proposal could not be found.", 404);
+  if (!proposal.clientId || !ctx.clients.some((c) => c.id === proposal.clientId)) throw new ContractError("Link this proposal to a client (or prospect) first, so the signed contract can be filed on their profile.");
+  const catalogue = await getCatalogue(ctx.ownerId);
+  const byKey = new Map(catalogue.map((item) => [item.key, item]));
+  const draft = await draftFor(ctx, proposal.clientId);
+  const services = (proposal.services || []).map((item) => { const def = byKey.get(item.key); if (!def) return null; return { name: String(def.clientService || def.name), monthlyFee: Number(item.monthlyFee || 0), setupFee: Number(item.setupFee || 0), notes: def.clientService && def.clientService !== def.name ? def.name : "" }; }).filter((item): item is { name: string; monthlyFee: number; setupFee: number; notes: string } => Boolean(item));
+  const currency = ["EUR", "GBP", "USD"].includes(String(proposal.inputs?.currency)) ? String(proposal.inputs.currency) : draft.terms.currency;
+  return createContract(ctx, proposal.clientId, { ...draft, title: `${proposal.businessName || draft.parties.clientName || "Client"} — Services Agreement`, services, terms: { ...draft.terms, currency: currency as "EUR" } });
 }
