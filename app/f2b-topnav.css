@@ -4125,3 +4125,16 @@ html body .app-shell .books-staff-hours-bar:focus-visible { box-shadow: 0 0 0 2p
   html body .app-shell:not(#_a):not(#_b) .sch.is-phone .sch-m-views { margin: 6px 0 !important; }
   html body .app-shell:not(#_a):not(#_b) .sch.is-phone .sch-m-views button { height: 32px !important; }
 }
+
+/* Phone Scheduling → Calendars: Calendars | Groups and New calendar sit under the list (never up top);
+   card actions as an even 2-column grid of same-size buttons, matching the page. */
+@media (max-width: 760px) {
+  html body .app-shell:not(#_a) .sch.is-phone .sch-calview-bar.is-bottom { display: grid !important; grid-template-columns: 1fr; gap: 8px; margin: 12px 0 calc(150px + env(safe-area-inset-bottom)) !important; }
+  html body .app-shell:not(#_a) .sch.is-phone .sch-calview-bar.is-bottom .iv-filters { display: grid !important; grid-template-columns: 1fr 1fr; gap: 6px; }
+  html body .app-shell:not(#_a) .sch.is-phone .sch-calview-bar.is-bottom .iv-filters button { justify-content: center; }
+  html body .app-shell:not(#_a) .sch.is-phone .sch-calview-bar.is-bottom .primary-button { width: 100%; justify-content: center; height: 44px; }
+  html body .app-shell:not(#_a) .sch.is-phone .sch-cal .iv-actions,
+  html body .app-shell:not(#_a) .sch.is-phone .sch-page .iv-actions { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; justify-content: stretch; }
+  html body .app-shell:not(#_a) .sch.is-phone .sch-cal .iv-actions .iv-btn,
+  html body .app-shell:not(#_a) .sch.is-phone .sch-page .iv-actions .iv-btn { width: 100%; height: 40px; justify-content: center; margin: 0 !important; }
+}
