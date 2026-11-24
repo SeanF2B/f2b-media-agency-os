@@ -929,7 +929,8 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .ait{display:grid;grid-template-columns:repeat(var(--cols,3),1fr);gap:22u}
 .aiteam .in:has(.ait.five){padding-left:60u;padding-right:60u}
 .ait.five{gap:16u}.ait.five .ait-col{padding:16u 16u 18u;gap:8u;border-radius:22u}.ait.five .ait-t{font-size:20u;line-height:1.2}.ait.five .ait-p{font-size:14.5u;line-height:1.45}
-.ait.five .ait-screen{height:300u}.ait.five .ticks li{font-size:14u}.ait.five .ticks li:nth-child(n+4){display:none}.ait-screen.aicall .callui{padding:26u 14u 16u;gap:6u}.ait-screen.aicall .call-av{width:64u;height:64u}.ait-screen.aicall .callui p{font-size:12u}
+.ait.five .ait-screen{height:270u}.ait.five .ticks li{font-size:14u}.ait.five .ticks li:nth-child(n+4){display:none}.ait-screen.aicall .callui{padding:26u 14u 16u;gap:6u}.ait-screen.aicall .call-av{width:64u;height:64u}.ait-screen.aicall .callui p{font-size:12u}
+.ait-col .ait-t{min-height:2.5em;display:flex;align-items:flex-end}.ait-col .ait-p{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;min-height:5.8em}.ait-col .ticks li:nth-child(n+4){display:none}
 .ait-col{background:#fff;border-radius:26u;padding:20u 22u 24u;box-shadow:0 16u 40u rgba(15,23,42,.08);display:flex;flex-direction:column;gap:10u}
 .ait-t{font-size:23u;margin-top:6u}.ait-p{font-size:16u;line-height:1.5;color:#4b5563}
 .ticks.dark li{color:#1f2937;font-size:15.5u}
