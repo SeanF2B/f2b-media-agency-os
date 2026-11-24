@@ -86,11 +86,12 @@ async function resolveSite(env: Env, url: URL): Promise<SiteConfig | null> {
     logoUrl: logoFor(acct.client_id),
     phone: client?.phone || "",
     website: client?.website || "",
-    // Business email + the agency (same as every client except Pro Roofers). Operations → Forms notify list overrides this.
-    notify: [...new Set([...(client?.email && /@/.test(client.email) ? [client.email] : []), "sean@f2bmedia.com"])],
+    // Business email only (the agency is no longer CC'd on client leads). Operations → Forms notify list overrides this.
+    notify: client?.email && /@/.test(client.email) ? [client.email] : [],
   };
 }
 const TEST_INBOX = "sean@f2bmedia.com";
+const F2B_CLIENT_ID = "15c4cc63-074b-4fa0-9094-1f646cedbdc3";
 const photoUrl = (key: string) => `${APP_URL}/api/marketing-public/lead-photo?key=${encodeURIComponent(key)}`;
 const APP_URL = "https://f2b-media-agency-os.f2b-media.workers.dev";
 
@@ -266,7 +267,10 @@ export async function emailBusiness(env: Env, site: SiteConfig, o: { ownerId: st
     // Test leads go to the agency only — unless an admin asked to send the test to the client's own recipients.
     const clientOnly = o.to.filter((a) => a.toLowerCase() !== TEST_INBOX);
     if (o.test && o.testToClient && !clientOnly.length) return "not sent: this client has no lead email address";
-    const to = o.test ? (o.testToClient ? clientOnly : [TEST_INBOX]) : o.to.length ? o.to : [TEST_INBOX];
+    // Real client leads never CC the agency inbox (24 Nov) — it only gets them for F2B Media's own account,
+    // or as the last-resort fallback when a client has no lead address at all (a lead is never sent nowhere).
+    const live = site.clientId === F2B_CLIENT_ID ? o.to : clientOnly;
+    const to = o.test ? (o.testToClient ? clientOnly : [TEST_INBOX]) : live.length ? live : [TEST_INBOX];
     if (o.test) mail.subject = `TEST – ${mail.subject}`;
     const fromAddr = (env.TASK_NOTIFICATION_FROM.match(/<([^>]+)>/)?.[1] || env.TASK_NOTIFICATION_FROM).trim();
     const res = await fetch("https://api.resend.com/emails", {
