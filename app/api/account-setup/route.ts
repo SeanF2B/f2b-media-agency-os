@@ -37,6 +37,7 @@ export async function GET() {
   const googleKeys = Boolean(env.GOOGLE_ADS_CLIENT_ID && env.GOOGLE_ADS_CLIENT_SECRET);
   const metaReady = metaMessagingConfigured();
 
+  const icalLinked = await count("SELECT COUNT(*) AS n FROM sched_ical_feeds WHERE owner_id = ?1 AND staff_id = ?2", ownerId, me.id).catch(() => 0);
   const [googleCal, feed, pages, settings, ownerCal] = await Promise.all([
     count("SELECT COUNT(*) AS n FROM sched_google_connections WHERE owner_id = ?1 AND staff_id = ?2", ownerId, me.id),
     count("SELECT COUNT(*) AS n FROM sched_staff_settings WHERE owner_id = ?1 AND staff_id = ?2 AND COALESCE(ics_token,'') <> ''", ownerId, me.id),
@@ -51,7 +52,7 @@ export async function GET() {
   const waNumbers = settings?.hasToken ? (settings.numbers || []).filter((n: any) => n.channel === "whatsapp" && accounts.includes(n.clientId || "")) : [];
 
   const items: Item[] = [
-    { id: "calendar", section: "operations", name: "Your calendar", detail: googleCal || ownerCal ? "Google Calendar connected" : feed ? "Apple / Outlook calendar linked" : "Connect Google Calendar, or link your Apple / Outlook calendar, so bookings land in it.", linked: Boolean(googleCal || feed || ownerCal), required: true, available: true, href: googleKeys ? `/api/scheduling?connect=${encodeURIComponent(me.id)}` : undefined, action: "createFeed" },
+    { id: "calendar", section: "operations", name: "Your calendar", detail: [googleCal || ownerCal ? "Google Calendar connected" : "", icalLinked ? "iCal calendar linked" : "", feed ? "Apple / Outlook feed on" : ""].filter(Boolean).join(" · ") || "Connect Google Calendar, or paste an iCal link (iPhone / iCloud, Outlook, Fresha…) so your appointments show here.", linked: Boolean(googleCal || feed || ownerCal || icalLinked), required: true, available: true, href: googleKeys ? `/api/scheduling?connect=${encodeURIComponent(me.id)}` : undefined, action: "createFeed" },
     { id: "social", section: "operations", name: "Facebook & Instagram for posts", detail: myPages.length ? `Connected: ${myPages.map((p) => p.pageName).join(", ")}` : !metaReady ? "Waiting on F2B: the Facebook app is being set up." : canConnectMeta ? "Connect the business Facebook Page (and its Instagram) so scheduled posts publish." : "Your manager connects the business Facebook Page.", linked: myPages.length > 0, required: canConnectMeta, available: canConnectMeta, href: canConnectMeta ? metaHref : undefined },
     { id: "msg-whatsapp", section: "messaging", name: "WhatsApp", detail: waNumbers.length ? `Live on ${waNumbers.map((n: any) => n.number).join(", ")}` : canSetUpWhatsApp ? "Link your existing WhatsApp number or buy a new one." : "Your manager sets up WhatsApp.", linked: waNumbers.length > 0, required: false, available: canSetUpWhatsApp, action: canSetUpWhatsApp ? "whatsapp" : undefined },
     { id: "msg-instagram", section: "messaging", name: "Instagram messages", detail: myPages.some((p) => p.igId) ? "Instagram DMs come into Conversations" : !metaReady ? "Waiting on F2B: the Facebook app is being set up." : "Comes with the Facebook Page connection.", linked: myPages.some((p) => p.igId), required: false, available: canConnectMeta, href: canConnectMeta ? metaHref : undefined },

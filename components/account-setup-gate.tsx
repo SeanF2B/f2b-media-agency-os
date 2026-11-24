@@ -48,6 +48,18 @@ export function AccountSetupPanel({ setup, reload, clients, compact = false }: {
     try { const r = await fetch(`/api/client-connect-link?clientId=${encodeURIComponent(setup.accountId || "")}`, { cache: "no-store" }); const j = await r.json() as { url?: string; error?: string }; if (!r.ok || !j.url) throw new Error(j.error || "Couldn’t open the connect page."); window.location.href = j.url; }
     catch (e) { setNote(e instanceof Error ? e.message : "Couldn’t open the connect page."); setBusy(""); }
   };
+  const [icalOpen, setIcalOpen] = useState(false);
+  const [icalUrl, setIcalUrl] = useState("");
+  const saveIcal = async () => {
+    setBusy("ical"); setNote("");
+    try {
+      const r = await fetch("/api/scheduling", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "saveIcal", staffId: setup.staffId, url: icalUrl.trim() }) });
+      const j = await r.json() as { label?: string; error?: string };
+      if (!r.ok) throw new Error(j.error || "That calendar link couldn’t be saved.");
+      setNote(`${j.label || "Calendar"} linked ✓ — your appointments will show in Scheduling and on the Dashboard.`); setIcalOpen(false); setIcalUrl(""); reload();
+    } catch (e) { setNote(e instanceof Error ? e.message : "That calendar link couldn’t be saved."); }
+    finally { setBusy(""); }
+  };
   const makeFeed = async () => {
     setBusy("calendar"); setNote("");
     try {
@@ -97,7 +109,9 @@ export function AccountSetupPanel({ setup, reload, clients, compact = false }: {
     <div className="lp-body"><h3>{item.name}</h3><p>{item.detail}</p>{item.required && !item.linked && <small className="lp-chip asp-rec">Recommended</small>}</div>
     <div className="lp-action asp-actions">{item.linked ? <span className="lp-done" role="img" aria-label="Connected">✓ Connected</span> : !item.available ? <span className="asp-soon">Waiting on F2B</span> : <>
       {item.href && <a className="lp-button" href={item.href}>{item.id === "calendar" ? "Google Calendar" : "Connect"}</a>}
+      {item.action === "createFeed" && <button type="button" className="lp-button asp-ghost-btn" onClick={() => setIcalOpen((v) => !v)}>Link iCal</button>}
       {item.action === "createFeed" && <button type="button" className="lp-button asp-ghost-btn" disabled={busy === "calendar"} onClick={() => void makeFeed()}>{busy === "calendar" ? "…" : "Apple / Outlook"}</button>}
+      {item.action === "createFeed" && icalOpen && <div className="asp-ical"><input value={icalUrl} onChange={(e) => setIcalUrl(e.target.value)} placeholder="Paste iCal link (webcal:// or .ics)" inputMode="url" autoComplete="off" /><button type="button" className="lp-button" disabled={!icalUrl.trim() || busy === "ical"} onClick={() => void saveIcal()}>{busy === "ical" ? "…" : "Link"}</button><small>iPhone: Calendar → Calendars → ⓘ next to the calendar → Public Calendar → Share Link. Outlook / Fresha / Booksy: copy their iCal or “subscribe” link.</small></div>}
       {item.action === "whatsapp" && <button type="button" className="lp-button" onClick={() => setWaOpen(true)}>Link or buy number</button>}
       {item.action === "connectLink" && <button type="button" className="lp-button" disabled={busy === item.id} onClick={() => void openConnect(item.id)}>{busy === item.id ? "…" : "Connect"}</button>}
     </>}</div>
@@ -133,6 +147,7 @@ export function isInAppBrowser(ua: string) {
 }
 
 const CSS = `
+.asp-ical{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.asp-ical input{flex:1;min-width:0;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid rgba(15,23,42,.15)}.asp-ical small{flex-basis:100%;color:#64748b;font-size:12px;line-height:1.4}
 .asp{border:1px solid rgba(127,127,127,.22);border-radius:18px;padding:20px;margin:0 0 18px;background:rgba(127,127,127,.04)}
 .asp-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.asp-head h2{margin:2px 0 4px;font-size:20px}.asp-head .muted{margin:0;font-size:13.5px}
 .asp-meter{text-align:right;flex:none}.asp-meter b{display:block;font-size:22px}.asp-meter span{font-size:12px;opacity:.7}
