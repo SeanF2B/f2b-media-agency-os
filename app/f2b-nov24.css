@@ -505,3 +505,14 @@ html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"],
     max-height: min(calc(100dvh - var(--tn-bar-h, calc(58px + env(safe-area-inset-top, 0px))) - 96px), 560px) !important;
   }
 }
+
+/* Phones: while the keyboard / a date wheel is open (html.kb-open from PhoneViewportFix), the bottom tab bar,
+   AI bot and bottom docks step out of the way instead of floating up into the middle of the screen.
+   Anything holding the field being typed in stays visible. */
+@media (max-width: 860px) {
+  html.kb-open body .app-shell .tn-nav.tn-nav-all:not(:focus-within),
+  html.kb-open body .ai-chat-dock .ai-chat-launcher,
+  html.kb-open body .app-shell :is(.crm-mdock, .iv-mdock):not(:focus-within),
+  html.kb-open body .app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .book-tabs, .sch-tabs):not(:focus-within),
+  html.kb-open body #f2b-update-note { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
+}

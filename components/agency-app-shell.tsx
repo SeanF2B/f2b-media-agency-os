@@ -8,6 +8,7 @@ import { AiFieldAssist } from "./ai-field-assist";
 import { AppDialogHost } from "./app-dialog";
 import { StaleDeployGuard } from "./stale-deploy-guard";
 import { TapProbe } from "./tap-probe";
+import { PhoneViewportFix } from "./phone-viewport-fix";
 
 const AgencyApp = dynamic(() => import("./agency-app").then((module) => module.AgencyApp), {
   ssr: false,
@@ -33,5 +34,5 @@ function OpeningWorkspace() {
 }
 
 export function AgencyAppShell() {
-  return <><AgencyApp /><EmojiIcons /><LiquidGlass /><AiFieldAssist /><AppDialogHost /><StaleDeployGuard /><TapProbe /></>;
+  return <><AgencyApp /><EmojiIcons /><LiquidGlass /><AiFieldAssist /><AppDialogHost /><StaleDeployGuard /><TapProbe /><PhoneViewportFix /></>;
 }
