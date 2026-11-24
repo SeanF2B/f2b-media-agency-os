@@ -141,7 +141,7 @@ function init(f){
   var v=function(n){return (f.querySelector('[name='+n+']').value||'').trim()};
   if(v('name').length<2){err.textContent='Please add your name.';return}
   if(v('phone').replace(/[^0-9+]/g,'').length<7){err.textContent='Please add a phone number we can reach you on.';return}
-  var lines=['Hi, I\\'d like to book a consultation with Red Island Interiors.'];Object.keys(answers).forEach(function(k){lines.push(answers[k].q+' '+answers[k].a)});lines.push('Name: '+v('name'),'Phone: '+v('phone'));if(v('email'))lines.push('Email: '+v('email'));if(v('msg'))lines.push('Notes: '+v('msg'));lines.push('(Sent from '+location.pathname+')');
+  var lines=['Hi, I\\'d like to get in touch with Red Island Interiors.'];Object.keys(answers).forEach(function(k){lines.push(answers[k].q+' '+answers[k].a)});lines.push('Name: '+v('name'),'Phone: '+v('phone'));if(v('email'))lines.push('Email: '+v('email'));if(v('msg'))lines.push('Notes: '+v('msg'));lines.push('(Sent from '+location.pathname+')');
   var url=wa()+'?text='+encodeURIComponent(lines.join('\\n'));
   try{(window.dataLayer=window.dataLayer||[]).push({event:'generate_lead',form_id:f.dataset.formJob||'',page:location.pathname})}catch(x){}
   q.innerHTML='<p class="qfv-done">Thank you '+v('name').replace(/[<>&]/g,'')+'. Tap below to send your details to Rachel on WhatsApp and we will come straight back to you.</p><a class="lift flex w-full items-center justify-center rounded-full bg-[#25D366] px-4 py-3 text-[14px] font-medium text-white" style="text-decoration:none" target="_blank" rel="noopener" href="'+url+'">Send on WhatsApp</a>';

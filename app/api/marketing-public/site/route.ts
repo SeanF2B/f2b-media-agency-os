@@ -74,7 +74,7 @@ async function siteFormLead(request: Request, c: string) {
   if (!acct) return ok(404);
   const ownerId = acct.owner_id;
   if (!(await consumeMarketingSubmissionRateLimit(db, ownerId, `site-lead:${c}`))) return ok(429);
-  const now = new Date().toISOString(), source = "Website form · Book a consultation";
+  const now = new Date().toISOString(), source = "Website form · Get in touch";
   const parts = name.split(/\s+/), first = parts[0] || name, last = parts.slice(1).join(" ");
   const estimate = estimateFromAnswers(answers);
   const notes = [estimate ? `Website estimate: €${estimate.toLocaleString("en-IE")}` : "", answers, message && `Notes: ${message}`, page && `Page: ${page}`].filter(Boolean).join("\n").slice(0, 2000);
@@ -86,7 +86,7 @@ async function siteFormLead(request: Request, c: string) {
     .bind(contactId, ownerId, c, first, last, email, phone, source, notes, now)];
   const { projectType, projectLocation } = projectDetails(s("form", 80) || s("form_name", 80), `${answers}\n${message}`, s("location", 160));
   if (pipeline && stage) stmts.push(db.prepare("INSERT INTO crm_opportunities (id, owner_id, pipeline_id, stage_id, contact_id, client_id, title, value, currency, source, notes, created_at, updated_at, project_type, project_location) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,'EUR',?9,?10,?11,?11,?12,?13)")
-    .bind(crypto.randomUUID(), ownerId, pipeline.id, stage.id, contactId, c, `Consultation · ${name}`.slice(0, 200), estimate, estimate ? WEBSITE_ESTIMATE_SOURCE : source, notes, now, projectType, projectLocation));
+    .bind(crypto.randomUUID(), ownerId, pipeline.id, stage.id, contactId, c, `Get in touch · ${name}`.slice(0, 200), estimate, estimate ? WEBSITE_ESTIMATE_SOURCE : source, notes, now, projectType, projectLocation));
   await db.batch(stmts);
   {
     // The live site may put "Form: interior-design" / "Booked from: <url>" inside its answers.
