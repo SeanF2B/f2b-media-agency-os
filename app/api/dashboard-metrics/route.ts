@@ -275,7 +275,7 @@ export async function GET(request: Request) {
       profileClicks: biz && biz.websiteClicks != null ? { value: biz.websiteClicks, previous: biz.previous?.websiteClicks ?? null } : null, businessNote: why(seo?.business),
       leads: leadsNow != null ? { value: leadsNow, previous: null } : null,
       google: positions.length ? { position: avg(positions), previous: avg(prevPositions), tracked: positions.length, top3: positions.filter((p) => p <= 3).length, keywords: (ranks?.keywords || []).map((k) => ({ keyword: k.keyword, position: k.position, previous: k.previousPosition, volume: k.volume })) } : null, rankNote: why(seo?.rankings) || (ranks && !positions.length ? "No ranking checks yet" : ""),
-      chatgpt: chatgpt ? { share: chatgpt.share, previous: chatgpt.previousShare, prompts: chatgpt.prompts, mentioned: chatgpt.mentioned, questions: aiQuestions } : null,
+      chatgpt: chatgpt ? { share: Math.round(chatgpt.share * 1000) / 10, previous: chatgpt.previousShare == null ? null : Math.round(chatgpt.previousShare * 1000) / 10, prompts: chatgpt.prompts, mentioned: chatgpt.mentioned, questions: aiQuestions } : null,
       aiNote: !chatgpt && aiError ? (/credit|quota|billing|afford/i.test(aiError.error) ? "The last ChatGPT check couldn’t run: the AI account is out of credit. It retries automatically every 6 hours." : `The last ChatGPT check failed (${aiError.error.slice(0, 120)}). It retries automatically every 6 hours.`) : why(seo?.aiVisibility),
       ...bingBlock, bingRank,
       googlePublic: publicGbp ? { title: publicGbp.title || "", rating: publicGbp.rating ?? null, reviews: publicGbp.reviews ?? null, url: publicGbp.url || "", infoAt: publicGbp.infoAt || "" } : null,
