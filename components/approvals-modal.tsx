@@ -30,5 +30,5 @@ export function ApprovalsModal({ title, icon, count, tone = "clear", onClose, ch
       </header>
       <div className="apm-body">{children}</div>
     </div>
-  </div>, document.body);
+  </div>, (document.querySelector(".app-shell") as HTMLElement | null) || document.body); // inside the app shell so the app's own styles (and dark mode) apply
 }

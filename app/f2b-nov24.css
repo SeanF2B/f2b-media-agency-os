@@ -54,7 +54,7 @@ html body .app-shell .crm-stage-pills { display: none; }
 /* ---------- 6 + 12. Shared approvals pop-up (modal on desktop, bottom sheet on phones) ---------- */
 .apm-backdrop { position: fixed; inset: 0; z-index: 2147482500; background: rgba(10,14,20,.45); display: grid; place-items: center; padding: 24px; animation: apm-fade .16s ease-out; }
 .apm { width: min(720px, 100%); max-height: min(82vh, 860px); display: flex; flex-direction: column; background: #fff; color: #18232c; border-radius: 20px; box-shadow: 0 24px 60px rgba(0,0,0,.28); overflow: hidden; animation: apm-pop .18s ease-out; }
-.app-shell.dark-mode ~ .apm-backdrop .apm, body.f2b-dark .apm, .dark-mode .apm { background: #1d242b; color: #eef2f5; }
+.dark-mode .apm, body.f2b-dark .apm { background: #1d242b; color: #eef2f5; }
 .apm-head { display: flex; align-items: center; gap: 10px; padding: 16px 18px 12px; border-bottom: 1px solid rgba(127,138,160,.18); }
 .apm-head h2 { margin: 0; font-size: 17px; flex: 1; display: flex; align-items: center; gap: 8px; }
 .apm-head .apm-count { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #dcfce7; color: #166534; }
