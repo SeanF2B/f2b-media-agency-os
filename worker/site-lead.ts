@@ -8,7 +8,7 @@
 import { logFormSubmission } from "../lib/form-submission-log";
 import { leadSourceLabel } from "../lib/lead-attribution";
 import { logSystemEmail } from "../lib/email-log";
-import { estimateFor, formSettingsFor } from "../lib/site-forms";
+import { estimateFor, formSettingsFor, GENERIC_JOB, serviceFrom, serviceEstimate } from "../lib/site-forms";
 
 type Env = Cloudflare.Env & { DB?: D1Database; BUCKET?: R2Bucket; RESEND_API_KEY?: string; TASK_NOTIFICATION_FROM?: string };
 
@@ -98,6 +98,12 @@ const APP_URL = "https://f2b-media-agency-os.f2b-media.workers.dev";
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 const cut = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, n);
+/** Pull the location out of the form answers ("Where is the house?", "Area", "Town"...) so it shows once, as Location. */
+function splitLocation(answers: [string, string][], town: string): { location: string; extra: [string, string][] } {
+  const i = answers.findIndex(([q]) => /where is|location|area|town|county|address|eircode|where are you/i.test(q));
+  const location = town || (i >= 0 ? answers[i][1] : "");
+  return { location, extra: answers.filter((_, k) => k !== i) };
+}
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 export function isInternalCall(request: Request) {
@@ -156,10 +162,12 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
   const name = cut(b.name, 120), email = cut(b.email, 160).toLowerCase(), phoneRaw = cut(b.phone, 40), phone = normPhone(phoneRaw);
   if (name.length < 2 || phone.replace(/\D/g, "").length < 7) return json({ ok: false, error: "validation" }, 400);
   // Sites send their own readable labels (jobLabel / service / urgencyLabel); the roofing codes are the fallback.
-  const jobType = cut(b.jobType, 40), job = cut(b.jobLabel || b.service, 80) || JOB_LABELS[jobType] || (jobType && jobType !== "other" ? titleCase(jobType.replace(/[-_]+/g, " ").replace(/\b(cork|dublin|galway)\b/gi, "").trim()) : "") || (kind === "contact" ? "General enquiry" : "Website enquiry");
+  const jobType = cut(b.jobType, 40), jobRaw = cut(b.jobLabel || b.service, 80) || JOB_LABELS[jobType] || (jobType && jobType !== "other" ? titleCase(jobType.replace(/[-_]+/g, " ").replace(/\b(cork|dublin|galway)\b/gi, "").trim()) : "") || (kind === "contact" ? "General enquiry" : "Website enquiry");
   const town = cut(b.town, 80), urgency = cut(b.urgencyLabel, 80) || URGENCY[cut(b.urgency, 20)] || "", property = PROPERTY[cut(b.propertyType, 20)] || "";
   const details = cut(b.details || b.message, 2000), page = cut(b.page, 500);
   const answers = (b.answers && typeof b.answers === "object" && !Array.isArray(b.answers)) ? Object.entries(b.answers as Record<string, unknown>).slice(0, 10).map(([k, v]) => [QUESTION[k] || titleCase(k.replace(/[-_]/g, " ")), cut(v, 120)] as [string, string]).filter(([, v]) => v) : [];
+  // The service, never a generic form label: "Get in touch" etc. → worked out from the page, then the form answers.
+  const job = jobRaw && !GENERIC_JOB.test(jobRaw.trim()) ? jobRaw : (serviceFrom(page.replace(/^https?:\/\/[^/]+/, ""), ...answers.map(([, a]) => a)) || jobRaw);
   const photos = Array.isArray(b.photos) ? (b.photos as unknown[]).map((p) => String(p)).filter((p) => p.startsWith(`site-leads/${site.clientId}/`)).slice(0, 4) : [];
   const touch = (b.attribution && typeof b.attribution === "object" ? b.attribution : {}) as Record<string, string>;
   const t = (k: string) => cut(touch[k], 300);
@@ -197,7 +205,7 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
     ]).then(() => { stage = { id: ids[0], pipeline_id: pid }; }).catch((e) => console.error("Auto pipeline failed", site.clientId, e instanceof Error ? e.message : e));
   }
 
-  const estimate = kind === "quote" ? estimateFor(formCfg, jobType) : 0;
+  const estimate = (jobType ? estimateFor(formCfg, jobType) : 0) || serviceEstimate(formCfg, job);
   const now = new Date().toISOString();
   const existing = await db.prepare("SELECT id FROM crm_contacts WHERE owner_id=?1 AND client_id=?2 AND ((?3<>'' AND lower(email)=?3) OR phone=?4 OR phone=?5) ORDER BY updated_at DESC LIMIT 1").bind(owner, site.clientId, email, phone, phoneRaw).first<{ id: string }>();
   const contactId = existing?.id || crypto.randomUUID();
@@ -210,30 +218,35 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
   const tracked = leadSourceLabel(leadTouch, formSource);
   const heard = heardAboutSource(answers.find(([q]) => /hear|heard|find us|found us|source/i.test(q))?.[1] || cut(b.source || b.heardAbout, 80));
   const source = /^(Google Ads|Microsoft Ads|ChatGPT|AI search)/.test(tracked) ? tracked : heard || tracked;
-  const title = `${job}${town ? ` · ${town}` : ""} · ${name}`.slice(0, 200);
+  // Title is the person (and town); the service is on the card as its own chip + tag, so it isn't repeated.
+  const title = `${name}${town ? ` · ${town}` : ""}`.slice(0, 200);
   const channel = source !== formSource ? (heard && source === heard && tracked !== formSource && tracked !== heard ? `${heard} (said on the form) · visit from ${tracked}` : source) : t("utm_source") ? titleCase(t("utm_source")) : t("referrer") ? "Referral" : "Direct";
 
-  // Neat, scannable note on the opportunity card (same order as the email).
+  // Same layout as the lead email: contact details, then job details (est. value, service, location, other answers),
+  // then the customer's description.
+  const { location, extra } = splitLocation(answers, town);
   const lines = [
     `${kind === "contact" ? "📨 Contact form" : "🏠 Quote request"} · ${site.name} website`,
     "",
-    `Job: ${job}`,
-    estimate ? `Rough estimate: €${estimate.toLocaleString("en-IE")}` : "",
-    ...answers.map(([q, a]) => `${q}: ${a}`),
-    urgency && `When: ${urgency}`,
-    property && `Property: ${property}`,
-    town && `Location: ${town}`,
-    details && `\nDetails:\n${details}`,
-    "",
+    "Contact details",
     `Name: ${name}`,
     `Phone: ${prettyPhone(phone)}`,
     email && `Email: ${email}`,
-    photos.length ? `Photos: ${photos.length} attached (see email / links below)` : "",
+    "",
+    "Job details",
+    estimate ? `Est. value: €${estimate.toLocaleString("en-IE")} (rough)` : "",
+    `Service: ${job}`,
+    location && `Location: ${location}`,
+    ...extra.map(([q, a]) => `${q.replace(/\?$/, "")}: ${a}`),
+    urgency && `When: ${urgency}`,
+    property && `Property: ${property}`,
+    details && `\nDescription:\n${details}`,
+    photos.length ? `\nPhotos: ${photos.length} attached (see email / links below)` : "",
     ...photos.map((k, i) => `  Photo ${i + 1}: ${photoUrl(k)}`),
     "",
     `Source: ${channel}${t("utm_campaign") ? ` · ${t("utm_campaign")}` : ""}`,
     page && `Page: ${page}`,
-  ].filter((x): x is string => typeof x === "string" && (x !== "" || true));
+  ].filter((x): x is string => typeof x === "string");
   const notes = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 4000);
   const tags = ["Website lead", job, urgency.includes("Leaking") ? "Emergency" : "", channel].filter(Boolean);
 
@@ -253,7 +266,7 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
 
   // Email the business. The lead is already saved, so an email failure never loses it.
   const emailStatus = b.skipEmail === true ? "not sent: the website already emailed this lead"
-    : await emailBusiness(env, site, { ownerId: owner, to: notifyTo, test: b.test === true, testToClient: b.testToClient === true, idempotencyKey: `site-lead/${subKey}`, replyTo: email, mail: { kind, job, answers, urgency, property, town, details, name, phone, email, photos, channel, page, when: now } });
+    : await emailBusiness(env, site, { ownerId: owner, to: notifyTo, test: b.test === true, testToClient: b.testToClient === true, idempotencyKey: `site-lead/${subKey}`, replyTo: email, mail: { kind, job, estimate, answers, urgency, property, town, details, name, phone, email, photos, channel, page, when: now } });
   if (stage) await db.prepare("INSERT INTO crm_activities (id, owner_id, opportunity_id, contact_id, activity_type, body, created_by, created_at) VALUES (?1,?2,?3,?4,'note',?5,?6,?7)")
     .bind(crypto.randomUUID(), owner, oppId, contactId, `✉️ Lead email ${emailStatus}`, `${site.name} website`, new Date().toISOString()).run().catch(() => undefined);
   return json({ ok: true, id: oppId, contactId, delivered: true, email: emailStatus });
@@ -301,14 +314,15 @@ export function siteForClient(env: Env, clientId: string) {
   return resolveSite(env, new URL(`https://x/?client=${encodeURIComponent(clientId)}`));
 }
 export type { MailIn as SiteLeadMail };
-type MailIn = { kind: string; job: string; answers: [string, string][]; urgency: string; property: string; town: string; details: string; name: string; phone: string; email: string; photos: string[]; channel: string; page: string; when: string };
+type MailIn = { kind: string; job: string; estimate?: number; answers: [string, string][]; urgency: string; property: string; town: string; details: string; name: string; phone: string; email: string; photos: string[]; channel: string; page: string; when: string };
 function leadEmail(site: SiteConfig, m: MailIn) {
   const urgent = /leaking|as soon as possible|emergency|urgent/i.test(m.urgency);
   const subject = `${/leaking/i.test(m.urgency) ? "🚨 URGENT – " : urgent ? "⚡ " : ""}New ${m.kind === "contact" ? "enquiry" : "quote request"}: ${m.job}${m.town ? ` in ${m.town}` : ""} – ${m.name}`;
   const when = new Date(m.when).toLocaleString("en-IE", { timeZone: "Europe/Dublin", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const tel = m.phone.replace(/[^\d+]/g, "");
   const wa = tel.replace(/^\+/, "");
-  const rows: [string, string][] = [["Job", m.job], ...m.answers, ...(m.urgency ? [["When", m.urgency] as [string, string]] : []), ...(m.property ? [["Property", m.property] as [string, string]] : []), ...(m.town ? [["Location", m.town] as [string, string]] : [])];
+  const { location, extra } = splitLocation(m.answers, m.town);
+  const rows: [string, string][] = [...(m.estimate ? [["Est. value", `€${m.estimate.toLocaleString("en-IE")} (rough)`] as [string, string]] : []), ["Service", m.job], ...(location ? [["Location", location] as [string, string]] : []), ...extra.map(([q, a]) => [q.replace(/\?$/, ""), a] as [string, string]), ...(m.urgency ? [["When", m.urgency] as [string, string]] : []), ...(m.property ? [["Property", m.property] as [string, string]] : [])];
   const row = ([k, v]: [string, string]) => `<tr><td style="padding:9px 0;color:#64748b;font-size:14px;width:120px;vertical-align:top">${esc(k)}</td><td style="padding:9px 0;color:#0f172a;font-size:15px;font-weight:600">${esc(v)}</td></tr>`;
   const btn = (href: string, label: string, bg: string) => `<a href="${href}" style="display:inline-block;background:${bg};color:#fff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 20px;border-radius:999px;margin:0 8px 8px 0">${label}</a>`;
   const html = `<!doctype html><html><body style="margin:0;background:#f1f5f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
@@ -323,8 +337,8 @@ ${urgent ? `<div style="background:#fff7ed;color:#b45309;font-weight:700;padding
 <div style="font-size:20px;font-weight:800;color:#0f172a">${esc(m.name)}</div>
 <div style="font-size:16px;margin:4px 0 16px"><a href="tel:${esc(tel)}" style="color:${site.brandColor};font-weight:700;text-decoration:none">${esc(prettyPhone(m.phone))}</a>${m.email ? ` · <a href="mailto:${esc(m.email)}" style="color:#334155">${esc(m.email)}</a>` : ""}</div>
 ${btn(`tel:${esc(tel)}`, "📞 Call now", site.brandColor)}${btn(`https://wa.me/${esc(wa)}`, "WhatsApp", "#16a34a")}${m.email ? btn(`mailto:${esc(m.email)}?subject=${encodeURIComponent(`Your ${m.job.toLowerCase()} quote – ${site.name}`)}`, "Reply by email", "#334155") : ""}
-<div style="border-top:1px solid #e2e8f0;margin-top:14px;padding-top:6px"><table style="width:100%;border-collapse:collapse">${rows.map(row).join("")}</table></div>
-${m.details ? `<div style="margin-top:12px;background:#f8fafc;border-radius:12px;padding:14px 16px;color:#0f172a;font-size:15px;line-height:1.55;white-space:pre-wrap">${esc(m.details)}</div>` : ""}
+<div style="border-top:1px solid #e2e8f0;margin-top:14px;padding-top:12px"><div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#64748b;font-weight:700">Job details</div><table style="width:100%;border-collapse:collapse">${rows.map(row).join("")}</table></div>
+${m.details ? `<div style="margin-top:16px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#64748b;font-weight:700">Description</div><div style="margin-top:6px;background:#f8fafc;border-radius:12px;padding:14px 16px;color:#0f172a;font-size:15px;line-height:1.55;white-space:pre-wrap">${esc(m.details)}</div>` : ""}
 ${m.photos.length ? `<div style="margin-top:14px"><div style="font-size:13px;color:#64748b;margin-bottom:8px">Photos from the customer (tap to open full size)</div>${m.photos.map((k) => `<a href="${esc(photoUrl(k))}"><img src="${esc(photoUrl(k))}" width="120" height="120" alt="Job photo" style="width:120px;height:120px;object-fit:cover;border-radius:10px;margin:0 6px 6px 0;border:0"></a>`).join("")}</div>` : ""}
 </div>
 <div style="background:#fff;border-top:1px solid #e2e8f0;border-radius:0 0 18px 18px;padding:14px 24px;color:#64748b;font-size:12px;line-height:1.6">
@@ -332,7 +346,7 @@ Came from: <b style="color:#334155">${esc(m.channel)}</b>${m.page ? ` · <a href
 Saved to your CRM as a new lead. Reply to this email to answer the customer directly.</div>
 <div style="text-align:center;color:#94a3b8;font-size:11px;padding:14px 0">Sent by your website${site.website ? ` · ${esc(site.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}` : ""}</div>
 </div></body></html>`;
-  const text = [subject, "", `${m.name} – ${prettyPhone(m.phone)}${m.email ? ` – ${m.email}` : ""}`, "", ...rows.map(([k, v]) => `${k}: ${v}`), m.details ? `\nDetails:\n${m.details}` : "", m.photos.length ? `\nPhotos:\n${m.photos.map((k, i) => `Photo ${i + 1}: ${photoUrl(k)}`).join("\n")}` : "", "", `Came from: ${m.channel}${m.page ? ` (${m.page})` : ""}`].join("\n");
+  const text = [subject, "", `${m.name} – ${prettyPhone(m.phone)}${m.email ? ` – ${m.email}` : ""}`, "", "Job details", ...rows.map(([k, v]) => `${k}: ${v}`), m.details ? `\nDescription:\n${m.details}` : "", m.photos.length ? `\nPhotos:\n${m.photos.map((k, i) => `Photo ${i + 1}: ${photoUrl(k)}`).join("\n")}` : "", "", `Came from: ${m.channel}${m.page ? ` (${m.page})` : ""}`].join("\n");
   return { subject, html, text };
 }
 

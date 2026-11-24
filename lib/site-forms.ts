@@ -70,6 +70,65 @@ export function estimateFor(settings: FormSettings | null, jobType: string): num
   return DEFAULT_JOB_ESTIMATES[jobType] || 0;
 }
 
+/** Service names worked out from the page / form answers when a site sends a generic label ("Get in touch", "Contact").
+ *  Shared by every client site: first match wins, so the more specific patterns come first. */
+export const SERVICE_PATTERNS: Array<[RegExp, string]> = [
+  [/full[- ]house[- ]renovation|whole[- ]house/i, "Full house renovation"],
+  [/renovation[- ]and[- ]extension|renovate[- ]and[- ]extend/i, "Renovation & extension"],
+  [/extension/i, "House extension"],
+  [/renovation|refurb/i, "House renovation"],
+  [/project[- ]management/i, "Project management"],
+  [/turnkey|full[- ]service|luxury[- ]interior/i, "Full-service interior design"],
+  [/bespoke|joinery/i, "Bespoke joinery"],
+  [/makeover/i, "Interior makeover"],
+  [/consultancy|consultation/i, "Design consultation"],
+  [/interior[- ]design/i, "Interior design"],
+  [/kitchen/i, "Kitchen"],
+  [/bathroom/i, "Bathroom"],
+  [/flat[- ]roof/i, "Flat roof"],
+  [/new[- ]roof|roof[- ]replacement|re-?roof/i, "New roof"],
+  [/roof[- ]clean|moss/i, "Roof cleaning"],
+  [/roof|leak/i, "Roof repair"],
+  [/gutter/i, "Gutters"],
+  [/fascia|soffit/i, "Fascia & soffit"],
+  [/immersion/i, "Immersion"],
+  [/boiler/i, "Boiler"],
+  [/heat[- ]pump/i, "Heat pump"],
+  [/heating|radiator/i, "Heating"],
+  [/plumb/i, "Plumbing"],
+  [/power[- ]wash|pressure[- ]wash/i, "Power washing"],
+  [/driveway|patio/i, "Driveway & patio cleaning"],
+  [/window[- ]clean/i, "Window cleaning"],
+  [/clean/i, "Exterior cleaning"],
+  [/handyman|handy[- ]man/i, "Handyman job"],
+  [/tattoo/i, "Tattoo"],
+  [/bridal|wedding/i, "Bridal makeup"],
+  [/make-?up|mua/i, "Makeup"],
+  [/electric/i, "Electrical"],
+];
+/** Rough starting values per service (€), used when the form has no estimate of its own. Always shown as an estimate. */
+export const SERVICE_ESTIMATES: Record<string, number> = {
+  "full house renovation": 80000, "renovation & extension": 120000, "house extension": 70000, "house renovation": 45000,
+  "project management": 10000, "full-service interior design": 30000, "bespoke joinery": 8000, "interior makeover": 6000,
+  "design consultation": 500, "interior design": 15000, kitchen: 20000, bathroom: 12000,
+  "flat roof": 3500, "new roof": 12000, "roof cleaning": 600, "roof repair": 600, gutters: 900, "fascia & soffit": 3000,
+  immersion: 250, boiler: 2500, "heat pump": 12000, heating: 3000, plumbing: 250,
+  "power washing": 300, "driveway & patio cleaning": 350, "window cleaning": 120, "exterior cleaning": 400,
+  "handyman job": 250, tattoo: 250, "bridal makeup": 450, makeup: 120, electrical: 400,
+};
+export const GENERIC_JOB = /^(get in touch|contact( us| form)?|general enquiry|website enquiry|enquiry|enquire|free quote|quote( request)?|request a quote|book(ing)?|something else|other)$/i;
+export function serviceFrom(...texts: string[]): string {
+  for (const t of texts) { if (!t) continue; for (const [re, label] of SERVICE_PATTERNS) if (re.test(t)) return label; }
+  return "";
+}
+/** Estimate for a service label: the form's own figure (by label) first, then the built-in rough value. */
+export function serviceEstimate(settings: FormSettings | null, service: string): number {
+  const key = service.trim().toLowerCase();
+  const own = settings?.estimates?.[key] ?? settings?.estimates?.[service];
+  if (typeof own === "number" && own >= 0) return own;
+  return SERVICE_ESTIMATES[key] || 0;
+}
+
 export const emptyDefinition = (): FormDefinition => ({ steps: [{ id: "main", title: "Form" }], fields: [], rules: [] });
 export const defaultSettings = (): FormSettings => ({ status: "live", notify: [], thankYouUrl: "", pages: { mode: "all", paths: [] } });
 

@@ -74,12 +74,17 @@ function leadImages(notes?: string | null): string[] {
   return found;
 }
 const photosOf = (item: { photos?: string[]; notes?: string | null }) => (item.photos?.length ? item.photos : leadImages(item.notes));
-const HIDDEN_FACTS = /^(name|phone|email|photos?|photo \d+|source|page|details)$/i;
+const HIDDEN_FACTS = /^(name|phone|email|photos?|photo \d+|source|page|details|description|job|service|project)$/i;
+/** The customer's own words from a website lead note ("Details:" block), for the card and the details pop-up. */
+function leadDetails(notes?: string | null): string {
+  const m = (notes || "").match(/\n(?:Description|Details):\n([\s\S]*?)(?:\n\n|$)/);
+  return m ? m[1].trim() : "";
+}
 function projectFacts(notes?: string | null): Array<[string, string]> {
   if (!notes) return [];
   const out: Array<[string, string]> = [];
   for (const line of notes.split("\n")) {
-    const m = line.match(/^([A-Za-z][\w ?/&-]{1,28}):\s+(.+)$/);
+    const m = line.match(/^([A-Za-z][\w .?/&-]{1,28}):\s+(.+)$/);
     if (!m || HIDDEN_FACTS.test(m[1].trim())) continue;
     out.push([m[1].trim().replace(/\?$/, ""), m[2].trim()]);
     if (out.length >= 6) break;
@@ -680,6 +685,7 @@ export function CrmView({ onOpenClient, scopeClientId = "", conversations, initi
         <span className={`crm-card-src src-${srcLabel.toLowerCase().replace(/[^a-z]+/g, "-")}`} title={`Source: ${src || "Manual"}`}>{srcLabel}</span>
         {(() => { const photos = photosOf(item); const shown = photos.slice(0, 3); return <span className="crm-card-metaline">{shown.length > 0 ? <span className="crm-card-thumbs" onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}>{shown.map((src, i) => <button type="button" key={src} className="crm-card-thumb" title={`View photo ${i + 1} of ${photos.length}`} aria-label={`View photo ${i + 1} of ${photos.length}`} onClick={(event) => { event.stopPropagation(); setLightbox({ images: photos, index: i }); }}><img src={src} alt="" loading="lazy" decoding="async" draggable={false} /></button>)}{photos.length > 3 ? <button type="button" className="crm-card-thumb more" aria-label={`View all ${photos.length} photos`} onClick={(event) => { event.stopPropagation(); setLightbox({ images: photos, index: 3 }); }}>+{photos.length - 3}</button> : null}</span> : null}<span className="crm-card-icons">{item.project_location ? <span title={item.project_location}><Ico icon={MapPin} size={12} />{item.project_location.split(",")[0].slice(0, 18)}</span> : null}{item.phone ? <span title={item.phone}><Ico icon={Phone} size={12} /></span> : null}{item.email ? <span title={item.email}><Ico icon={Mail} size={12} /></span> : null}{Number.isFinite(days) ? <span title="Last updated">{days === 0 ? "today" : `${days}d`}</span> : null}</span></span>; })()}
       </div>; })()}
+      {leadDetails(item.notes) && <p className="crm-card-msg" title={leadDetails(item.notes)}>{leadDetails(item.notes)}</p>}
       <div className="crm-card-mini">{(() => { const who = contact && contact !== "No contact linked" && contact !== item.title ? contact : companyName && companyName !== item.title ? companyName : ""; return who ? <span className="crm-card-who">{who}</span> : null; })()}<b className={`crm-card-val ${item.value ? "" : "empty"}`}>{item.value ? `${accountSymbol()}${commaNumber(String(Math.round(Number(item.value))))}` : "No value yet"}{item.source === "website estimate" && item.value ? <small> est.</small> : null}</b></div>
       <div className="crm-card-actions" onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => event.stopPropagation()}>
         <button type="button" className="crm-card-view" onClick={(event) => { event.stopPropagation(); setDetailId(item.id); }}>View details</button>
@@ -769,9 +775,10 @@ export function CrmView({ onOpenClient, scopeClientId = "", conversations, initi
             </section>
             <section className="crm-detail-sec"><h3>Project</h3>
               <dl><div><dt>Source</dt><dd className="crm-source"><Ico icon={sourceIcon(item.source)} size={14} />{sourceLabel(item.source)}</dd></div>
-                {item.project_type && <div><dt>Project</dt><dd>{item.project_type}</dd></div>}
+                {item.project_type && <div><dt>Service</dt><dd>{item.project_type}</dd></div>}
                 {item.project_location && <div><dt>Location</dt><dd>{item.project_location}</dd></div>}
-                {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+                {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+                {leadDetails(item.notes) && <div className="crm-detail-msg"><dt>Details</dt><dd>{leadDetails(item.notes)}</dd></div>}</dl>
             </section>
             {images.length > 0 && <section className="crm-detail-sec"><h3>Photos ({images.length})</h3><div className="crm-gallery">{images.map((src, i) => <button type="button" key={src} onClick={() => setLightbox({ images, index: i })} aria-label={`Open photo ${i + 1}`}><img src={src} alt={`Photo ${i + 1}`} loading="lazy" /></button>)}</div></section>}
             {item.contact_id && <section className="crm-detail-sec"><h3>Tags</h3><div className="crm-card-tags">{tags.map((tag) => <span key={tag} className="crm-card-tag"><Ico icon={Tag} size={11} />{tag}<button type="button" className="crm-card-tag-x" aria-label={`Remove tag ${tag}`} onClick={() => void bulk({ action: "tagContacts", ids: [item.contact_id!], tag, on: false }, `Tag “${tag}” removed.`)}>×</button></span>)}<button type="button" className="crm-card-tag add" onClick={() => void addTagTo([item.contact_id!])}>＋ Tag</button></div></section>}
