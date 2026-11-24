@@ -234,23 +234,23 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   /** Currency of the deck (for the demo app). */
   const deckCurrency = (() => { const raw = JSON.stringify(deck.slides); return raw.includes("£") ? "GBP" : raw.includes("$") ? "USD" : "EUR"; })();
   /** Our REAL app (/f/demo: the live Agency OS in Sample mode) branded for this business, shown inside the device frames. */
-  const osFrame = (page: string, section: string, kind: "d" | "m") => {
+  const osFrame = (page: string, section: string, kind: "d" | "m", tab = "") => {
     const colours = (brand.colours || []).filter((c) => /^#[0-9a-f]{6}$/i.test(c));
     const lum = (c: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
     const primary = (brand.colours || []).find((c) => { if (!/^#[0-9a-f]{6}$/i.test(c)) return false; const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(r, g, b) - Math.min(r, g, b) > 40 && Math.max(r, g, b) < 245 && !/^#25d366$/i.test(c); }) || accent;
     const secondary = colours.filter((c) => lum(c) < 70).sort((a, b) => lum(a) - lum(b))[0] || "#111111";
-    const query = new URLSearchParams({ n: name, l: logo, p: primary, s: secondary, sv: services.slice(0, 6).join(","), a: area || "", c: deckCurrency, page, sec: section });
+    const query = new URLSearchParams({ n: name, l: logo, p: primary, s: secondary, sv: services.slice(0, 6).join(","), a: area || "", c: deckCurrency, page, sec: section, tab });
     return `<iframe class="osf osf-${kind}" src="/f/demo?${attr(query.toString())}" loading="${edit ? "lazy" : "eager"}" tabindex="-1" aria-hidden="true" title="${attr(name)} CRM"></iframe>`;
   };
-  const osPair = (desk: [string, string], mob: [string, string]) => `<div class="crmwrap a d2">${desktop(osFrame(desk[0], desk[1], "d"), "crm-mac")}${phone(osFrame(mob[0], mob[1], "m"), "bot-phone")}</div>`;
+  const osPair = (desk: [string, string, string?], mob: [string, string, string?]) => `<div class="crmwrap a d2">${desktop(osFrame(desk[0], desk[1], "d", desk[2]), "crm-mac")}${phone(osFrame(mob[0], mob[1], "m", mob[2]), "bot-phone")}</div>`;
   /** Dashboard top: greeting, AI approvals / Team approvals / Appointment updates, quick actions, appointments. */
   const crmGraphic = () => osPair(["Overview", ""], ["Overview", ""]);
   /** Sales pipeline: opportunity value by stage, recent enquiries and leads by source. */
   const pipelineGraphic = () => osPair(["Overview", "Opportunity value"], ["Overview", "Opportunity value"]);
   /** Marketing: overall, organic, Google Ads (and email). */
   const marketingGraphic = () => osPair(["Overview", "Marketing"], ["Overview", "Marketing"]);
-  /** Books: staff hours & earnings on the desktop, Books on the phone. */
-  const booksGraphic = () => osPair(["Overview", "Staff hours"], ["Bookkeeping", ""]);
+  /** Books: Payslips (staff hours & earnings) on the desktop, Invoicing on the phone. */
+  const booksGraphic = () => osPair(["Bookkeeping", "", "Payslips"], ["Bookkeeping", "", "Invoicing"]);
   const dashboardGraphic = (slide: Slide) => `<div class="dash a d2">
     <div class="dash-tile">${desktop(`<div class="kpi"><small>Leads</small><strong class="count" data-to="${attr(String(slide.data.leadCount || "75").replace(/\D/g, "") || "75")}">${esc(slide.data.leadCount || "75")}</strong><div class="spark">${[30, 45, 38, 60, 52, 74, 88].map((h) => `<i style="height:${h}%"></i>`).join("")}</div></div>`)}<span class="pill">${esc((slide.data.labels || [])[0] || "Lead Count")}</span></div>
     <div class="dash-tile">${desktop(`<div class="kpi"><small>Ad spend</small><strong>${esc(slide.data.spend || "€788")}</strong><div class="kpi-row"><span>CPL <b>${esc(slide.data.cpl || "€23")}</b></span><span>CTR <b>7.4%</b></span></div></div>`)}<span class="pill">${esc((slide.data.labels || [])[1] || "Ad Spend")}</span></div>
