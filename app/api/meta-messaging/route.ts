@@ -29,8 +29,9 @@ export async function GET(request: Request) {
       const [{ map }, staffMessaging] = await Promise.all([channelMap(auth.ownerId), getStaffMessaging(auth.ownerId)]);
       const google = ((await env.DB!.prepare("SELECT staff_id, account_email FROM sched_google_connections WHERE owner_id=?1").bind(auth.ownerId).all<{ staff_id: string; account_email: string }>().catch(() => ({ results: [] }))).results || []);
       const feeds = ((await env.DB!.prepare("SELECT staff_id FROM sched_staff_settings WHERE owner_id=?1 AND COALESCE(ics_token,'')<>''").bind(auth.ownerId).all<{ staff_id: string }>().catch(() => ({ results: [] }))).results || []);
+      const icalLinks = ((await env.DB!.prepare("SELECT staff_id, label FROM sched_ical_feeds WHERE owner_id=?1").bind(auth.ownerId).all<{ staff_id: string; label: string }>().catch(() => ({ results: [] }))).results || []);
       const scoped = auth.scope ? Object.fromEntries(Object.entries(map).filter(([k]) => auth.scope!.includes(k))) : map;
-      return respond({ channels: scoped, staff: staffMessaging, defaults: DEFAULT_STAFF_MESSAGING, google: Object.fromEntries(google.map((g) => [g.staff_id, g.account_email || "connected"])), feeds: feeds.map((f) => f.staff_id), emailReady: Boolean(env.RESEND_API_KEY && env.TASK_NOTIFICATION_FROM), canEdit: !auth.scope });
+      return respond({ channels: scoped, staff: staffMessaging, defaults: DEFAULT_STAFF_MESSAGING, google: Object.fromEntries(google.map((g) => [g.staff_id, g.account_email || "connected"])), feeds: feeds.map((f) => f.staff_id), icalLinks: Object.fromEntries(icalLinks.map((f) => [f.staff_id, f.label || "iCal"])), emailReady: Boolean(env.RESEND_API_KEY && env.TASK_NOTIFICATION_FROM), canEdit: !auth.scope });
     } catch (e) { console.error("meta-messaging staff", e); return respond({ error: "Could not load team connections." }, 503); }
   }
   if (view === "pending") {
