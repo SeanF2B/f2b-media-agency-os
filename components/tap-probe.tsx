@@ -21,7 +21,7 @@ export function TapProbe() {
     let sent = 0;
     const errors: string[] = [];
     const send = (kind: string, data: Record<string, unknown>) => {
-      if (sent++ > 25) return;
+      if (sent++ > 60) return;
       const body = JSON.stringify({ kind, path: location.pathname + location.search, vw: innerWidth, vh: innerHeight, vv: window.visualViewport ? [Math.round(window.visualViewport.width), Math.round(window.visualViewport.height), Math.round(window.visualViewport.offsetTop), window.visualViewport.scale] : null, standalone: window.matchMedia("(display-mode: standalone)").matches, errors: errors.slice(-5), ...data });
       try { if (!navigator.sendBeacon?.("/api/tap-probe", new Blob([body], { type: "text/plain" }))) void fetch("/api/tap-probe", { method: "POST", body, keepalive: true }); } catch { /* ignore */ }
     };
@@ -45,10 +45,13 @@ export function TapProbe() {
       const d = down; down = null;
       if (d.moved) return; // a scroll, not a tap
       timer = window.setTimeout(() => {
-        if (clicked) return;
-        if (d.control === "none" || /^(input|select)/.test(d.control)) return; // only taps on buttons/links
-        send("no-click", { ...d, upTarget: describe(event.target as Element), cancelled, touchPrevented, ms: Date.now() - d.at });
-      }, 800);
+        const state = { url: location.search, scope: document.querySelector(".client-scope-trigger")?.textContent?.trim().slice(0, 40) || "", scopeMenu: Boolean(document.querySelector(".client-scope-menu")), moreMenu: Boolean(document.querySelector(".tn-more-menu")), active: describe(document.activeElement), vv: window.visualViewport ? [Math.round(window.visualViewport.height), Math.round(window.visualViewport.offsetTop)] : null };
+        // Taps in the top bar or inside the account menus are always reported for now (sub-account picker bug on iPhone).
+        const inBar = /client-scope|tn-bar|tn-left|tn-more|client-focus|client-dot/.test(`${d.control} ${d.target} ${d.top}`);
+        if (clicked && !inBar) return;
+        if (!clicked && (d.control === "none" || /^(input|select)/.test(d.control)) && !inBar) return;
+        send(clicked ? "tap" : "no-click", { ...d, upTarget: describe(event.target as Element), clicked, cancelled, touchPrevented, ms: Date.now() - d.at, state });
+      }, 700);
     };
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
