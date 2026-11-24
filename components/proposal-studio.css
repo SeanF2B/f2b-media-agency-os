@@ -48,7 +48,7 @@
 .ps-check { display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; }
 .ps-row { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
 .ps-grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; }
-.ps-grid3 { display:grid; grid-template-columns:180px 160px 1fr; gap:12px 16px; margin-top:14px; }
+.ps-grid3 { display:grid; grid-template-columns:240px 180px 160px 1fr; gap:12px 16px; margin-top:14px; }
 
 /* AI suggest */
 .ps-ai { position:relative; display:inline-flex; align-items:center; gap:6px; margin-left:auto; }

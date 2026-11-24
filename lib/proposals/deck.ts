@@ -8,7 +8,9 @@ import { SERVICE_CATALOGUE, catalogueByKey, type CatalogueService } from "./cata
 
 export type SlideKind = "aiteam" | "books" | "pipeline" | "marketing" | "cover" | "goal" | "audience" | "findings" | "service" | "examples" | "cycle" | "dashboard" | "implementation" | "timeline" | "expect" | "investment" | "addons" | "closing";
 export type Slide = { id: string; kind: SlideKind; hidden?: boolean; data: Record<string, any> };
-export type ProposalDeck = { version: 1; accent: string; slides: Slide[] };
+/** "appointments" = booked by appointment (tattoo, salon, clinic…); "jobs" = quoted jobs (trades, building, cleaning…). */
+export type BusinessModel = "appointments" | "jobs";
+export type ProposalDeck = { version: 1; accent: string; slides: Slide[]; model?: BusinessModel };
 
 export type ProposalBrand = {
   businessName: string; website: string; logo: string; colours: string[];
@@ -22,9 +24,26 @@ export type ProposalInputs = {
   startMonth: string; currency: string; terms: string; sources: ProposalSource[];
   /** Monthly AI credits estimate shown on the Investment slide, e.g. "€20–€40". Empty = worked out from the services. */
   aiCredits?: string;
+  /** Appointment-based or job-based business. Empty = worked out from the business. */
+  businessModel?: BusinessModel | "";
 };
 /** wasSetupFee / wasMonthlyFee: the original price, shown struck through when it's higher than the price offered (a discount). */
 export type SelectedService = { key: string; setupFee: number; monthlyFee: number; addon: boolean; wasSetupFee?: number; wasMonthlyFee?: number };
+/** Appointment-based or job-based: the brief's choice, else guessed from the business name, services and description. */
+export function businessModelOf(inputs: Partial<ProposalInputs> | undefined, brand: Partial<ProposalBrand> | undefined): BusinessModel {
+  if (inputs?.businessModel === "appointments" || inputs?.businessModel === "jobs") return inputs.businessModel;
+  const text = `${brand?.businessName || ""} ${brand?.services || ""} ${brand?.description || ""}`.toLowerCase();
+  return /tattoo|\bink\b|pierc|salon|hair|barber|beauty|make-?up|\bmua\b|nail|lash|brow|\bspa\b|massage|clinic|dental|dentist|physio|therap|aesthetic|botox|gym|fitness|personal train|coach|photograph|\bvet\b|optician|tutor|groom/.test(text) ? "appointments" : "jobs";
+}
+/** Copy that depends on appointment-based vs job-based (used when the AI hasn't written its own). */
+export function modelCopy(key: string, model: BusinessModel): { summary: string; deliverables: string[] } | null {
+  const appt = model === "appointments";
+  const trigger = appt ? "as soon as an appointment is marked complete" : "as soon as a job is marked won";
+  if (key === "gbp") return { summary: `Weekly Google Business posts and photos keep your Maps listing fresh. AI asks every customer for a review ${trigger}, follows up if they forget, and drafts a reply to every review for you to approve.`, deliverables: ["Weekly Google Business posts", "Photos of your latest work", appt ? "AI review request after every appointment" : "AI review request after every job", "AI-drafted replies to every review"] };
+  if (key === "reviews") return { summary: `AI sends a friendly text or email asking for a Google review ${trigger}, follows up if they don't reply, and sends unhappy customers to you first. It drafts a reply to every review for you to approve.`, deliverables: [appt ? "Asks after every appointment" : "Asks after every won job", "Follows up if they forget", "Unhappy customers come to you first", "AI-drafted review replies"] };
+  if (key === "ai-calls") return { summary: `A friendly AI receptionist answers your inbound calls day or night, takes the caller's details, answers common questions and ${appt ? "books their appointment" : "books a site visit or quote call"}. Every call is recorded and summarised in your CRM, so no enquiry slips through.`, deliverables: ["Every inbound call answered, 24/7", appt ? "Books appointments for you" : "Books site visits & quote calls", "Call notes & recordings in your CRM", "Missed calls get a text back"] };
+  return null;
+}
 /** GEO and AEO were merged into one service: an old AEO pick becomes GEO (once). */
 export function mergeAeo<T extends { key: string }>(services: T[]): T[] {
   const hasGeo = services.some((item) => item.key === "geo");
@@ -134,6 +153,7 @@ export function buildDeck(input: {
   const ai = input.ai || {};
   const catalogue = catalogueByKey(input.catalogue || SERVICE_CATALOGUE);
   const name = first(brand.businessName, "Your business");
+  const model = businessModelOf(inputs, brand);
   const picked = mergeAeo(input.services).map((item) => ({ ...item, def: catalogue.get(item.key) })).filter((item): item is SelectedService & { def: CatalogueService } => Boolean(item.def));
   const core = picked.filter((item) => !item.addon);
   const handover = core.find((item) => item.key === "setup");
@@ -164,8 +184,8 @@ export function buildDeck(input: {
       eyebrow: `Phase ${index + 1}`,
       heading: first(copy?.heading || "", `Phase ${index + 1}: ${item.def.name}`),
       cardTitle: first(copy?.cardTitle || "", item.def.name),
-      cardBody: first(copy?.cardBody || "", item.def.summary),
-      bullets: (copy?.bullets?.length ? copy.bullets : item.def.deliverables).slice(0, 4),
+      cardBody: first(copy?.cardBody || "", modelCopy(item.key, model)?.summary || item.def.summary),
+      bullets: (copy?.bullets?.length ? copy.bullets : modelCopy(item.key, model)?.deliverables || item.def.deliverables).slice(0, 4),
       ...(item.def.visual === "search" ? {
         keywords: (ai.keywords?.filter(Boolean).length ? ai.keywords : defaultKeywords(brand)).slice(0, 6),
         adHeadline: first(ai.searchAd?.headline || "", `${brand.businessName || name} | ${titleCase(businessServices(brand)[0] || "Local Experts")}`),
@@ -177,11 +197,11 @@ export function buildDeck(input: {
   const months = monthsFrom(inputs.startMonth, 4);
   const captions = ["In this stage we will be working together closely", "Launch — testing & optimising", "Starting to see an increase in enquiries", "Organic growth supports paid campaigns with a steady flow of enquiries"];
   add("timeline", { heading: "Project Timeline", steps: months.map((month, index) => ({ month, caption: first(ai.timeline?.[index]?.caption || "", captions[index]) })) });
-  add("dashboard", { heading: "Your CRM & AI Assistant", cardTitle: "One place for every lead", cardBody: `Every call, form and message lands in one simple app with the ${name} logo. Our AI assistant replies straight away and answers questions day or night, and anything it wants to send, like a booking link, waits for your OK in AI approvals.`, bullets: ["See every enquiry in one place", "AI replies, you approve", "Calls, forms & WhatsApp together", "Simple monthly results"], labels: ["Lead Count", "Ad Spend", "Pipeline"] });
+  add("dashboard", { heading: "Your CRM & AI Assistant", cardTitle: "One place for every lead", cardBody: `Every call, form and message lands in one simple app with the ${name} logo. Our AI assistant replies straight away and answers questions day or night, and anything it wants to send, like a ${model === "appointments" ? "booking link" : "site visit booking or quote"}, waits for your OK in AI approvals.`, bullets: ["See every enquiry in one place", "AI replies, you approve", "Calls, forms & WhatsApp together", "Simple monthly results"], labels: ["Lead Count", "Ad Spend", "Pipeline"] });
   add("pipeline", pipelineData(name));
   if (!coreServices.some((item) => item.key === "crm")) add("marketing", marketingData());
   add("books", booksData(name));
-  add("aiteam", aiTeamData(name));
+  add("aiteam", aiTeamData(name, model));
   const setup = core.reduce((sum, item) => sum + item.setupFee, 0);
   const monthly = core.reduce((sum, item) => sum + item.monthlyFee, 0);
   if (handover) {
@@ -213,7 +233,7 @@ export function buildDeck(input: {
     cta: "Approve & get started",
     contact: input.agencyContact || "hello@f2bmedia.com · f2bmedia.com",
   });
-  return { version: 1, accent: "#1463ff", slides };
+  return { version: 1, accent: "#1463ff", slides, model };
 }
 
 /** JSON schema for the AI copy reply (strict structured output). */
@@ -248,6 +268,7 @@ export const AI_COPY_INSTRUCTIONS = [
   "coverTitle + coverHighlight read as one headline split in two (e.g. 'Your Client' + 'Acquisition System', or 'Bringing Digital Support' + 'to Your Existing Pipeline'). coverSubtitle max 10 words.",
   "goal: 35–55 words. audience: 2–5 short audience groups. phases: one per core service plus tracking and optimisation, title like 'Phase 1 - Google Ads Launch', text one or two sentences.",
   "timeline: exactly 4 captions, max 12 words each, for months 1–4. expect: 2–4 short realistic paragraphs (max 35 words each), no guaranteed numbers unless supplied.",
+  "Respect businessModel: appointment-based businesses talk about appointments and bookings; job-based businesses talk about quotes, site visits and jobs won. When Google Business Profile or AI Reviews is selected, say that AI asks every customer for a review automatically (after a completed appointment or a won job), follows up, and drafts review replies for approval, and mention weekly Google Business posts.",
   "closing: 20–35 words inviting them to approve and book onboarding. Follow any extra instructions from the agency.",
   "keywords: 6 real Google searches a customer would type to find THIS business — their own services plus their town/area where known (e.g. 'boiler repair dublin', 'emergency plumber near me'). Never marketing terms like 'google ads' or 'seo'.",
   "searchAd: a Google search ad for the business itself — headline max 30 chars per part, can use ' | ' (e.g. 'Heatwise | Boiler Repairs Dublin'); description max 90 chars about their service.",
@@ -302,16 +323,23 @@ export function booksData(name: string) {
   };
 }
 /** "Your AI Team" slide: Telegram briefing bot, AI assistant in the CRM, and Conversation AI that learns from past chats. */
-export function aiTeamData(name: string) {
+export function aiTeamData(name: string, model: BusinessModel = "jobs") {
+  const appt = model === "appointments";
   return {
     heading: "Your AI Team",
-    intro: `Three AI helpers working for ${name || "you"} around the clock — so nothing slips through the cracks.`,
+    intro: `Four AI helpers working for ${name || "you"} around the clock — so nothing slips through the cracks.`,
     columns: [
-      { title: "AI Briefing Bot on Telegram", body: "Every morning you get a short message with everything that matters — no logging in needed.", bullets: ["New enquiries and bookings", "Ad spend and results", "Who needs a call back", "Ask it questions any time"] },
+      { title: "AI Briefing Bot on Telegram", body: "Every morning you get a short message with everything that matters — no logging in needed.", bullets: [appt ? "New enquiries and bookings" : "New enquiries and jobs won", "Ad spend and results", "Who needs a call back", "Ask it questions any time"] },
       { title: "AI Assistant in your CRM", body: "Ask it anything about your business in plain English and it gets it done.", bullets: ["'Who hasn't been called back?'", "Writes follow-up messages", "Summarises calls and chats", "Creates tasks and reminders"] },
-      { title: "Conversation AI", body: "Replies to customers on your website chat, WhatsApp and Facebook in seconds — day or night — and books them in.", bullets: ["Learns from your past conversations", "Picks up your prices, tone and FAQs", "You approve what it learns", "Gets smarter every week"] },
+      { title: "Conversation AI", body: `Replies to customers on your website chat, WhatsApp and Facebook in seconds — day or night — and ${appt ? "books them in" : "lines up site visits and quotes"}.`, bullets: ["Learns from your past conversations", "Picks up your prices, tone and FAQs", "You approve what it learns", "Gets smarter every week"] },
+      aiCallColumn(model),
     ],
   };
+}
+/** The inbound AI call agent column on the AI Team slide. */
+export function aiCallColumn(model: BusinessModel = "jobs") {
+  const appt = model === "appointments";
+  return { title: "AI Receptionist for calls", body: `Answers every inbound call day or night, takes the caller's details and ${appt ? "books their appointment" : "books a site visit or quote call"} — even when you're busy.`, bullets: ["Every call answered, 24/7", appt ? "Books appointments for you" : "Books site visits & quotes", "Recordings & notes in your CRM", "Missed calls get a text back"] };
 }
 /** Validates a stored deck from the database/browser. Unknown kinds are dropped; text is clipped. */
 export function sanitizeDeck(value: unknown): ProposalDeck | null {
@@ -345,8 +373,14 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
     if (typeof slide.data.cardTitle === "string" && /^(Website Design & Development|Meta Ads|CRM, Tracking & Reporting|Social Media Management|WhatsApp & AI Automation)$/.test(slide.data.cardTitle)) slide.data.cardTitle = now.name;
   }
   const accent = /^#[0-9a-f]{6}$/i.test(String(raw.accent || "")) ? String(raw.accent) : "#1463ff";
+  const model: BusinessModel | undefined = raw.model === "appointments" || raw.model === "jobs" ? raw.model : undefined;
+  for (const slide of slides) {
+    if (slide.kind !== "aiteam" || !Array.isArray(slide.data.columns) || slide.data.columns.length >= 4) continue;
+    slide.data.columns = [...slide.data.columns, aiCallColumn(model)];
+    if (typeof slide.data.intro === "string") slide.data.intro = slide.data.intro.replace(/^Three AI helpers/, "Four AI helpers");
+  }
   const crmIndex = slides.findIndex((slide) => slide.kind === "dashboard");
-  if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "aiteam")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "aiteam", hidden: false, data: aiTeamData("") });
+  if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "aiteam")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "aiteam", hidden: false, data: aiTeamData("", model) });
   if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "books")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "books", hidden: false, data: booksData("") });
   if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "marketing") && !slides.some((slide) => slide.kind === "service" && slide.data.serviceKey === "crm")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "marketing", hidden: false, data: marketingData() });
   if (crmIndex >= 0 && !slides.some((slide) => slide.kind === "pipeline")) slides.splice(crmIndex + 1, 0, { id: sid(), kind: "pipeline", hidden: false, data: pipelineData("") });
@@ -358,7 +392,7 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
     else if (slide.kind === "service" && slide.data.serviceKey === "geo" && merged && /^GEO — Get recommended by AI$/.test(String(slide.data.cardTitle || ""))) { slide.data.cardTitle = merged.name; slide.data.heading = String(slide.data.heading || "").replace("GEO — Get recommended by AI", merged.name); }
     if (slide.kind === "addons" && Array.isArray(slide.data.items)) slide.data.items = slide.data.items.filter((item: any) => item?.serviceKey !== "aeo");
   }
-  return renumberPhases({ version: 1, accent, slides });
+  return renumberPhases({ version: 1, accent, slides, ...(model ? { model } : {}) });
 }
 
 /** A blank slide of a kind (used by "Add slide" in the editor). */

@@ -25,7 +25,7 @@ var books=[];[[2,"Income",svc(0),"Sales",640],[3,"Expense","Supplies","Materials
 var staffNames=["Ciara Walsh","Darren Kelly","Aoife Murphy"];
 var workspace={ownerId:"demo",settings:{adminEmail:"demo@f2bmedia.com",currency:cur,weekStarts:"Monday"},
 staff:[{id:"demo-owner",name:"You",email:"demo@f2bmedia.com",role:"Admin",costRate:0,avatar:""}].concat(staffNames.map(function(n,i){return{id:"demo-staff-"+i,name:n,email:"",role:"Staff",costRate:0,avatar:"",staffType:"subaccount",clientAccessIds:["demo"]}})),
-clients:[{id:"demo",name:name,company:name,branding:{primary:primary,secondary:secondary,logo:logo,name:name,menu:menu},logo:logo,currency:cur,contact:"",email:"",status:"Active",color:primary,services:[],seoServices:services,seoLocations:area?[area]:[],codexUrl:"",appointmentBased:true,taxBooks:{businessType:"sole_trader",entries:books}}],
+clients:[{id:"demo",name:name,company:name,branding:{primary:primary,secondary:secondary,logo:logo,name:name,menu:menu},logo:logo,currency:cur,contact:"",email:"",status:"Active",color:primary,services:[],seoServices:services,seoLocations:area?[area]:[],codexUrl:"",appointmentBased:q.get("bm")!=="jobs",taxBooks:{businessType:"sole_trader",entries:books}}],
 projects:[],tasks:[],entries:[],financeRecords:[],financeRecurring:[],notes:[],files:[],vault:null,vaultEntries:[],hiddenAiAgentIds:[],reportTemplates:[],leadProfiles:[],leadLists:[],activity:[],activeTimer:null};
 function reply(status,body){return Promise.resolve(new Response(JSON.stringify(body),{status:status,headers:{"Content-Type":"application/json"}}))}
 function api(u,method){

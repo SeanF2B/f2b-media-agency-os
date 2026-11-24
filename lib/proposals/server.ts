@@ -7,7 +7,7 @@ import * as E from "@/lib/onboarding/engine.mjs";
 import { confirmCheckoutReturn, createProposalCheckout, extractWebsiteCached, getSession, proposalPaymentsReady, sourceTextOf } from "@/lib/onboarding/server";
 import { outputText, rawHtml, safeHttps, siteSignals } from "@/lib/onboarding/extract";
 import { mergeCatalogue, type CatalogueService } from "./catalogue";
-import { AI_COPY_INSTRUCTIONS, AI_COPY_SCHEMA, buildDeck, mergeAeo, sanitizeDeck, type AiCopy, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide } from "./deck";
+import { AI_COPY_INSTRUCTIONS, AI_COPY_SCHEMA, buildDeck, businessModelOf, mergeAeo, sanitizeDeck, type AiCopy, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide } from "./deck";
 
 // Proposal Studio — server side. One table of proposals per agency, reusing the onboarding engine's cached
 // website extraction and upload checks, the client report archive, the CRM, the configured AI provider
@@ -150,7 +150,7 @@ function cleanInputs(input: Partial<ProposalInputs> | undefined, base: ProposalI
   const src = { ...base, ...(input || {}) };
   return {
     goal: clip(src.goal, 1500), audience: clip(src.audience, 600), discoveryNotes: clip(src.discoveryNotes, 8000), requirements: clip(src.requirements, 4000), instructions: clip(src.instructions, 3000),
-    startMonth: /^\d{4}-\d{2}$/.test(String(src.startMonth || "")) ? String(src.startMonth) : "", currency: ["EUR", "GBP", "USD"].includes(String(src.currency)) ? String(src.currency) : "EUR", terms: clip(src.terms, 600), aiCredits: clip(src.aiCredits, 60),
+    startMonth: /^\d{4}-\d{2}$/.test(String(src.startMonth || "")) ? String(src.startMonth) : "", currency: ["EUR", "GBP", "USD"].includes(String(src.currency)) ? String(src.currency) : "EUR", terms: clip(src.terms, 600), aiCredits: clip(src.aiCredits, 60), businessModel: src.businessModel === "appointments" || src.businessModel === "jobs" ? src.businessModel : "",
     sources: (Array.isArray(src.sources) ? src.sources : []).slice(0, 12).map((item: ProposalSource) => ({ id: clip(item.id, 80), label: clip(item.label, 160), kind: (["audit", "report", "notes", "crm", "upload"].includes(item.kind) ? item.kind : "notes") as ProposalSource["kind"], text: clip(item.text, 6000) })).filter((item) => item.text),
   };
 }
@@ -186,6 +186,7 @@ export async function createProposal(ctx: ProposalContext, input: { clientId?: s
   if (client?.logo && /^https:\/\//.test(client.logo)) brand.logo = client.logo;
   const inputs = emptyInputs(client?.currency || ctx.workspace.settings?.currency || "EUR");
   if (notes) inputs.discoveryNotes = notes;
+  if (client && typeof (client as { appointmentBased?: boolean }).appointmentBased === "boolean") inputs.businessModel = (client as { appointmentBased?: boolean }).appointmentBased ? "appointments" : "jobs";
   const next = new Date(); next.setMonth(next.getMonth() + 1);
   inputs.startMonth = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
   const id = uid("prop");
@@ -201,7 +202,8 @@ export async function updateProposal(ctx: ProposalContext, id: string, patch: Ro
   const brand = patch.brand ? cleanBrand(patch.brand, current.brand) : current.brand;
   const inputs = patch.inputs ? cleanInputs(patch.inputs, current.inputs) : current.inputs;
   const services = patch.services ? cleanServices(patch.services, catalogue) : current.services;
-  const deck = patch.deck !== undefined ? (patch.deck === null ? null : sanitizeDeck(patch.deck)) : current.deck;
+  const baseDeck = patch.deck !== undefined ? (patch.deck === null ? null : sanitizeDeck(patch.deck)) : current.deck;
+  const deck = baseDeck && patch.inputs ? { ...baseDeck, model: businessModelOf(inputs, brand) } : baseDeck; // business type switch follows into the deck
   const status = patch.status && STATUSES.has(String(patch.status)) ? String(patch.status) : current.status;
   const title = patch.title !== undefined ? clip(patch.title, 160) || current.title : current.title;
   // Linking a proposal to a client (set when the prospect is onboarded from the proposal). Must be a real client.
@@ -434,6 +436,7 @@ function briefFor(proposal: ProposalRecord, catalogue: CatalogueService[]) {
   const defs = new Map(catalogue.map((item) => [item.key, item]));
   return {
     business: { name: proposal.brand.businessName, website: proposal.brand.website, description: proposal.brand.description, services: proposal.brand.services, areas: proposal.brand.areas, audience: proposal.brand.audience },
+    businessModel: businessModelOf(proposal.inputs, proposal.brand) === "appointments" ? "Appointment-based: customers book appointments. Reviews are requested automatically when an appointment is marked complete; AI books appointments." : "Job-based: customers ask for quotes/site visits and jobs are won. Reviews are requested automatically when a job is marked won; AI books site visits and quote calls.",
     goal: proposal.inputs.goal, targetAudience: proposal.inputs.audience, discoveryCallNotes: proposal.inputs.discoveryNotes, clientRequirements: proposal.inputs.requirements, agencyInstructions: proposal.inputs.instructions,
     coreServices: proposal.services.filter((item) => !item.addon).map((item) => ({ key: item.key, name: defs.get(item.key)?.name, catalogueSummary: defs.get(item.key)?.summary, deliverables: defs.get(item.key)?.deliverables })),
     optionalAddons: proposal.services.filter((item) => item.addon).map((item) => defs.get(item.key)?.name),

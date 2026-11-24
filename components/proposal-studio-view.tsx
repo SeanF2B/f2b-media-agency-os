@@ -10,7 +10,7 @@ import "./proposal-studio.css";
 import { ReportGeneratingAnimation } from "./report-generating-animation";
 import { MailIcon, SendDocumentEmail, type DocumentEmailTarget } from "./send-document-email";
 import { SERVICE_CATALOGUE, type CatalogueService } from "@/lib/proposals/catalogue";
-import { SLIDE_KINDS, blankSlide, estimateAiCredits, renumberPhases, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide, type SlideKind } from "@/lib/proposals/deck";
+import { SLIDE_KINDS, blankSlide, businessModelOf, estimateAiCredits, renumberPhases, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide, type SlideKind } from "@/lib/proposals/deck";
 import { renderProposalHtml } from "@/lib/proposals/render";
 
 type StudioClient = { id: string; name: string; logo?: string; status?: string };
@@ -384,6 +384,7 @@ function Brief({ proposal, catalogue, clients, onOnboard, sources, busy, change,
         </aside>
       </div>
       <div className="ps-grid3">
+        <label className="ps-field"><span className="ps-label">Business type</span><select value={businessModelOf(inputs, proposal.brand)} onChange={(event) => setInputs({ businessModel: event.target.value as "appointments" | "jobs" })}><option value="appointments">Appointment-based (bookings)</option><option value="jobs">Job-based (quotes &amp; jobs won)</option></select></label>
         <label className="ps-field"><span className="ps-label">Start month</span><input type="month" value={inputs.startMonth} onChange={(event) => setInputs({ startMonth: event.target.value })} /></label>
         <label className="ps-field"><span className="ps-label">Currency</span><select value={inputs.currency} onChange={(event) => setInputs({ currency: event.target.value })}><option value="EUR">€ EUR</option><option value="GBP">£ GBP</option><option value="USD">$ USD</option></select></label>
         <TextField proposalId={proposal.id} field="terms" label="Terms" value={inputs.terms} onChange={(v) => setInputs({ terms: v })} placeholder="3-month minimum…" />

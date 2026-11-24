@@ -5,7 +5,7 @@
 // With editable=true every text block is contenteditable and images are click-to-swap; edits are posted
 // to the parent window (the live editor). Pure function — runs in the browser and on the Worker.
 
-import { STORY_CHAPTER, businessArea, businessServices, defaultAds, defaultKeywords, renumberPhases, type ProposalBrand, type ProposalDeck, type Slide } from "./deck";
+import { STORY_CHAPTER, businessArea, businessModelOf, businessServices, defaultAds, defaultKeywords, renumberPhases, type ProposalBrand, type ProposalDeck, type Slide } from "./deck";
 
 export type RenderOptions = {
   editable?: boolean;
@@ -25,6 +25,7 @@ const attr = esc;
 
 export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opts: RenderOptions = {}) {
   deck = renumberPhases(deck);
+  const model = deck.model || businessModelOf(undefined, brand);
   const edit = Boolean(opts.editable);
   const accent = /^#[0-9a-f]{6}$/i.test(deck.accent) ? deck.accent : "#1463ff";
   const img = (src: string | undefined) => {
@@ -240,7 +241,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     const primary = (brand.colours || []).find((c) => { if (!/^#[0-9a-f]{6}$/i.test(c)) return false; const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return Math.max(r, g, b) - Math.min(r, g, b) > 40 && Math.max(r, g, b) < 245 && !/^#25d366$/i.test(c); }) || accent;
     const secondary = colours.filter((c) => lum(c) < 70).sort((a, b) => lum(a) - lum(b))[0] || "#111111";
     const inline = logo.startsWith("data:"); // big data: logos ride in the #hash (never sent to the server)
-    const query = new URLSearchParams({ n: name, l: inline ? "" : logo, p: primary, s: secondary, sv: services.slice(0, 6).join(","), a: area || "", c: deckCurrency, page, sec: section, tab, ...extra });
+    const query = new URLSearchParams({ n: name, l: inline ? "" : logo, p: primary, s: secondary, sv: services.slice(0, 6).join(","), a: area || "", c: deckCurrency, bm: model, page, sec: section, tab, ...extra });
     return `<iframe class="osf osf-${kind}" src="/f/demo?${attr(query.toString())}${inline ? `#${attr(new URLSearchParams({ l: logo }).toString())}` : ""}" loading="${edit ? "lazy" : "eager"}" tabindex="-1" aria-hidden="true" title="${attr(name)} CRM"></iframe>`;
   };
   const osPair = (desk: [string, string, string?], mob: [string, string, string?]) => `<div class="crmwrap a d2">${desktop(osFrame(desk[0], desk[1], "d", desk[2]), "crm-mac")}${phone(osFrame(mob[0], mob[1], "m", mob[2]), "bot-phone")}</div>`;
@@ -308,15 +309,16 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
       case "expect": return `<section class="slide expect" id="s-${attr(slide.id)}"><div class="in">${swoosh("tl")}${t(slide, "heading", "h2", "title center a")}
         <div class="exp">${(d.paragraphs || []).map((_: string, i: number) => `${t(slide, `paragraphs.${i}`, "p", "a")}`).join("")}</div>${swoosh("br")}${n}</div></section>`;
       case "aiteam": {
-        const cols = (d.columns || []).slice(0, 3);
+        const cols = (d.columns || []).slice(0, 4);
         const svcName = (services[0] || "your service").toLowerCase();
         const shots = [
-          `<div class="ait-screen tg"><div class="tg-top"><i>${icon("spark")}</i><span><b>F2B Briefing Bot</b><small>bot</small></span></div><div class="tg-body"><p class="in"><b>Good morning ☀️</b><br>Yesterday for ${esc(name)}:<br>• 6 new enquiries<br>• 3 appointments booked<br>• €84 ad spend<br><br>Today: call back Sarah about ${esc(svcName)}.</p><p class="out">How did Google Ads do this week?</p><p class="in">32 enquiries this week, up 18% on last week 📈</p></div></div>`,
+          `<div class="ait-screen tg"><div class="tg-top"><i>${icon("spark")}</i><span><b>F2B Briefing Bot</b><small>bot</small></span></div><div class="tg-body"><p class="in"><b>Good morning ☀️</b><br>Yesterday for ${esc(name)}:<br>• 6 new enquiries<br>• ${model === "appointments" ? "3 appointments booked" : "2 jobs won · 3 site visits booked"}<br>• €84 ad spend<br><br>Today: call back Sarah about ${esc(svcName)}.</p><p class="out">How did Google Ads do this week?</p><p class="in">32 enquiries this week, up 18% on last week 📈</p></div></div>`,
           `<div class="ait-screen crmai"><div class="crmai-top">${botMark()}<span>AI Assistant</span></div><div class="crmai-body"><p class="out">Who needs a call back today?</p><p class="in"><i>${icon("spark")}</i><span>3 leads are waiting:<br><b>Sarah M.</b> · ${esc(tc(services[0] || "Enquiry"))}<br><b>Tom K.</b> · ${esc(tc(services[1] || services[0] || "Quote"))}<br><b>Aoife R.</b> · ${esc(tc(services[2] || services[0] || "Booking"))}<br><u>Draft follow-up texts?</u></span></p></div><div class="crmai-input">Ask your AI anything…</div></div>`,
           `<div class="ait-screen learn"><div class="learn-past"><span>"How much is a callout?"</span><span>"Do you cover ${esc(area || "my area")}?"</span><span>"Can you come Saturday?"</span></div><div class="learn-brain"><i>${icon("spark")}</i><small>Learns from your past conversations</small></div><div class="learn-reply"><span class="ad-av">${logoMark()}</span><p>Yes, we cover ${esc(area || "your area")}! I can book you in for tomorrow morning — shall I?</p></div></div>`,
         ];
+        shots.push(`<div class="ait-screen aicall"><div class="callui"><small>Incoming call · AI receptionist</small><span class="call-av call-bot">${botMark()}</span><b>${esc(name)}</b><em>On a call · 01:24</em><div class="wave">${[30, 60, 90, 50, 80, 40, 70, 95, 55, 35, 65, 45].map((h) => `<i style="height:${h}%"></i>`).join("")}</div><p>"${model === "appointments" ? "Thursday at 10 works — I'll book that appointment in for you now." : "I can get someone out to look at it Thursday at 10 — shall I book that site visit?"}"</p></div></div>`);
         return `<section class="slide aiteam" id="s-${attr(slide.id)}"><div class="in">${t(slide, "heading", "h2", "title a")}${t(slide, "intro", "p", "lead a")}
-        <div class="ait">${cols.map((_: unknown, i: number) => `<div class="ait-col a" style="--d:${i + 1}">${shots[i] || ""}${t(slide, `columns.${i}.title`, "b", "ait-t")}${t(slide, `columns.${i}.body`, "p", "ait-p")}<ul class="ticks dark">${((cols[i] || {}).bullets || []).map((__: string, k: number) => `<li>${icon("check")}${t(slide, `columns.${i}.bullets.${k}`)}</li>`).join("")}</ul></div>`).join("")}</div>${n}</div></section>`;
+        <div class="ait" style="--cols:${cols.length}">${cols.map((_: unknown, i: number) => `<div class="ait-col a" style="--d:${i + 1}">${shots[i] || ""}${t(slide, `columns.${i}.title`, "b", "ait-t")}${t(slide, `columns.${i}.body`, "p", "ait-p")}<ul class="ticks dark">${((cols[i] || {}).bullets || []).map((__: string, k: number) => `<li>${icon("check")}${t(slide, `columns.${i}.bullets.${k}`)}</li>`).join("")}</ul></div>`).join("")}</div>${n}</div></section>`;
       }
       case "investment": {
         // Big packages (full service) switch to a two-column layout without the phone so nothing runs off the slide.
@@ -723,7 +725,7 @@ h1,h2,b{font-weight:800}
 /* your AI team */
 .aiteam{background:#f3f5f9}
 .aiteam .title{margin-bottom:20u}.aiteam .lead{margin:0 auto 30u}
-.ait{display:grid;grid-template-columns:repeat(3,1fr);gap:26u}
+.ait{display:grid;grid-template-columns:repeat(var(--cols,3),1fr);gap:22u}.ait-screen.aicall .callui{padding:26u 14u 16u;gap:6u}.ait-screen.aicall .call-av{width:64u;height:64u}.ait-screen.aicall .callui p{font-size:12u}
 .ait-col{background:#fff;border-radius:26u;padding:20u 22u 24u;box-shadow:0 16u 40u rgba(15,23,42,.08);display:flex;flex-direction:column;gap:10u}
 .ait-t{font-size:23u;margin-top:6u}.ait-p{font-size:16u;line-height:1.5;color:#4b5563}
 .ticks.dark li{color:#1f2937;font-size:15.5u}
