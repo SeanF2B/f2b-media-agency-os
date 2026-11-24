@@ -219,12 +219,15 @@ function seoBody(report: ClientReport, o: Opts) {
   const ai = report.aiVisibility?.status === "ok" ? report.aiVisibility.data! : null;
   const plat = (key: "chatgpt" | "claude", name: string, file: string) => { const p = ai?.platforms.find((x) => x.platform === key); return `<div class="aip">${brandLogo(o.origin, file, name, "ai")}${p ? `<span>Mentioned in</span><b>${num(p.mentioned)} of ${num(p.prompts)} prompts</b><span class="aip-row">(${pct(p.share)}) ${change(p.share, p.previousShare, false, "pp")}</span>` : `<span class="muted">No recorded tests</span>`}</div>`; };
   const aiBlock = ai ? `<div class="ai">${plat("chatgpt", "ChatGPT", "chatgpt.svg")}<div class="vr"></div>${plat("claude", "Claude", "claude.svg")}<div class="ai-all"><span>Overall AI Visibility</span><b>${pct(ai.overall)}</b>${change(ai.overall, ai.previousOverall, false, "pp")}<small>${ai.previousOverall == null ? "No earlier tests to compare" : `vs. ${pct(ai.previousOverall)} last period`}</small></div></div>` : unavailable(report.aiVisibility);
+  // Leads that came from ChatGPT / other AI answer engines and Bing this period (each counted once, 24 Nov).
+  const aiLeads = a ? `<p class="ai-leads" style="margin:10px 0 0;font-size:13px">Leads this period from <b>ChatGPT: ${num(a.allChannels.chatgpt || 0)}</b> · <b>other AI search: ${num(a.allChannels.ai_search || 0)}</b> (Perplexity, Copilot, Gemini, Claude)</p>` : "";
+  const aiCard = `${aiBlock}${aiLeads}`;
   return `${header(report, o, isCalendarMonth(report) ? "Monthly SEO Performance Report" : "SEO Performance Report", "Organic visibility, leads and business results from SEO")}
 ${kpis}
 <div class="row r-5-5">${card("", "Organic Traffic", "chart", "blue", traffic, { section: report.traffic })}${card("", "Keyword Rankings Overview", "trophy", "amber", rankOverview, { section: report.rankings })}</div>
 <div class="row r-5-5">${card("", "Top Google Keywords", "search", "blue", kwTable, { section: report.rankings })}${card("", "Period-on-Period Performance", "chart", "blue", momGroups)}</div>
 <div class="row r-5-5">${card("", "Backlinks & Referring Domains", "link", "blue", backlinks, { section: report.backlinks })}${card("", "Competitor Comparison", "users", "blue", competitors, { extra: " <small>(Keyword gaps)</small>", section: report.competitors })}</div>
-<div class="row r-5-5">${card("", "Google Business Profile", "shop", "blue", business, { section: report.business })}${card("", "AI Visibility", "bot", "blue", aiBlock, { extra: " <small>(Brand mentions)</small>", section: report.aiVisibility })}</div>
+<div class="row r-5-5">${card("", "Google Business Profile", "shop", "blue", business, { section: report.business })}${card("", "AI Visibility", "bot", "blue", aiCard, { extra: " <small>(Brand mentions)</small>", section: report.aiVisibility })}</div>
 <div class="row r-5-5">${card("done-card", "Completed SEO Work", "check", "green", list(report.work.completed.map((x) => x.title), "done"))}${card("next-card", "Recommendations", "target", "blue", list(report.recommendations, "next"), { extra: " <small>(Next 30 days)</small>" })}</div>
 ${footer(report, [report.traffic, report.rankings, report.backlinks, report.competitors, report.business, report.aiVisibility, report.attribution])}`;
 }

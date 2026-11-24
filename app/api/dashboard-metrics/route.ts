@@ -8,6 +8,7 @@ import { summarizeMetaAdsRows, summarizeMetaAdsTotals } from "@/lib/meta-ads-per
 import { getGoogleAdsCallStats, getGoogleAdsKeywordPerformance, getGoogleAdsLandingPages } from "@/lib/google-ads-direct";
 import { hasGoogleSearchConsoleConnection, listGoogleSearchConsoleProperties, readGoogleSearchConsoleRows } from "@/lib/google-search-console-direct";
 import { loadCachedMarketingData } from "@/lib/marketing-data-history";
+import { bingWebmasterKey, readBingStats } from "@/lib/bing-webmaster";
 import { hasGoogleAnalyticsDirectConnection, readGoogleAnalyticsReport } from "@/lib/google-analytics-direct";
 
 // Dashboard tiles: marketing results for one client (from the same cached reads as client reports),
@@ -116,6 +117,21 @@ export async function GET(request: Request) {
       return got.data.found ? { status: "ok" as const, rating: got.data.rating, total: got.data.total, url: `https://www.trustpilot.com/review/${domain}` } : { status: "not_found" as const, url: `https://www.trustpilot.com/review/${domain}` };
     } catch { return { status: "unavailable" as const }; }
   };
+  // Bing · Microsoft Edge: Bing Webmaster Tools (agency API key, cached 12h per site) + Bing-sourced CRM leads.
+  const bingFor = async (cid: string, period: { start: string; end: string }) => {
+    const client = (workspace.clients || []).find((c) => c.id === cid);
+    const website = String(client?.website || client?.wordpressSiteUrl || "");
+    const leadsRow = await db.prepare("SELECT COUNT(*) AS n FROM crm_opportunities WHERE owner_id=?1 AND client_id=?2 AND lower(source)='bing' AND created_at>=?3 AND created_at<=?4").bind(ownerId, cid, period.start, `${period.end}T23:59:59.999Z`).first<{ n: number }>().catch(() => null);
+    const leads = Number(leadsRow?.n || 0);
+    const key = await bingWebmasterKey(db as never, ownerId);
+    if (!key) return { bing: { connected: false, leads, clicks: null, impressions: null, ctr: null, position: null, queries: [] as Array<{ query: string; clicks: number; impressions: number; position: number | null }> }, bingNote: "Connect Bing Webmaster Tools in Settings → APIs" };
+    if (!website) return { bing: { connected: true, leads, clicks: null, impressions: null, ctr: null, position: null, queries: [] }, bingNote: "Add this client’s website to see Bing data" };
+    try {
+      const got = await loadCachedMarketingData({ db: db as never, ownerId, clientId: cid, service: "Bing", key: JSON.stringify({ report: "bing-wmt", website, a: period.start, b: period.end }), ttlMs: 12 * 3600_000 }, () => readBingStats(key, website, period.start, period.end));
+      const d = got.data;
+      return { bing: { connected: true, verified: d.verified, leads, clicks: d.verified ? d.clicks : null, impressions: d.verified ? d.impressions : null, ctr: d.ctr, position: d.position, queries: d.queries }, bingNote: d.note || "" };
+    } catch (e) { return { bing: { connected: true, leads, clicks: null, impressions: null, ctr: null, position: null, queries: [] }, bingNote: e instanceof Error ? e.message : "Bing data couldn’t be read." }; }
+  };
   const marketing = async () => {
     if (!clientId || !(admin || permissions.reports)) return null;
     const period = { start: clampStart, end: reqEnd };
@@ -139,9 +155,10 @@ export async function GET(request: Request) {
         visits: null, visitsNote: "Pick a client to see website visits", calls: null, profileClicks: null, businessNote: "Pick a client", leads: { value: leads, previous: null },
         google: null, rankNote: "Pick a client to see rankings", chatgpt: null, aiNote: "Pick a client", bing: null, bingNote: "Bing rank tracking isn’t set up yet" };
     }
-    const [seo, ads] = await Promise.all([
+    const [seo, ads, bingBlock] = await Promise.all([
       buildClientReport(db as never, workspace as never, clientId, "seo", period).catch(() => null),
       buildClientReport(db as never, workspace as never, clientId, "ads", period).catch(() => null),
+      bingFor(clientId, period).catch(() => ({ bing: null, bingNote: "Bing data couldn’t be read." })),
     ]);
     const ok = <T,>(section?: { status: string; data?: T; note?: string }) => section?.status === "ok" ? section.data || null : null;
     const why = (section?: { status: string; note?: string }) => section && section.status !== "ok" ? section.note || "Not connected" : "";
@@ -238,6 +255,8 @@ export async function GET(request: Request) {
       organic: { clicks: traffic && /click/i.test(traffic.metric) ? traffic.current : null, visits: traffic && !/click/i.test(traffic.metric) ? traffic.current : null, calls: biz?.calls ?? null, leads: channels ? Number(channels.seo || 0) : null },
       paid: { clicks: adsData ? adsData.current.clicks : null, calls: adCalls ? (adCalls.calls ?? null) : null, callConversions: adCalls?.callConversions ?? null, leads: channels ? Number(channels.google_ads || 0) : null, conversions: adsData ? adsData.current.conversions : null },
       otherLeads: channels ? Number(channels.other || 0) + Number(channels.unknown || 0) : null,
+      // ChatGPT / other AI answer engines (Perplexity, Copilot, Gemini, Claude) — shown in Marketing → Organic.
+      ai: { chatgpt: channels ? Number(channels.chatgpt || 0) : null, other: channels ? Number(channels.ai_search || 0) : null },
       notes: { organic: why(seo?.traffic) || (biz ? "" : why(seo?.business)), paid: accountId ? why(ads?.ads) : "No Google Ads account linked" },
     };
     return {
@@ -251,7 +270,7 @@ export async function GET(request: Request) {
       leads: leadsNow != null ? { value: leadsNow, previous: null } : null,
       google: positions.length ? { position: avg(positions), previous: avg(prevPositions), tracked: positions.length, top3: positions.filter((p) => p <= 3).length, keywords: (ranks?.keywords || []).map((k) => ({ keyword: k.keyword, position: k.position, previous: k.previousPosition, volume: k.volume })) } : null, rankNote: why(seo?.rankings) || (ranks && !positions.length ? "No ranking checks yet" : ""),
       chatgpt: chatgpt ? { share: chatgpt.share, previous: chatgpt.previousShare, prompts: chatgpt.prompts, mentioned: chatgpt.mentioned, questions: aiQuestions } : null, aiNote: why(seo?.aiVisibility),
-      bing: null, bingNote: "Bing rank tracking isn’t set up yet",
+      ...bingBlock,
     };
   };
   const appointments = async () => {

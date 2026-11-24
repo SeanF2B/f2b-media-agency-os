@@ -1,4 +1,4 @@
-export type MarketingSnapshotService = "Google Ads" | "Meta Ads" | "Search Console" | "GA4" | "Google Business Profile";
+export type MarketingSnapshotService = "Google Ads" | "Meta Ads" | "Search Console" | "GA4" | "Google Business Profile" | "Trustpilot" | "Bing";
 
 export type MarketingSnapshot = {
   service: MarketingSnapshotService;
