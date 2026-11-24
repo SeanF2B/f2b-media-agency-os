@@ -10,6 +10,9 @@
 // The helper only touches the floating preview and one temporary slot element.
 // It never changes the React-managed cards, and `end()` always removes the slot.
 
+// A column may scroll inside its own body ([data-scroll-body]) so its coloured header spans the full width.
+const scrollerOf = (column: HTMLElement): HTMLElement => column.querySelector<HTMLElement>(":scope > [data-scroll-body]") || column;
+
 export type CardDragFx = {
   move: (clientX: number, clientY: number, column?: HTMLElement | null) => void;
   /** Where the shadow slot currently sits: the column and the id of the card it is in front of (null = end of column). */
@@ -109,7 +112,7 @@ export function createCardDragFx(preview: HTMLElement, source: HTMLElement, grab
     const colRect = column.getBoundingClientRect();
     const tops = rects.map((rect) => rect.top), heights = rects.map((rect) => rect.height);
     layout = {
-      column, colScroll: column.scrollTop, colLeft: colRect.left, cards, tops, heights,
+      column, colScroll: scrollerOf(column).scrollTop, colLeft: colRect.left, cards, tops, heights,
       gap: cards.length > 1 ? Math.max(0, tops[1] - (tops[0] + heights[0])) : 10,
       left: rects[0] ? rects[0].left : colRect.left + 10, width: rects[0] ? rects[0].width : Math.max(120, colRect.width - 20), colTop: colRect.top,
       slotHeight: Math.max(48, preview.offsetHeight || source.offsetHeight),
@@ -126,10 +129,10 @@ export function createCardDragFx(preview: HTMLElement, source: HTMLElement, grab
   const followScroll = () => {
     if (!layout) return;
     const rect = layout.column.getBoundingClientRect();
-    const dy = (rect.top - layout.colTop) - (layout.column.scrollTop - layout.colScroll), dx = rect.left - layout.colLeft;
+    const dy = (rect.top - layout.colTop) - (scrollerOf(layout.column).scrollTop - layout.colScroll), dx = rect.left - layout.colLeft;
     if (!dy && !dx) return;
     layout.tops = layout.tops.map((top) => top + dy);
-    layout.colTop = rect.top; layout.colScroll = layout.column.scrollTop; layout.colLeft = rect.left; layout.left += dx;
+    layout.colTop = rect.top; layout.colScroll = scrollerOf(layout.column).scrollTop; layout.colLeft = rect.left; layout.left += dx;
     if (slot) slot.style.left = `${layout.left}px`;
     lastIndex = -1;
   };
@@ -177,10 +180,11 @@ export function createCardDragFx(preview: HTMLElement, source: HTMLElement, grab
     let moved = false;
     const column = lastColumn;
     // 1. The column under the pointer scrolls when you reach its top or bottom edge.
-    if (column && column.scrollHeight > column.clientHeight + 1) {
-      const rect = column.getBoundingClientRect();
+    const body = column ? scrollerOf(column) : null;
+    if (body && body.scrollHeight > body.clientHeight + 1) {
+      const rect = body.getBoundingClientRect();
       const step = edgeStep(lastY, rect.top, rect.bottom);
-      if (step) { column.scrollTop += step; moved = true; }
+      if (step) { body.scrollTop += step; moved = true; }
     }
     // 2. The page scrolls when you reach the top or bottom of the window.
     const pageStep = edgeStep(lastY, 0, window.innerHeight);

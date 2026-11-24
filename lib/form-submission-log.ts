@@ -57,7 +57,7 @@ export async function logFormSubmission(db: D1Database | undefined, entry: FormS
     const touch = entry.touch || {};
     const channel = classifyLeadChannel(touch);
     await db.prepare("INSERT OR IGNORE INTO form_submission_log (id, owner_id, client_id, source, form_key, form_name, page_url, page_path, name, email, phone, message, contact_id, created_at, channel, utm_source, utm_medium, utm_campaign, click_id, referrer) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)")
-      .bind(entry.id, entry.ownerId, entry.clientId || "", entry.source, cut(entry.formKey, 160), cut(entry.formName, 200), cut(entry.pageUrl, 500), pagePathFromUrl(entry.pageUrl || ""), cut(entry.name, 160), cut(entry.email, 200).toLowerCase(), cut(entry.phone, 60), cut(entry.message, 1000), cut(entry.contactId, 80), entry.createdAt, channel, cut(touch.utm_source, 120), cut(touch.utm_medium, 120), cut(touch.utm_campaign, 200), cut(touch.gclid || touch.gbraid || touch.wbraid, 300), cut(touch.referrer, 200))
+      .bind(entry.id, entry.ownerId, entry.clientId || "", entry.source, cut(entry.formKey, 160), cut(entry.formName, 200), cut(entry.pageUrl, 500), pagePathFromUrl(entry.pageUrl || ""), cut(entry.name, 160), cut(entry.email, 200).toLowerCase(), cut(entry.phone, 60), cut(entry.message, 1000), cut(entry.contactId, 80), entry.createdAt, channel, cut(touch.utm_source, 120), cut(touch.utm_medium, 120), cut(touch.utm_campaign, 200), cut(touch.gclid || touch.gbraid || touch.wbraid || touch.msclkid, 300), cut(touch.referrer, 200))
       .run();
   } catch (error) {
     console.error("Form submission log write failed", error instanceof Error ? error.message : "unknown error");

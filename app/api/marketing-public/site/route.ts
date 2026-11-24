@@ -6,7 +6,7 @@ import { renderPage, renderRaw } from "@/lib/site-content/site-render";
 import { leadToCrm } from "@/lib/conversations/core";
 import { consumeMarketingSubmissionRateLimit } from "@/lib/marketing-public-rate-limit";
 import { logFormSubmission } from "@/lib/form-submission-log";
-import { readSubmittedTouch } from "@/lib/lead-attribution";
+import { leadSourceLabel, readSubmittedTouch } from "@/lib/lead-attribution";
 import { formSettingsFor } from "@/lib/site-forms";
 import { emailBusiness, siteForClient } from "../../../../worker/site-lead";
 
@@ -74,7 +74,7 @@ async function siteFormLead(request: Request, c: string) {
   if (!acct) return ok(404);
   const ownerId = acct.owner_id;
   if (!(await consumeMarketingSubmissionRateLimit(db, ownerId, `site-lead:${c}`))) return ok(429);
-  const now = new Date().toISOString(), source = "Website form · Get in touch";
+  const now = new Date().toISOString(), source = leadSourceLabel(readSubmittedTouch((key) => String(form.get(key) || "")), "Website form · Get in touch");
   const parts = name.split(/\s+/), first = parts[0] || name, last = parts.slice(1).join(" ");
   const estimate = estimateFromAnswers(answers);
   const notes = [estimate ? `Website estimate: €${estimate.toLocaleString("en-IE")}` : "", answers, message && `Notes: ${message}`, page && `Page: ${page}`].filter(Boolean).join("\n").slice(0, 2000);
@@ -103,7 +103,8 @@ async function siteFormLead(request: Request, c: string) {
       const cfg = await formSettingsFor(db, ownerId, `site:${c}:${formSlug}`).catch(() => null);
       const answerRows = cleanAnswers.split("\n").map((row) => row.trim()).filter((row) => /[?:]\s*\S/.test(row) && !/^notes\b/i.test(row)).slice(0, 10).map((row) => { const at = row.search(/[?:]/); return [row.slice(0, at + 1).replace(/:$/, "").trim(), row.slice(at + 1).trim()] as [string, string]; });
       const t = (k: keyof typeof touch) => String(touch[k] || "");
-      const channel = t("gclid") || t("gbraid") || t("wbraid") || /cpc|ppc|paid/i.test(t("utm_medium")) ? "Google Ads" : /google|bing|duckduckgo/i.test(t("referrer")) ? "Google search" : t("utm_source") || (t("referrer") ? "Referral" : "Direct");
+      const label = leadSourceLabel(touch, "");
+      const channel = label || t("utm_source") || (t("referrer") ? "Referral" : "Direct");
       await emailBusiness(env as never, site, { ownerId, to: cfg?.notify?.length ? cfg.notify : site.notify, idempotencyKey: `site-form/${c}/${contactId}/${now}`, replyTo: email, mail: { kind: "quote", job: projectType || formName, answers: answerRows, urgency: "", property: "", town: projectLocation, details: message, name, phone, email, photos: [], channel, page: page || line("Booked from") || "", when: now } });
     }
   }

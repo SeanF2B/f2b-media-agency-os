@@ -9,6 +9,7 @@ import { detectMarketingSubmissionFileType, MARKETING_SUBMISSION_FILE_MAX_BYTES,
 import { consumeMarketingSubmissionRateLimit } from "@/lib/marketing-public-rate-limit";
 import { flattenMarketingSections, normalizeMarketingSections, renderMarketingFaqStructuredData, renderMarketingSectionsHtml } from "@/lib/marketing-sections";
 import { MARKETING_EDITABLE_TEXT_CSS, marketingFontStack, marketingResponsiveBlockCss, normalizeMarketingDesign } from "@/lib/marketing-design";
+import { leadSourceLabel } from "@/lib/lead-attribution";
 import { readMarketingAttribution, readSubmittedMarketingAttribution, renderMarketingAttributionFields } from "@/lib/marketing-attribution.js";
 import { logFormSubmission, summarizeFormAnswers } from "@/lib/form-submission-log";
 
@@ -161,7 +162,7 @@ async function page(asset: PublicAsset, result = "", requestedStep = 1, submissi
 }
 function jsonError(message: string, status: number) { return Response.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } }); }
 
-async function saveNativeCrmSubmission(asset: PublicAsset, fields: Field[], values: MarketingValues, submissionId: string, now: string, capture: unknown) {
+async function saveNativeCrmSubmission(asset: PublicAsset, fields: Field[], values: MarketingValues, submissionId: string, now: string, capture: unknown, leadSource = "form submission") {
   if (!env.DB) throw new Error("The private workspace database is unavailable.");
   // Every submission becomes a contact. Forms without an email or phone field
   // still create one, named from any name-like answer (or the form itself).
@@ -189,8 +190,8 @@ async function saveNativeCrmSubmission(asset: PublicAsset, fields: Field[], valu
     else {
       const existing = await env.DB.prepare("SELECT id FROM crm_opportunities WHERE owner_id=?1 AND source_submission_id=?2").bind(asset.owner_id, submissionId).first<{ id: string }>();
       const opportunityId = existing?.id || crypto.randomUUID();
-      await env.DB.prepare("INSERT INTO crm_opportunities (id, owner_id, pipeline_id, stage_id, contact_id, client_id, title, value, currency, assigned_to, source, source_submission_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'EUR', ?9, 'form submission', ?10, ?11, ?11) ON CONFLICT(id) DO UPDATE SET stage_id=excluded.stage_id, updated_at=excluded.updated_at WHERE crm_opportunities.owner_id=excluded.owner_id")
-        .bind(opportunityId, asset.owner_id, pipelineId, stageId, id, asset.client_id, String(config.title || asset.name).slice(0, 200), Math.max(0, Number(config.value) || 0), String(config.assignedTo || "") || null, submissionId, now).run();
+      await env.DB.prepare("INSERT INTO crm_opportunities (id, owner_id, pipeline_id, stage_id, contact_id, client_id, title, value, currency, assigned_to, source, source_submission_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'EUR', ?9, ?12, ?10, ?11, ?11) ON CONFLICT(id) DO UPDATE SET stage_id=excluded.stage_id, updated_at=excluded.updated_at WHERE crm_opportunities.owner_id=excluded.owner_id")
+        .bind(opportunityId, asset.owner_id, pipelineId, stageId, id, asset.client_id, String(config.title || asset.name).slice(0, 200), Math.max(0, Number(config.value) || 0), String(config.assignedTo || "") || null, submissionId, now, leadSource).run();
       result.opportunityId = opportunityId;
     }
   }
@@ -328,7 +329,7 @@ export async function POST(request: Request) {
       .bind(asset.owner_id, asset.id, now.slice(0, 10)).run();
   } catch { /* Analytics must never hide a successful submission. */ }
   try {
-    const crm = await saveNativeCrmSubmission(asset, data.fields || [], values, id, now, data.crmCapture);
+    const crm = await saveNativeCrmSubmission(asset, data.fields || [], values, id, now, data.crmCapture, leadSourceLabel({ gclid: attribution.gclid, gbraid: attribution.gbraid, wbraid: attribution.wbraid, msclkid: attribution.msclkid, utm_source: attribution.utm_source, utm_medium: attribution.utm_medium, utm_campaign: attribution.utm_campaign, referrer: attribution.f2b_ref }, "form submission"));
     complete = { ...complete, crm };
   } catch (error) {
     complete = { ...complete, crm: { status: "failed", detail: (error instanceof Error ? error.message : "Native CRM could not save this submission.").slice(0, 300) } };
@@ -338,7 +339,7 @@ export async function POST(request: Request) {
     const summary = summarizeFormAnswers(data.fields || [], values);
     const submittedPage = String(form.get("__f2b_page") || "").slice(0, 500);
     const pageUrl = /^https?:\/\//i.test(submittedPage) ? submittedPage : (request.headers.get("referer") || "");
-    await logFormSubmission(env.DB, { id, ownerId: asset.owner_id, clientId: asset.client_id, source: "os-form", formKey: `asset:${asset.id}`, formName: asset.name, pageUrl, ...summary, touch: { gclid: attribution.gclid, gbraid: attribution.gbraid, wbraid: attribution.wbraid, utm_source: attribution.utm_source, utm_medium: attribution.utm_medium, utm_campaign: attribution.utm_campaign, referrer: attribution.f2b_ref }, contactId: String((complete.crm as { contactId?: string } | undefined)?.contactId || ""), createdAt: now });
+    await logFormSubmission(env.DB, { id, ownerId: asset.owner_id, clientId: asset.client_id, source: "os-form", formKey: `asset:${asset.id}`, formName: asset.name, pageUrl, ...summary, touch: { gclid: attribution.gclid, gbraid: attribution.gbraid, wbraid: attribution.wbraid, msclkid: attribution.msclkid, utm_source: attribution.utm_source, utm_medium: attribution.utm_medium, utm_campaign: attribution.utm_campaign, referrer: attribution.f2b_ref }, contactId: String((complete.crm as { contactId?: string } | undefined)?.contactId || ""), createdAt: now });
   }
   try { await enqueueMarketingAutomations(env.DB, { ...asset, fields: (data.fields || []).map((field, index) => ({ id: String(field.id || `field-${index + 1}`), label: field.label, type: field.type })) }, { id, owner_id: asset.owner_id, asset_id: asset.id, kind: asset.kind, data: JSON.stringify(complete), created_at: now }); } catch (error) { console.error("Marketing automation enqueue failed", error); }
   const successUrl = new URL(`/api/marketing-public?slug=${encodeURIComponent(asset.slug)}&step=${requestedStep}&submitted=1`, request.url);

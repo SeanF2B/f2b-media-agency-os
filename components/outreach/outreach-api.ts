@@ -15,7 +15,7 @@ export type OutreachState = {
   connections: Array<{ provider: string; status: string; config: Record<string, any>; lastError: string; verifiedAt: string | null; fingerprint: string }>;
   range: { from: string; to: string; campaign: string };
   overview: { sent: number; positive: number; positiveRate: number | null; replies: number; qualified: number; meetings: number; activeCampaigns: number; activeMailboxes: number; warming: number; reviewQueue: number; health: number | null; issues: Array<{ level: "critical" | "warning"; text: string }> };
-  costs: { lines: Array<{ key: string; label: string; cents: number; source: string; complete: boolean; detail?: string }>; totalCents: number; complete: boolean; openRouterAccountMonthUsd: number | null; perMailboxCents: number | null };
+  costs: { lines: Array<{ key: string; label: string; cents: number; source: string; complete: boolean; detail?: string }>; totalCents: number; complete: boolean; openRouterAccountMonthUsd: number | null; perMailboxCents: number | null; fx?: { currency: string; rate: number; date: string } };
   mailboxes: Mailbox[]; domains: Domain[]; campaigns: Campaign[]; jobs: Job[];
   seeds: Array<{ id: string; provider: string; email: string; status: string; last_error: string }>;
   placementTests: Array<{ id: string; mailboxId: string; status: string; inboxRate: number | null; results: Array<{ seed: string; provider: string; placement: string }>; createdAt: string; completedAt: string | null }>;

@@ -7,6 +7,7 @@ import { lintEmail } from "@/lib/outreach/copy-engine.mjs";
 import { ago, LABELS, money, num, outreachAction, outreachGet, pct, type Campaign, type OutreachState, type Step, type Variant } from "./outreach-api";
 import { FlameMeter, HealthPill, InfrastructurePanel, PlaybookDrawer, SettingsDrawer } from "./outreach-infrastructure";
 import "./outreach.css";
+import { getDisplayCurrency } from "@/lib/display-currency";
 
 type Tab = "overview" | "campaigns" | "inbox" | "infrastructure";
 type LeadList = { id: string; name: string; count: number };
@@ -23,7 +24,7 @@ export function OutreachView({ clients = [], leadLists = [] }: { clients?: Array
   const [costs, setCosts] = useState(false);
 
   const load = useCallback(async (withCosts = costs) => {
-    try { setState(await outreachGet({ from: range.from, to: range.to, campaign: range.campaign, costs: withCosts ? "1" : "" })); setError(""); }
+    try { setState(await outreachGet({ from: range.from, to: range.to, campaign: range.campaign, costs: withCosts ? "1" : "", currency: getDisplayCurrency() })); setError(""); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Could not load Outreach."); }
   }, [range.from, range.to, range.campaign, costs]);
   useEffect(() => { void load(); }, [load]);
@@ -80,14 +81,18 @@ function OverviewTab({ state, range, setRange, showCosts, onShowCosts, onGo }: {
     { label: "Sending mailboxes", value: num(o.activeMailboxes), hint: `${o.warming} warming up`, go: "infrastructure" },
     { label: "Deliverability health", value: o.health === null ? "Not enough data" : `${o.health}/100`, tone: healthBand, go: "infrastructure" },
   ];
+  // Costs come in US dollars; shown in the account's currency at today's ECB rate when it differs.
+  const fx = state.costs.fx;
+  const cm = (cents: number | null | undefined) => cents == null ? "—" : fx ? money(Math.round(cents * fx.rate), fx.currency) : money(cents);
   return <div className="ox-stack">
     {o.issues.length > 0 && <div className="ox-issues" role="region" aria-label="Needs attention">{o.issues.slice(0, 6).map((issue, index) => <p key={index} className={issue.level}><b>{issue.level === "critical" ? "Critical" : "Warning"}</b> {issue.text}</p>)}</div>}
     <div className="ox-kpis">{cards.map((card, index) => <button key={card.label} type="button" className={`ox-kpi ${card.tone || ""}`} style={{ animationDelay: `${index * 40}ms` }} onClick={() => card.go && onGo(card.go)} disabled={!card.go}><span>{card.label}</span><strong>{card.value}</strong>{card.hint && <small>{card.hint}</small>}</button>)}</div>
     <div className="ox-panel ox-costs">
-      <header><div><h3>Monthly running cost</h3><p>Real figures only: your seat price, Cloudflare renewal prices and the AI cost OpenRouter reports.</p></div><strong>{money(state.costs.totalCents)}</strong></header>
-      <ul>{state.costs.lines.map((line) => <li key={line.key}><span>{line.label}<small>{line.source}{line.detail ? ` · ${line.detail}` : ""}{!line.complete ? " · some items unpriced" : ""}</small></span><b>{money(line.cents)}</b></li>)}</ul>
-      {state.costs.perMailboxCents !== null && <p className="ox-muted">≈ {money(state.costs.perMailboxCents)} per mailbox per month.</p>}
-      {!showCosts ? <button type="button" className="ox-link" onClick={onShowCosts}>Check OpenRouter account spend this month</button> : <p className="ox-muted">OpenRouter account spend this month (all features, not just Outreach): {state.costs.openRouterAccountMonthUsd === null ? "not reported by the key" : `$${state.costs.openRouterAccountMonthUsd.toFixed(2)}`}</p>}
+      <header><div><h3>Monthly running cost</h3><p>Real figures only: your seat price, Cloudflare renewal prices and the AI cost OpenRouter reports.</p></div><strong>{cm(state.costs.totalCents)}</strong></header>
+      <ul>{state.costs.lines.map((line) => <li key={line.key}><span>{line.label}<small>{line.source}{line.detail ? ` · ${line.detail}` : ""}{!line.complete ? " · some items unpriced" : ""}</small></span><b>{cm(line.cents)}</b></li>)}</ul>
+      {state.costs.perMailboxCents !== null && <p className="ox-muted">≈ {cm(state.costs.perMailboxCents)} per mailbox per month.</p>}
+      {fx && <p className="ox-muted">Converted from US dollars at the ECB rate{fx.date ? ` of ${fx.date}` : ""} (1 USD = {fx.rate.toFixed(4)} {fx.currency}).</p>}
+      {!showCosts ? <button type="button" className="ox-link" onClick={onShowCosts}>Check OpenRouter account spend this month</button> : <p className="ox-muted">OpenRouter account spend this month (all features, not just Outreach): {state.costs.openRouterAccountMonthUsd === null ? "not reported by the key" : cm(Math.round(state.costs.openRouterAccountMonthUsd * 100))}</p>}
     </div>
     {state.campaigns.length > 0 && <div className="ox-panel"><header><h3>Campaigns</h3></header><table className="ox-table"><thead><tr><th>Campaign</th><th>Status</th><th>Sent</th><th>Replies</th><th>Positive</th><th>Positive rate</th></tr></thead><tbody>{state.campaigns.map((campaign) => <tr key={campaign.id}><td>{campaign.name}</td><td><span className={`ox-status ${campaign.status}`}>{campaign.status}</span></td><td>{num(campaign.stats.sent)}</td><td>{num(campaign.stats.replies)}</td><td>{num(campaign.stats.positive)}</td><td>{pct(campaign.stats.sent ? campaign.stats.positive / campaign.stats.sent : null)}</td></tr>)}</tbody></table></div>}
   </div>;

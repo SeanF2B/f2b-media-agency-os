@@ -6,6 +6,7 @@
 // POST /internal/site-lead/photo  raw image  → R2 (site-leads/<client>/<id>.<ext>)               → { key }
 // GET  /api/site-lead-photo?key=  team-only (Access identity required) photo viewer for CRM notes / emails
 import { logFormSubmission } from "../lib/form-submission-log";
+import { leadSourceLabel } from "../lib/lead-attribution";
 import { logSystemEmail } from "../lib/email-log";
 import { estimateFor, formSettingsFor } from "../lib/site-forms";
 
@@ -184,9 +185,12 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
   const contactId = existing?.id || crypto.randomUUID();
   const oppId = crypto.randomUUID();
   const [first, ...rest] = name.split(/\s+/);
-  const source = kind === "contact" ? "Website contact form" : "Website quote form";
+  const formSource = kind === "contact" ? "Website contact form" : "Website quote form";
+  const leadTouch = { gclid: t("gclid"), gbraid: t("gbraid"), wbraid: t("wbraid"), msclkid: t("msclkid"), utm_source: t("utm_source"), utm_medium: t("utm_medium"), utm_campaign: t("utm_campaign"), referrer: t("referrer") };
+  // Source on the card = where the visitor came from (Google Ads, Microsoft Ads, ChatGPT, AI search, Google search, Bing), else the form.
+  const source = leadSourceLabel(leadTouch, formSource);
   const title = `${job}${town ? ` · ${town}` : ""} · ${name}`.slice(0, 200);
-  const channel = t("gclid") || t("gbraid") || t("wbraid") || /cpc|ppc|paid/i.test(t("utm_medium")) ? "Google Ads" : /google|bing|duckduckgo/i.test(t("referrer")) ? "Google search" : t("utm_source") ? titleCase(t("utm_source")) : t("referrer") ? "Referral" : "Direct";
+  const channel = source !== formSource ? source : t("utm_source") ? titleCase(t("utm_source")) : t("referrer") ? "Referral" : "Direct";
 
   // Neat, scannable note on the opportunity card (same order as the email).
   const lines = [
@@ -224,7 +228,7 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
   }
   await db.batch(stmts);
   await db.batch(tags.map((tag) => db.prepare("INSERT OR IGNORE INTO crm_contact_tags (owner_id, contact_id, tag, created_at) VALUES (?1,?2,?3,?4)").bind(owner, contactId, tag.slice(0, 60), now))).catch(() => undefined);
-  await logFormSubmission(db, { id: `site-${submissionId}`, ownerId: owner, clientId: site.clientId, source: "site-form", formKey: `site:${site.clientId}:${kind === "contact" ? "contact" : "quote"}`, formName: kind === "contact" ? "Contact form" : "Free quote form", pageUrl: page, name, email, phone, message: notes, contactId, touch: { gclid: t("gclid"), gbraid: t("gbraid"), wbraid: t("wbraid"), utm_source: t("utm_source"), utm_medium: t("utm_medium"), utm_campaign: t("utm_campaign"), referrer: t("referrer") }, createdAt: now });
+  await logFormSubmission(db, { id: `site-${submissionId}`, ownerId: owner, clientId: site.clientId, source: "site-form", formKey: `site:${site.clientId}:${kind === "contact" ? "contact" : "quote"}`, formName: kind === "contact" ? "Contact form" : "Free quote form", pageUrl: page, name, email, phone, message: notes, contactId, touch: { gclid: t("gclid"), gbraid: t("gbraid"), wbraid: t("wbraid"), msclkid: t("msclkid"), utm_source: t("utm_source"), utm_medium: t("utm_medium"), utm_campaign: t("utm_campaign"), referrer: t("referrer") }, createdAt: now });
 
   // Email the business. The lead is already saved, so an email failure never loses it.
   const emailStatus = b.skipEmail === true ? "not sent: the website already emailed this lead"

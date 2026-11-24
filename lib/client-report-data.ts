@@ -5,7 +5,7 @@
 //    attributed per contact to ONE channel (lib/lead-attribution) so SEO and Ads never double-count.
 //  - Rankings, backlinks, competitors and AI visibility come only from recorded checks.
 // Anything missing is returned as { status: "unavailable" | "not_connected", note } — never zero.
-import { classifyLeadChannel, type LeadChannel } from "./lead-attribution";
+import { classifyLeadChannel, EMPTY_CHANNEL_COUNTS, type LeadChannel } from "./lead-attribution";
 import { googleAds, searchConsole, summarizeGoogleAds, summarizeSearchConsole } from "./report-sources";
 import { loadCachedMarketingData } from "./marketing-data-history";
 import { hasGoogleAnalyticsDirectConnection, readGoogleAnalyticsReport } from "./google-analytics-direct";
@@ -88,7 +88,7 @@ async function crmAttribution(db: D1Database, ownerId: string, clientId: string,
     trend.push({ month, leads: inMonth.length, qualified: inMonth.filter((lead) => lead.opps.some(isQualified)).length, wonRevenue: inMonth.reduce((sum, lead) => sum + lead.opps.filter((opp) => opp.category === "won").reduce((total, opp) => total + n(opp.value), 0), 0) });
   }
   const periodLeads = all.filter((lead) => lead.at.slice(0, 10) >= current.start && lead.at.slice(0, 10) <= current.end);
-  const allChannels = { google_ads: 0, seo: 0, other: 0, unknown: 0 } as Record<LeadChannel, number>;
+  const allChannels = EMPTY_CHANNEL_COUNTS();
   for (const lead of periodLeads) allChannels[lead.channel]++;
   const qualifiedRule = qualifiedAt.size ? "Qualified = reached the Qualified stage or later (including Won; Lost excluded)." : "No pipeline stage named Qualified was found, so only Won deals count as qualified.";
   return ok({ channel, current: totals(current), previous: totals(previous), trend, allChannels, unknownShare: periodLeads.length ? allChannels.unknown / periodLeads.length : 0, qualifiedRule }, "Agency OS CRM (form submissions, contacts and pipeline)", new Date().toISOString());

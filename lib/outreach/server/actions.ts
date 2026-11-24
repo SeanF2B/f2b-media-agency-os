@@ -19,6 +19,7 @@ import { monthlyCosts } from "@/lib/outreach/costs.mjs";
 import { newPlacementToken, seedAuthorizeUrl } from "@/lib/outreach/placement.mjs";
 import { templateVariables } from "@/lib/outreach/personalise.mjs";
 import { aiText, openRouterMonthUsd } from "./ai";
+import { fxRate } from "@/lib/fx-rate";
 import { mailHost, verifyHost, type HostName } from "./hosts";
 import { checkDomainAuth, dohA, planAndApply, rollbackChange } from "./dns";
 import { audit, cloudflareAccountId, cloudflareToken, db, ensureOutreachSchema, getSettings, listConnections, nowIso, parseJson, purchasesEnabled, removeConnection, saveConnection, saveSettings, telegramConfig, todayUtc, uuid, type OutreachSettings } from "./store";
@@ -75,6 +76,9 @@ export async function loadState(ctx: Ctx, query: URLSearchParams) {
   const monthStart = `${day.slice(0, 7)}-01`;
   const aiUsage = (await database.prepare("SELECT feature, calls, tokens_in, tokens_out, cost_usd FROM outreach_ai_usage WHERE owner_id = ?1 AND day >= ?2").bind(ownerId, monthStart).all<Row>()).results || [];
   const costs = monthlyCosts({ mailboxes: mailboxes.map((mailbox) => ({ monthly_cost_cents: mailbox.monthly_cost_cents ?? null, status: mailbox.status })), domains: domains.map((domain) => ({ annual_cost_cents: domain.annual_cost_cents ?? null, protected: domain.protected })), aiUsage: aiUsage as never, openRouterMonthUsd: query.get("costs") === "1" ? await openRouterMonthUsd(ownerId) : null, workersPlanCents: settings.workersPlanCents, subscriptions: connections.some((item: Row) => item.provider === "instantly" && item.status === "ok") ? [{ key: "instantly", label: "Instantly (warm-up)", cents: settings.instantlyPlanCents, source: "Your Instantly plan price (Settings)" }] : [] });
+  // Show the running cost in the account's own currency (provider prices are in US dollars).
+  const wantCurrency = (query.get("currency") || "").toUpperCase();
+  if (/^[A-Z]{3}$/.test(wantCurrency) && wantCurrency !== "USD") { const fx = await fxRate("USD", wantCurrency); if (fx) (costs as Record<string, unknown>).fx = { currency: wantCurrency, rate: fx.rate, date: fx.date }; }
 
   const jobs = await Promise.all((jobRows.results || []).map(async (job) => {
     const jobSteps = (await database.prepare("SELECT step_key, position, status, attempts, message, next_attempt_at, result_json FROM outreach_job_steps WHERE job_id = ?1 ORDER BY position").bind(job.id).all<Row>()).results || [];

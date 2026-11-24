@@ -26,6 +26,7 @@ import { ConnectionDots } from "@/components/connection-dots";
 const BotTrainer = lazy(() => import("@/components/bot-trainer").then((m) => ({ default: m.BotTrainer })));
 const AiSwitches = lazy(() => import("@/components/ai-agent-panel").then((m) => ({ default: m.AiSwitches })));
 import { SourceIcon } from "@/components/source-icon";
+import { clientCurrency } from "@/lib/client-locale";
 import { CampaignPicker } from "@/components/campaign-picker";
 import { setFocusClient, useFocusClient } from "@/lib/focus-client";
 import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
@@ -6220,7 +6221,7 @@ function TeamView({ workspace, scopeClientId = "", scopeClientName = "", onOpenS
 function sampleOpportunitySummary(client: { id: string; name: string; currency?: string } | undefined, clients: Array<{ id: string; name: string; currency?: string }>, real: { stages?: Array<{ name: string; category: string }> } | null) {
   const name = client?.name || "";
   const tattoo = /tattoo|ink|poppy|piercing/i.test(name), roof = /roof/i.test(name);
-  const currency = client?.currency || "EUR";
+  const currency = clientCurrency(client);
   const open = (real?.stages || []).filter((x) => x.category === "open").map((x) => x.name);
   const stageNames = open.length >= 3 ? open.slice(0, 5) : ["New lead", "Contacted", "Qualified", "Proposal sent", "Appt booked"];
   const counts = [7, 5, 4, 3, 3], avg = tattoo ? 280 : roof ? 4200 : 1500;
@@ -6230,7 +6231,7 @@ function sampleOpportunitySummary(client: { id: string; name: string; currency?:
   const ids = client ? [client.id] : clients.slice(0, 6).map((c) => c.id);
   const recent = people.map(([contact, project], i) => { const st = stages[Math.min(i, stages.length - 2)]; return { id: `sample-opp-${i}`, title: project, contact, value: Math.round(avg * (0.6 + (i % 3) * 0.4)), currency, source: sources[i % sources.length], createdAt: new Date(Date.now() - (i * 26 + 3) * 3_600_000).toISOString(), clientId: ids[i % Math.max(1, ids.length)] || "", project, stage: st.name, category: "open" }; });
   const openCount = stages.filter((x) => x.category === "open").reduce((n, x) => n + x.count, 0), openValue = stages.filter((x) => x.category === "open").reduce((n, x) => n + x.value, 0);
-  const srcRows = [["Website form", 9, 3], ["Google Ads", 8, 2], ["Instagram", 5, 1], ["Google Business", 3, 0], ["Referral", 3, 0]] as const;
+  const srcRows = [["Website form", 9, 3], ["Google Ads", 8, 2], ["Google search", 6, 2], ["Instagram", 5, 1], ["ChatGPT", 4, 1], ["Bing", 2, 1], ["Google Business", 3, 0], ["Referral", 3, 0]] as const;
   return {
     open: [{ currency, count: openCount, value: openValue }], won: [{ currency, count: 6, value: avg * 6 }], stages, recent,
     sources: srcRows.map(([source, count, won]) => ({ source, count, value: Math.round(count * avg), won, wonValue: won * avg, open: count - won })),
