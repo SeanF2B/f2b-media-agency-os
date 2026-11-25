@@ -117,7 +117,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   };
 
   const desktop = (inner: string, cls = "") => `<div class="mac ${cls}"><div class="mac-screen">${inner}</div><div class="mac-chin"></div><div class="mac-neck"></div><div class="mac-foot"></div></div>`;
-  const phone = (inner: string, cls = "") => `<div class="phone ${cls}"><div class="phone-screen">${inner}</div><i class="notch"></i></div>`;
+  const phone = (inner: string, cls = "") => `<div class="phone ${cls}"><div class="phone-screen">${inner}</div><i class="notch"></i><span class="sbar" aria-hidden="true"><b>9:41</b><i></i></span></div>`;
   const swoosh = (pos: string) => `<svg class="swoosh ${pos}" viewBox="0 0 120 400" aria-hidden="true"><path d="M95 0 C 40 120, 90 260, 18 400" fill="none" stroke="${accent}" stroke-width="26" stroke-linecap="round"/></svg>`;
   const icon = (iconName: string) => {
     const paths: Record<string, string> = {
@@ -881,13 +881,15 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .crm-card b{font-size:1.25cqw}.crm-card i{font-style:normal;font-size:1.05cqw;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crm-card em{font-style:normal;font-size:1.15cqw;font-weight:800;color:#15803d}
 .bot-phone{position:relative;flex:none;width:230u}
 /* our real app (/f/demo) inside the device frames, scaled to fit */
-.osf{position:absolute;top:0;left:0;border:0;transform-origin:0 0;pointer-events:none;background:#f4f5f8}.osf-d{width:1440px;height:900px}.phone-screen{container-type:inline-size}
-.phone{container-type:inline-size}.phone>.notch{top:4.2cqw;width:29cqw;height:8.4cqw;border-radius:5cqw;z-index:5}
-.osf-m{width:390px;height:844px;top:13cqw}
+.osf{position:absolute;top:0;left:0;border:0;transform-origin:0 0;pointer-events:none;background:#f4f5f8}.osf-d{width:1440px;height:900px}/* Phone status bar: its own little container (never the phone itself — slide sizes use container units) */
+.osf-m{width:390px;height:844px;top:6%}
 .phone-screen:has(.osf-m),.phone-screen:has(.site-slot){background:#0b0d12}
-.phone-screen:has(.osf-m)::before,.phone-screen:has(.site-slot)::before{content:"9:41";position:absolute;top:4.6cqw;left:9cqw;color:#fff;font-weight:600;font-size:3.6cqw;line-height:1;z-index:4}
-.phone-screen:has(.osf-m)::after,.phone-screen:has(.site-slot)::after{content:"";position:absolute;top:4.9cqw;right:8cqw;width:6.2cqw;height:2.8cqw;border:.35cqw solid rgba(255,255,255,.9);border-radius:.8cqw;z-index:4;background:linear-gradient(90deg,#fff 0 72%,transparent 72%) content-box;padding:.3cqw;box-sizing:border-box}
-.phone-screen .site-slot{inset:13cqw 0 0 0!important}.phone-screen:has(.osf-m){background:#000}
+.phone .sbar{display:none}
+.phone:has(.osf-m) .sbar,.phone:has(.site-slot) .sbar{display:block;position:absolute;left:0;right:0;top:0;height:0;container-type:inline-size;z-index:4;pointer-events:none}
+.sbar b{position:absolute;top:6cqw;left:13cqw;color:#fff;font-weight:600;font-size:4cqw;line-height:1;font-style:normal}
+.sbar i{position:absolute;top:6.2cqw;right:12cqw;width:6.6cqw;height:3cqw;border:.4cqw solid rgba(255,255,255,.9);border-radius:.9cqw;box-sizing:border-box;padding:.35cqw;font-style:normal}.sbar i::after{content:"";display:block;height:100%;width:72%;background:#fff;border-radius:.3cqw}
+.phone>.notch{top:2%;width:28%;height:auto;aspect-ratio:3.4;border-radius:999px;z-index:5}
+.phone-screen .site-slot{inset:6% 0 0 0!important}.phone-screen:has(.osf-m){background:#000}
 
 .bot{height:100%;background:#f5f7fb;display:flex;flex-direction:column;gap:8u;padding:0 10u}
 .bot-top{display:flex;align-items:center;gap:8u;margin:0 -10u 4u;padding:48u 12u 10u;background:#fff;border-bottom:1px solid #e6e9ef}
