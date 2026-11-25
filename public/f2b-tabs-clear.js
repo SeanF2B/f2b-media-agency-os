@@ -10,17 +10,12 @@
       var el = els[i]; if (getComputedStyle(el).position !== "fixed") continue;
       var r = el.getBoundingClientRect(); if (r.height > 0 && r.top < top) top = r.top;
     }
-    // Phones with the section menu on (html.msm-on): the tab row is hidden, so float everything just above the bottom bar.
-    if (top === Infinity && root.classList.contains("msm-on") && els.length) {
-      var bar = document.querySelector(".tn-nav"), br = bar && bar.getBoundingClientRect();
-      if (br && br.height > 0 && br.top > window.innerHeight / 2) top = br.top;
-    }
     var v = top === Infinity ? "" : Math.round(window.innerHeight - top + 10) + "px";
     if (v === last) return; last = v;
     if (v) root.style.setProperty("--tabs-clear", v); else root.style.removeProperty("--tabs-clear");
   }
   function queue() { if (!queued) { queued = true; requestAnimationFrame(measure); } }
   window.addEventListener("resize", queue); window.addEventListener("orientationchange", queue);
-  function start() { queue(); new MutationObserver(queue).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] }); new MutationObserver(queue).observe(root, { attributes: true, attributeFilter: ["class"] }); }
+  function start() { queue(); new MutationObserver(queue).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] }); }
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
 })();
