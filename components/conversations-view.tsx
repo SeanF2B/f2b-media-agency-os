@@ -95,6 +95,9 @@ export function ConversationsView({ scopeClientId, clients, staff = [], currentS
   // "＋ New conversation" in the Leads header: start a WhatsApp chat, or set WhatsApp up first if there's no number yet.
   const waCountRef = useRef(0); waCountRef.current = waNumbers.length;
   useEffect(() => { const start = () => { if (waCountRef.current > 0) setNewChat(true); else { setNotice("Set up WhatsApp to start new conversations."); setWaSetupOpen(true); } }; window.addEventListener("f2b-new-conversation", start); return () => window.removeEventListener("f2b-new-conversation", start); }, []);
+  // Phones: the bottom dock's search box (crm-view) filters the inbox by name, number or last message.
+  const [convQuery, setConvQuery] = useState("");
+  useEffect(() => { const on = (event: Event) => setConvQuery(String((event as CustomEvent).detail || "")); window.addEventListener("f2b-conv-search", on); return () => window.removeEventListener("f2b-conv-search", on); }, []);
   useEffect(() => { const open = () => setSettingsOpen(true); window.addEventListener("f2b-open-conv-settings", open); return () => window.removeEventListener("f2b-open-conv-settings", open); }, []);
   const [booking, setBooking] = useState<null | { name: string; phone: string; email: string; images: string[]; notes: string }>(null);
   const [zoom, setZoom] = useState("");
@@ -107,7 +110,7 @@ export function ConversationsView({ scopeClientId, clients, staff = [], currentS
   const gridRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Fit to the space above the bottom tab bar (on phones the nav floats at the bottom), so the reply box is always visible.
-    const fit = () => { const el = gridRef.current; if (!el) return; const vh = window.visualViewport?.height || window.innerHeight; const top = el.getBoundingClientRect().top; const bars = [...document.querySelectorAll<HTMLElement>(".tn-nav, .f2b-mobile-tabs, .tn-mobile-footer, .crm-tabs, .ai-task-tabs, .ops-tabs")].map((b) => b.getBoundingClientRect()).filter((r) => r.height > 0 && r.top > vh / 2 && r.top < vh); const bottom = bars.length ? Math.min(...bars.map((r) => r.top)) - 8 : vh - 12; const h = Math.max(260, Math.round(bottom - top)); el.style.setProperty("--cv-fit-h", `${h}px`); el.style.height = `${h}px`; const root = document.documentElement; root.style.setProperty("--cv-bottom", `${Math.max(8, Math.round(vh - bottom))}px`); const bar = document.querySelector<HTMLElement>(".tn-bar"); const br = bar?.getBoundingClientRect(); if (br && br.height > 0 && br.top < vh / 2) root.style.setProperty("--cv-top", `${Math.round(br.bottom)}px`); };
+    const fit = () => { const el = gridRef.current; if (!el) return; const vh = window.visualViewport?.height || window.innerHeight; const top = el.getBoundingClientRect().top; const bars = [...document.querySelectorAll<HTMLElement>(".tn-nav, .f2b-mobile-tabs, .tn-mobile-footer, .crm-tabs, .ai-task-tabs, .ops-tabs, .books-dock.is-docked")].map((b) => b.getBoundingClientRect()).filter((r) => r.height > 0 && r.top > vh / 2 && r.top < vh); const bottom = bars.length ? Math.min(...bars.map((r) => r.top)) - 8 : vh - 12; const h = Math.max(260, Math.round(bottom - top)); el.style.setProperty("--cv-fit-h", `${h}px`); el.style.height = `${h}px`; const root = document.documentElement; root.style.setProperty("--cv-bottom", `${Math.max(8, Math.round(vh - bottom))}px`); const bar = document.querySelector<HTMLElement>(".tn-bar"); const br = bar?.getBoundingClientRect(); if (br && br.height > 0 && br.top < vh / 2) root.style.setProperty("--cv-top", `${Math.round(br.bottom)}px`); };
     fit(); const t = window.setTimeout(fit, 300);
     window.addEventListener("resize", fit); window.visualViewport?.addEventListener("resize", fit);
     return () => { window.clearTimeout(t); window.removeEventListener("resize", fit); window.visualViewport?.removeEventListener("resize", fit); };
@@ -266,7 +269,8 @@ export function ConversationsView({ scopeClientId, clients, staff = [], currentS
 
   const byStatus = filter === "approvals" ? allThreads.filter((t) => approvalIds.has(t.id)) : channelFilter === "email" ? allThreads.filter((t) => t.channel === "email") : allThreads.filter((t) => filter === "notifications" ? t.channel === "email" : filter === "all" ? t.status !== "closed" && t.channel !== "email" : filter === "unread" ? t.unread > 0 : t.status === "handoff");
   const me = currentStaffId;
-  const shown = byStatus.filter((t) => (channelFilter === "all" || t.channel === channelFilter) && (staffFilter === "all" || (staffFilter === "unassigned" ? !t.assigned_to : staffFilter === "me" ? t.assigned_to === me : t.assigned_to === staffFilter)));
+  const cq = convQuery.trim().toLowerCase();
+  const shown = byStatus.filter((t) => (!cq || `${t.contact_name} ${t.contact} ${t.last_preview}`.toLowerCase().includes(cq)) && (channelFilter === "all" || t.channel === channelFilter) && (staffFilter === "all" || (staffFilter === "unassigned" ? !t.assigned_to : staffFilter === "me" ? t.assigned_to === me : t.assigned_to === staffFilter)));
   const channelCount = (key: string) => key === "email" ? allThreads.filter((t) => t.channel === "email" && t.unread > 0).length : byStatus.filter((t) => t.channel === key).length;
   const presentChannels = CHANNELS.filter((c) => allThreads.some((t) => t.channel === c.key) || c.key === "whatsapp" || c.key === "instagram" || c.key === "messenger" || c.key === "email");
   const notes = allThreads.filter((t) => t.channel === "email").length;
