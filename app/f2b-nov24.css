@@ -587,7 +587,14 @@ html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"],
   html body .app-shell .msm-row .msm-icon { position: relative; display: inline-grid; place-items: center; min-height: 20px; }
   html body .app-shell .msm-row .msm-icon svg { width: 20px; height: 20px; color: currentColor; }
   html body .app-shell .msm-row .msm-icon b { font-size: 16px; }
-  html body .app-shell .msm-row .msm-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html body .app-shell .msm-row .msm-label { display: block !important; max-width: 100% !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; }
+  /* Every pop-up on phones: neat card, fields never wider than the card, one ✕ pinned top-right (components/mobile-modal-close.tsx) */
+  html body :is(.modal, .crm-modal, .app-dialog).mmc-has-x { position: relative; }
+  html body .mmc-has-x > .mmc-x { position: sticky; top: 0; float: right; z-index: 5; width: 38px; height: 38px; margin: -6px -6px 4px 8px; border: 0; border-radius: 999px; background: rgba(127,138,160,.16); color: #1d2733; display: grid; place-items: center; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html body .mmc-has-x > .mmc-x:active { transform: scale(.94); }
+  html body .dark-mode .mmc-has-x > .mmc-x, html body.f2b-dark .mmc-has-x > .mmc-x { background: rgba(255,255,255,.12); color: #eef2f5; }
+  html body :is(.modal, .crm-modal, .app-dialog) :is(input, select, textarea) { max-width: 100% !important; box-sizing: border-box !important; min-width: 0 !important; }
+  html body :is(.modal, .crm-modal, .app-dialog) input[type="date"], html body :is(.modal, .crm-modal, .app-dialog) input[type="time"], html body :is(.modal, .crm-modal, .app-dialog) input[type="datetime-local"] { width: 100% !important; -webkit-appearance: none; appearance: none; display: block; }
   html body .app-shell .msm-row .msm-count { position: absolute; top: -7px; right: -13px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 10px; font-weight: 800; display: inline-grid; place-items: center; }
   html body .app-shell.dark-mode .msm-row { background: rgba(30,32,38,.97); border-color: rgba(255,255,255,.12); }
   html body .app-shell.dark-mode .msm-row > button:not(.on) { color: #e9eef3; }

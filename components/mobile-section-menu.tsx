@@ -99,6 +99,23 @@ export function MobileSectionMenu() {
       setWheel(null);
       openFor(item, document.querySelector<HTMLElement>(TABS_SEL), wasActive);
     };
+    // The row's own buttons and the scrim are handled natively (capture phase), and the page's tab is looked up
+    // again at tap time — a page can re-render its tab row while the pop-up is open, leaving a stale button.
+    const onRow = (event: MouseEvent) => {
+      const t = event.target as HTMLElement | null;
+      if (!t || !wheelRef.current) return;
+      if (t.closest(".msm-scrim")) { event.preventDefault(); event.stopPropagation(); setWheel(null); return; }
+      const btn = t.closest<HTMLElement>(".msm-row button[data-label]");
+      if (!btn) return;
+      event.preventDefault(); event.stopPropagation();
+      const label = btn.dataset.label || "";
+      const index = Number(btn.dataset.i || -1);
+      setWheel(null);
+      const fresh = readTabs(document.querySelector<HTMLElement>(TABS_SEL));
+      const target = fresh.find((entry) => entry.label === label) || fresh[index];
+      if (target) window.setTimeout(() => target.el.click(), 0);
+    };
+    document.addEventListener("click", onRow, true);
     // Tasks filters sheet (opened from the bottom dock's Filters icon): a tap outside it closes it.
     const onOutside = (event: MouseEvent) => {
       if (!document.body.classList.contains("tasks-filters-open")) return;
@@ -109,7 +126,7 @@ export function MobileSectionMenu() {
     const onContext = (event: Event) => { if ((event.target as HTMLElement | null)?.closest(ITEM_SEL)) event.preventDefault(); };
     document.addEventListener("click", onClick, true);
     document.addEventListener("contextmenu", onContext, true);
-    return () => { document.removeEventListener("click", onClick, true); document.removeEventListener("click", onOutside, true); document.removeEventListener("contextmenu", onContext, true); };
+    return () => { document.removeEventListener("click", onClick, true); document.removeEventListener("click", onRow, true); document.removeEventListener("click", onOutside, true); document.removeEventListener("contextmenu", onContext, true); };
   }, [phone, openFor]);
 
   useEffect(() => {
@@ -125,10 +142,9 @@ export function MobileSectionMenu() {
   if (!phone || !wheel) return null;
   const host = document.querySelector(".app-shell") || document.body;
   return createPortal(<>
-    <button type="button" className="msm-scrim" aria-label="Close sections" onClick={() => setWheel(null)} />
+    <button type="button" className="msm-scrim" aria-label="Close sections" />
     <div className="msm-row" role="menu" aria-label="Sections" style={{ bottom: wheel.bottom } as CSSProperties}>
-      {wheel.entries.map((entry, i) => <button key={entry.key} type="button" role="menuitemradio" aria-checked={entry.selected} className={entry.selected ? "on" : ""} style={{ "--d": `${i * 35}ms` } as CSSProperties}
-        onClick={() => { setWheel(null); entry.el.click(); }}>
+      {wheel.entries.map((entry, i) => <button key={entry.key} type="button" role="menuitemradio" aria-checked={entry.selected} className={entry.selected ? "on" : ""} style={{ "--d": `${i * 35}ms` } as CSSProperties} data-label={entry.label} data-i={i}>
         <span className="msm-icon" aria-hidden="true">{entry.icon ? <span dangerouslySetInnerHTML={{ __html: entry.icon }} /> : <b>{entry.label.slice(0, 1)}</b>}{entry.count && <span className="msm-count">{entry.count}</span>}</span>
         <span className="msm-label">{entry.label}</span>
       </button>)}
