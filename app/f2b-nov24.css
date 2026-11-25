@@ -573,7 +573,7 @@ html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"],
   /* No text-selection / callout on long-press */
   html.msm-on body .app-shell .tn-nav .tn-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 
-  html body .app-shell .msm-scrim { position: fixed; inset: 0; z-index: 1600; border: 0; padding: 0; background: rgba(12,16,24,.30); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: msm-fade .16s ease-out; }
+  html body .app-shell .msm-scrim { position: fixed; inset: 0; z-index: 1600; border: 0; padding: 0; background: rgba(12,16,24,.34); animation: msm-fade .16s ease-out; } /* no blur: iPhone leaves unpainted blocks behind after a blurred overlay closes */
   /* While the row is open the AI bot and its toasts step aside */
   html.msm-open body .ai-chat-dock:not(#_a):not(#_b):not(#_c) { display: none !important; }
   /* Straight row of sections, just above the bottom bar */

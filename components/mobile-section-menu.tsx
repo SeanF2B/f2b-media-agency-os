@@ -38,6 +38,15 @@ function report(data: Record<string, unknown>) {
   try { const body = JSON.stringify({ kind: "msm", ...data }); if (!navigator.sendBeacon?.("/api/tap-probe", new Blob([body], { type: "text/plain" }))) void fetch("/api/tap-probe", { method: "POST", body, keepalive: true }); } catch { /* ignore */ }
 }
 
+// iPhone sometimes leaves part of a page unpainted (a blank block) after an overlay closes or the page changes.
+// Nudging the page onto a new layer for two frames makes WebKit repaint it.
+function repaint() {
+  const el = document.querySelector<HTMLElement>(".page-content");
+  if (!el) return;
+  el.style.transform = "translateZ(0)";
+  requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transform = ""; }));
+}
+
 type Entry = { key: string; label: string; count: string; icon: string; selected: boolean; el: HTMLElement };
 type Wheel = { entries: Entry[]; bottom: number };
 
@@ -110,6 +119,7 @@ export function MobileSectionMenu() {
       if (wasActive && readTabs(currentRow()).length > 1) { event.preventDefault(); event.stopPropagation(); }
       setWheel(null);
       openFor(item, currentRow(), wasActive);
+      [250, 800, 1600].forEach((ms) => window.setTimeout(repaint, ms));
     };
     // The row's own buttons and the scrim are handled natively (capture phase), and the page's tab is looked up
     // again at tap time — a page can re-render its tab row while the pop-up is open, leaving a stale button.
@@ -149,7 +159,7 @@ export function MobileSectionMenu() {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
     window.addEventListener("keydown", onKey);
     window.addEventListener("resize", close);
-    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("resize", close); document.documentElement.classList.remove("msm-open"); };
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("resize", close); document.documentElement.classList.remove("msm-open"); [60, 400].forEach((ms) => window.setTimeout(repaint, ms)); };
   }, [wheel]);
 
   if (!phone || !wheel) return null;
