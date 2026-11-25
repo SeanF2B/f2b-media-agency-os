@@ -535,3 +535,15 @@ html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"],
   html body .app-shell .main-area .crm-workspace > :not(.crm-tabs):not(.crm-heading),
   html body :is(.crm-modal, .modal, .app-dialog, .ai-chat-panel, .ai-chat-toast, .cp-menu-float) { animation: none !important; opacity: 1; }
 }
+
+/* Phones (25 Nov): every page's floating action button (＋ Book, ＋ New task, ＋ New project…) has the SAME shape as the
+   Leads dock (＋ New opportunity): a full-width rounded-rect button in a white frame, left of the AI bot. CSS only. */
+@media (max-width: 860px) {
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d) :is(.page-heading > :last-child:not(:first-child) .primary-button:first-of-type, .page-heading > .primary-button:last-child, .crm-heading .crm-actions .primary-button:first-of-type, .sch .iv-head .iv-head-actions .primary-button) {
+    bottom: calc(var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 72px)) + 6px) !important;
+    left: 14px !important; right: 82px !important; width: auto !important; max-width: none !important; height: 44px !important; min-height: 44px !important; padding: 0 12px !important;
+    border-radius: 12px !important; font-size: 14px !important; font-weight: 800 !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 6px !important;
+    box-shadow: 0 0 0 6px rgba(255,255,255,.94), 0 8px 24px 6px rgba(30,40,70,.16) !important;
+  }
+  html body .app-shell.dark-mode:not(#_a):not(#_b):not(#_c):not(#_d) :is(.page-heading > :last-child:not(:first-child) .primary-button:first-of-type, .page-heading > .primary-button:last-child, .crm-heading .crm-actions .primary-button:first-of-type, .sch .iv-head .iv-head-actions .primary-button) { box-shadow: 0 0 0 6px rgba(30,32,38,.94), 0 8px 24px 6px rgba(0,0,0,.3) !important; }
+}
