@@ -80,7 +80,7 @@ export function TaskTable({ onQuickAdd, tasks, clients, staff, statuses, onStatu
   // bottom bar; Filters opens the page's filter row as a bottom sheet.
   useEffect(() => {
     // Tap outside the filter sheet closes it; leaving the page closes it too.
-    const close = (e: MouseEvent) => { const t = e.target as HTMLElement | null; if (document.body.classList.contains("tasks-filters-open") && t && !t.closest(".pipeline-toolbar-filters") && !t.closest(".tasks-mobile-dock")) document.body.classList.remove("tasks-filters-open"); };
+    const close = (e: MouseEvent) => { const t = e.target as HTMLElement | null; if (document.body.classList.contains("tasks-filters-open") && t && !t.closest(".pipeline-toolbar-filters") && !t.closest(".tasks-mobile-dock") && !t.closest(".task-mdock")) document.body.classList.remove("tasks-filters-open"); };
     document.addEventListener("click", close, true);
     return () => { document.removeEventListener("click", close, true); document.body.classList.remove("tasks-filters-open"); };
   }, []);
