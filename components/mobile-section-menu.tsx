@@ -27,6 +27,17 @@ const FALLBACK_ICONS: Array<[RegExp, string]> = [
 ];
 const iconFor = (label: string) => FALLBACK_ICONS.find(([re]) => re.test(label))?.[1] || svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/>');
 
+// The page's own tab row is hidden (display:none), so pick the one whose parent is actually on screen —
+// other screens can keep a copy mounted out of view.
+function currentRow(): HTMLElement | null {
+  const rows = [...document.querySelectorAll<HTMLElement>(TABS_SEL)];
+  return rows.find((row) => (row.parentElement?.getClientRects().length || 0) > 0) || rows[0] || null;
+}
+// Small report for debugging phone taps on the pop-up (same endpoint as the tap probe).
+function report(data: Record<string, unknown>) {
+  try { const body = JSON.stringify({ kind: "msm", ...data }); if (!navigator.sendBeacon?.("/api/tap-probe", new Blob([body], { type: "text/plain" }))) void fetch("/api/tap-probe", { method: "POST", body, keepalive: true }); } catch { /* ignore */ }
+}
+
 type Entry = { key: string; label: string; count: string; icon: string; selected: boolean; el: HTMLElement };
 type Wheel = { entries: Entry[]; bottom: number };
 
@@ -72,7 +83,7 @@ export function MobileSectionMenu() {
     const started = performance.now();
     const attempt = () => {
       if (id !== attemptId.current) return;
-      const row = document.querySelector<HTMLElement>(TABS_SEL);
+      const row = currentRow();
       const fresh = row && (wasActive || row !== previousRow) && item.classList.contains("active");
       const entries = fresh ? readTabs(row) : [];
       if (entries.length > 1) {
@@ -95,9 +106,10 @@ export function MobileSectionMenu() {
       const wasActive = item.classList.contains("active");
       // Tapping the page you're on while its row is open closes it.
       if (wasActive && wheelRef.current) { event.preventDefault(); event.stopPropagation(); setWheel(null); attemptId.current++; return; }
-      if (wasActive) { event.preventDefault(); event.stopPropagation(); }
+      // Only the page you're on AND that has sections opens the row instead of its normal tap.
+      if (wasActive && readTabs(currentRow()).length > 1) { event.preventDefault(); event.stopPropagation(); }
       setWheel(null);
-      openFor(item, document.querySelector<HTMLElement>(TABS_SEL), wasActive);
+      openFor(item, currentRow(), wasActive);
     };
     // The row's own buttons and the scrim are handled natively (capture phase), and the page's tab is looked up
     // again at tap time — a page can re-render its tab row while the pop-up is open, leaving a stale button.
@@ -111,9 +123,10 @@ export function MobileSectionMenu() {
       const label = btn.dataset.label || "";
       const index = Number(btn.dataset.i || -1);
       setWheel(null);
-      const fresh = readTabs(document.querySelector<HTMLElement>(TABS_SEL));
+      const fresh = readTabs(currentRow());
       const target = fresh.find((entry) => entry.label === label) || fresh[index];
-      if (target) window.setTimeout(() => target.el.click(), 0);
+      if (target) target.el.click();
+      window.setTimeout(() => { const now = readTabs(currentRow()); report({ label, found: Boolean(target), connected: Boolean(target?.el.isConnected), labels: fresh.map((e) => e.label), selectedAfter: now.find((e) => e.selected)?.label || "" }); }, 400);
     };
     document.addEventListener("click", onRow, true);
     // Tasks filters sheet (opened from the bottom dock's Filters icon): a tap outside it closes it.
