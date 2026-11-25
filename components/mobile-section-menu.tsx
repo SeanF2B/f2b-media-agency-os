@@ -10,6 +10,8 @@ import { createPortal } from "react-dom";
 
 const TABS_SEL = ".page-content .crm-tabs, .page-content .ai-task-tabs, .page-content .ops-tabs, .page-content .content-page .cv-seg";
 const ITEM_SEL = ".tn-nav .tn-item";
+// 25 Nov: the pop-up row froze taps on iPhone — off until it can be tested on a real device. Tabs stay above the bar.
+const ROW_ENABLED = false;
 
 // Tabs that don't carry their own icon get one by name, so every pop-up button has an icon.
 const svg = (d: string) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -82,7 +84,7 @@ export function MobileSectionMenu() {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle("msm-on", phone);
+    root.classList.toggle("msm-on", phone && ROW_ENABLED);
     return () => root.classList.remove("msm-on");
   }, [phone]);
 
@@ -147,7 +149,7 @@ export function MobileSectionMenu() {
     };
     document.addEventListener("click", onOutside, true);
     const onContext = (event: Event) => { if ((event.target as HTMLElement | null)?.closest(ITEM_SEL)) event.preventDefault(); };
-    document.addEventListener("click", onClick, true);
+    if (ROW_ENABLED) document.addEventListener("click", onClick, true);
     document.addEventListener("contextmenu", onContext, true);
     return () => { document.removeEventListener("click", onClick, true); document.removeEventListener("click", onRow, true); document.removeEventListener("click", onOutside, true); document.removeEventListener("contextmenu", onContext, true); };
   }, [phone, openFor]);
@@ -162,7 +164,7 @@ export function MobileSectionMenu() {
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("resize", close); document.documentElement.classList.remove("msm-open"); [60, 400].forEach((ms) => window.setTimeout(repaint, ms)); };
   }, [wheel]);
 
-  if (!phone || !wheel) return null;
+  if (!ROW_ENABLED || !phone || !wheel) return null;
   const host = document.querySelector(".app-shell") || document.body;
   return createPortal(<>
     <button type="button" className="msm-scrim" aria-label="Close sections" />
