@@ -603,3 +603,21 @@ html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"],
 @keyframes msm-pop { from { opacity: .2; transform: translateY(10px) scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes msm-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { html body .app-shell :is(.msm-row, .msm-row > button, .msm-scrim) { animation: none !important; } }
+
+/* Phones (25 Nov): Calendar + Bookings — filters, Day/Week/Month and Upcoming/Past/Cancelled live in the bottom dock */
+@media (max-width: 860px) {
+  html body .app-shell:not(#_a):not(#_b):not(#_c) .sch.is-phone:is(.t-calendar, .t-appointments) :is(.sch-filters, .sch-m-views) { display: none !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c) .sch.is-phone.t-appointments > .iv-card > .iv-filters { display: none !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c) .sch.is-phone:is(.t-calendar, .t-appointments) .iv-head .iv-head-actions .primary-button { display: none !important; }
+  html body .app-shell .crm-mdock .crm-mdock-icon.on { background: var(--brand-primary, #1f6feb); color: #fff; }
+  html body .app-shell .crm-mdock .sch-mdock-view { font: inherit; font-size: 14px; font-weight: 800; }
+  html body .app-shell .sch-mfilter-scrim { position: fixed; inset: 0; z-index: 1600; border: 0; padding: 0; background: rgba(12,16,24,.28); }
+  html body .app-shell .sch-mfilter-sheet { position: fixed; left: 8px; right: 8px; z-index: 1610; bottom: calc(var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 72px)) + 66px);
+    display: grid; gap: 10px; padding: 14px; border-radius: 20px; background: #fff; color: #18232c; box-shadow: 0 14px 40px rgba(20,28,48,.28); }
+  html body .app-shell .sch-mfilter-sheet > b { font-size: 16px; font-weight: 800; }
+  html body .app-shell .sch-mfilter-sheet .sch-select { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 12px; border: 1px solid #d8e0e6; border-radius: 12px; }
+  html body .app-shell .sch-mfilter-sheet .sch-select select { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font: inherit; font-size: 16px; color: inherit; }
+  html body .app-shell .sch-mfilter-sheet .primary-button { height: 44px; border-radius: 12px; }
+  html body .app-shell.dark-mode .sch-mfilter-sheet { background: #1d242b; color: #eef2f5; }
+  html body .app-shell.dark-mode .sch-mfilter-sheet .sch-select { border-color: #3c4850; }
+}

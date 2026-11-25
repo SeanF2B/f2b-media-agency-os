@@ -5,6 +5,7 @@ import { isTradeBusiness } from "@/lib/trade-wording";
 import { useSampleData } from "@/hooks/use-sample-data";
 import { appAlert, appConfirm, appPrompt } from "./app-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ImagePlus, Sparkles, CalendarDays, ChevronLeft, ChevronRight, Clock, Copy, Link2, MapPin, Plus, RefreshCw, Settings2, Trash2, UserRound, Users, Video, Phone, Building2, LayoutDashboard, ClipboardList, CalendarRange, CalendarClock, History, CircleX, ChevronDown, ChevronUp, Share2, Code2, MousePointerClick, Layers, Tag } from "lucide-react";
 import { useAppointmentUpdates } from "@/components/appointment-updates";
 import { pendingView, readViewCache, writeViewCache } from "@/lib/view-cache";
@@ -123,6 +124,7 @@ export function SchedulingView({ scopeClientId, onAddStaff, onEditStaff, content
   const [editAvail, setEditAvail] = useState<Staff | null>(null);
   const [editProfile, setEditProfile] = useState<Staff | null>(null);
   const [listMode, setListMode] = useState<"upcoming" | "past" | "cancelled">("upcoming");
+  const [mFilters, setMFilters] = useState(false); // phones: Everyone / All calendars open from the dock's filter icon
   const dragRef = useRef<{ id: string; grabMin: number } | null>(null);
   const [sel, setSel] = useState<{ day: string; a: number; b: number; moved: boolean } | null>(null); // drag on empty time to create
   const [dropHint, setDropHint] = useState<{ day: string; min: number } | null>(null);
@@ -342,6 +344,23 @@ export function SchedulingView({ scopeClientId, onAddStaff, onEditStaff, content
         </div></div>)}
       {!data.calendars.length && <div className="iv-card sch-empty"><CalendarDays size={28} /><b>No booking calendars yet</b><p className="iv-small">Create one for each service (e.g. “Roof survey”) or consultation. Each gets its own booking link and website widget.</p>{data.canManage && <button type="button" className="primary-button" onClick={() => setEditCal(blankCalendar(data))}><Plus size={15} /> New booking calendar</button>}</div>}
     </div>}
+    {/* Phones: Calendar + Bookings controls sit in one dock by the thumb — ＋ Book, view/list icons, filters */}
+    {isPhone && (tab === "calendar" || tab === "appointments") && <BooksDock className="crm-mdock sch-mdock" label="Booking actions">
+      <button type="button" className="crm-mdock-new" onClick={() => setNewAppt({ date: ymd(new Date()), time: "" })}><Plus size={16} strokeWidth={2.4} /> Book</button>
+      {tab === "appointments"
+        ? (["upcoming", "past", "cancelled"] as const).map((m) => <button key={m} type="button" className={`crm-mdock-icon${listMode === m ? " on" : ""}`} aria-pressed={listMode === m} aria-label={m === "upcoming" ? "Upcoming" : m === "past" ? "Past" : "Cancelled"} title={m === "upcoming" ? "Upcoming" : m === "past" ? "Past" : "Cancelled"} onClick={() => setListMode(m)}>{m === "upcoming" ? <CalendarClock size={18} strokeWidth={1.9} /> : m === "past" ? <History size={18} strokeWidth={1.9} /> : <CircleX size={18} strokeWidth={1.9} />}</button>)
+        : (["day", "week", "month"] as const).map((v) => <button key={v} type="button" className={`crm-mdock-icon sch-mdock-view${phoneView === v ? " on" : ""}`} aria-pressed={phoneView === v} aria-label={v === "day" ? "Day" : v === "week" ? "Week" : "Month"} title={v === "day" ? "Day" : v === "week" ? "Week" : "Month"} onClick={() => setPhoneView(v)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" />{v === "day" ? <rect x="10" y="13" width="4" height="4" rx="1" fill="currentColor" stroke="none" /> : v === "week" ? <path d="M6 15h12" strokeWidth="3" /> : <path d="M7.5 14h1M11.5 14h1M15.5 14h1M7.5 17.5h1M11.5 17.5h1M15.5 17.5h1" strokeWidth="2.4" />}</svg></button>)}
+      <button type="button" className={`crm-mdock-icon${mFilters || staffFilter || calFilter ? " on" : ""}`} aria-label="Filters" title="Filters" aria-expanded={mFilters} onClick={() => setMFilters((v) => !v)}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4" /></svg></button>
+    </BooksDock>}
+    {isPhone && mFilters && (tab === "calendar" || tab === "appointments") && typeof document !== "undefined" && createPortal(<>
+      <button type="button" className="sch-mfilter-scrim" aria-label="Close filters" onClick={() => setMFilters(false)} />
+      <div className="sch-mfilter-sheet" role="dialog" aria-label="Filters">
+        <b>Filters</b>
+        <label className="sch-select"><Users size={14} /><select aria-label="Filter by staff member" value={staffFilter} onChange={(e) => setStaffFilter(e.target.value)}><option value="">Everyone</option>{data.staff.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}</select></label>
+        <label className="sch-select"><CalendarDays size={14} /><select aria-label="Filter by booking calendar" value={calFilter} onChange={(e) => setCalFilter(e.target.value)}><option value="">All calendars</option>{data.calendars.map((c) => <option key={c.id} value={c.id}>{data.scope === null && c.clientId ? `${clientName(c.clientId)} · ` : ""}{c.name}</option>)}</select></label>
+        <button type="button" className="primary-button" onClick={() => setMFilters(false)}>Done</button>
+      </div>
+    </>, document.querySelector(".app-shell") || document.body)}
     {isPhone && tab === "calendars" && <BooksDock className="sch-cal-dock" label="Calendars actions">
       <div className="sch-cal-dock-seg" role="tablist" aria-label="Calendars or groups"><button type="button" role="tab" aria-selected={calView === "calendars"} className={calView === "calendars" ? "on" : ""} onClick={() => setCalView("calendars")}>Calendars <small>{data.calendars.length}</small></button><button type="button" role="tab" aria-selected={calView === "groups"} className={calView === "groups" ? "on" : ""} onClick={() => setCalView("groups")}>Groups <small>{data.groups?.length ?? 0}</small></button></div>
       {data.canManage && (calView === "calendars" || data.calendars.length > 0) && <button type="button" className="sch-cal-dock-add" aria-label={calView === "calendars" ? "New calendar" : "New group"} title={calView === "calendars" ? "New calendar" : "New group"} onClick={() => calView === "calendars" ? setEditCal(blankCalendar(data)) : setEditGroup({ name: "Book an appointment", slug: "", intro: "", calendarIds: data.calendars.filter((c) => c.active && (c.clientId || "") === (data.scope ?? "")).map((c) => c.id), images: {}, active: true, clientId: data.scope ?? "" })}><Plus size={20} strokeWidth={2.4} /></button>}
