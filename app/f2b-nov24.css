@@ -525,3 +525,13 @@ html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"],
   html body .app-shell:not(#_a):not(#_b) .iv-stats small { font-size: 10px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   html body .app-shell:not(#_a):not(#_b) .iv-stats b { font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* Phones (iPhone home-screen app especially): the page fade-in could stall at the start, leaving whole Dashboard
+   sections invisible but still tappable (blank screen, taps hitting hidden buttons = "acts on its own").
+   No fade-ins on phones/touch screens: content is always fully visible. */
+@media (max-width: 860px), (pointer: coarse) {
+  @keyframes f2b-fade-in { from { opacity: 1; } to { opacity: 1; } }
+  html body .app-shell .main-area :is(.panel, .iv-card, .studio-panel, .crm-workspace, .task-table-view, .page-heading, .welcome-row, .dh-actions, .dh-approvals, .dh-panel, .dh-ads-wrap, .metric-grid, .crm-kanban, .crm-stage, .crm-opportunity, .tt-row, .tt-group, .sch-dash, .sch-week-card, .cv-grid, .iv-tabs, .crm-tabs, [role="tabpanel"]),
+  html body .app-shell .main-area .crm-workspace > :not(.crm-tabs):not(.crm-heading),
+  html body :is(.crm-modal, .modal, .app-dialog, .ai-chat-panel, .ai-chat-toast, .cp-menu-float) { animation: none !important; opacity: 1; }
+}
