@@ -535,3 +535,35 @@ html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"],
   html body .app-shell .main-area .crm-workspace > :not(.crm-tabs):not(.crm-heading),
   html body :is(.crm-modal, .modal, .app-dialog, .ai-chat-panel, .ai-chat-toast, .cp-menu-float) { animation: none !important; opacity: 1; }
 }
+
+/* ===== Phones (25 Nov): section tabs live in a pop-up from the bottom bar (components/mobile-section-menu.tsx) =====
+   Hold a bottom-bar icon (or tap the page you're on) → its sections pop up; picking one closes it.
+   The page's own tab row stays in the DOM, hidden, so the menu can read and click it. */
+@media (max-width: 860px) {
+  html.msm-on body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d) .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg) { display: none !important; }
+  /* Docks + AI bot drop to just above the bottom bar (f2b-tabs-clear.js measures it into --tabs-clear) */
+  html.msm-on body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d) .books-dock.is-docked { bottom: var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 72px)) !important; }
+  html.msm-on body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d) :is(.page-heading > :last-child:not(:first-child) .primary-button:first-of-type, .page-heading > .primary-button:last-child, .crm-heading .crm-actions .primary-button:first-of-type, .sch .iv-head .iv-head-actions .primary-button) { bottom: var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 72px)) !important; }
+  html.msm-on body:has(.app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) .ai-chat-dock:not(#_a):not(#_b):not(#_c) .ai-chat-launcher { bottom: var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 72px)) !important; }
+  html.msm-on body:has(.app-shell .page-content :is(.crm-tabs, .ai-task-tabs, .ops-tabs, .content-page .cv-seg)) .ai-chat-dock:not(#_a):not(#_b):not(#_c) .ai-chat-toast { bottom: calc(var(--tabs-clear, calc(max(4px, calc(env(safe-area-inset-bottom, 0px) - 28px)) + 72px)) + 66px) !important; }
+  /* Same New … + search dock on Conversations; hidden while a chat is open (the composer needs the space) */
+  html body .app-shell:not(#_a):not(#_b):not(#_c):has(.cv-grid.has-thread) .books-dock.crm-mdock { display: none !important; }
+  /* No text-selection / callout on long-press */
+  html.msm-on body .app-shell .tn-nav .tn-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+
+  html body .app-shell .msm-scrim { position: fixed; inset: 0; z-index: 400; border: 0; padding: 0; background: rgba(12,16,24,.28); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); animation: msm-fade .14s ease-out; }
+  html body .app-shell .msm-sheet { position: fixed; left: 8px; right: 8px; z-index: 401; display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; padding: 8px; border-radius: 20px;
+    background: rgba(255,255,255,.97); -webkit-backdrop-filter: blur(20px) saturate(170%); backdrop-filter: blur(20px) saturate(170%); border: 1px solid rgba(255,255,255,.95); box-shadow: 0 14px 40px rgba(20,28,48,.26); animation: msm-pop .16s ease-out; transform-origin: bottom center; }
+  html body .app-shell .msm-sheet > button { position: relative; min-height: 64px; padding: 8px 6px; border: 0; border-radius: 14px; background: rgba(127,138,160,.10); color: var(--text, #1d2733); font: inherit; font-size: 12.5px; font-weight: 700; line-height: 1.15; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
+  html body .app-shell .msm-sheet > button.on { background: var(--brand-primary, #1f6feb); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--brand-primary, #1f6feb) 35%, transparent); }
+  html body .app-shell .msm-sheet > button.on :is(svg, span) { color: #fff; }
+  html body .app-shell .msm-sheet .msm-icon { display: inline-grid; place-items: center; min-height: 20px; }
+  html body .app-shell .msm-sheet .msm-icon svg { width: 20px; height: 20px; }
+  html body .app-shell .msm-sheet .msm-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html body .app-shell .msm-sheet .msm-count { position: absolute; top: 6px; right: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: rgba(127,138,160,.22); font-size: 10.5px; font-weight: 800; display: inline-grid; place-items: center; }
+  html body .app-shell .msm-sheet > button.on .msm-count { background: rgba(255,255,255,.25); }
+  html body .app-shell.dark-mode .msm-sheet { background: rgba(30,32,38,.96); border-color: rgba(255,255,255,.12); }
+  html body .app-shell.dark-mode .msm-sheet > button:not(.on) { color: #e9eef3; background: rgba(255,255,255,.06); }
+}
+@keyframes msm-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes msm-fade { from { opacity: 0; } to { opacity: 1; } }
