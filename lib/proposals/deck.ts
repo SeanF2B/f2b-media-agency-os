@@ -246,6 +246,19 @@ export function buildDeck(input: {
   ];
   if (addonRows.length) add("addons", { heading: "Optional Add-ons", eyebrow: "(Not included)", items: addonRows });
   // Services they didn't pick still get a page after the add-ons ("Also available"), so the client can see what else we do.
+  // After the add-ons page: a full page for each optional add-on, then one for each service not picked ("Also available").
+  addons.filter((item) => item.key !== "setup").forEach((item) => add("service", {
+    serviceKey: item.key, upsell: true, eyebrow: "Optional add-on", heading: item.def.name,
+    cardTitle: item.def.name, cardBody: shortCopy(modelCopy(item.key, model)?.summary || item.def.summary),
+    bullets: (modelCopy(item.key, model)?.deliverables || item.def.deliverables).slice(0, 4),
+    price: item.def.usage && !item.monthlyFee ? "Usage credits" : `${money(item.monthlyFee, currency)}/month`,
+    ...(item.def.visual === "search" ? { keywords: defaultKeywords(brand).slice(0, 6) } : {}),
+    ...(["social", "retarget"].includes(item.def.visual) ? { ads: defaultAds(brand).slice(0, 3) } : {}),
+  }));
+  if (addons.some((item) => item.key === "meta-ads") && !coreServices.some((item) => item.key === "meta-ads")) {
+    const at = slides.findIndex((slide) => slide.kind === "service" && slide.data.serviceKey === "meta-ads" && slide.data.upsell);
+    if (at >= 0) slides.splice(at + 1, 0, { id: sid(), kind: "offers", data: offersData(brand, model, currency) });
+  }
   upsell.forEach((def) => add("service", {
     serviceKey: def.key, upsell: true, eyebrow: "Also available", heading: def.name,
     cardTitle: def.name, cardBody: shortCopy(modelCopy(def.key, model)?.summary || def.summary),
@@ -362,13 +375,16 @@ export function offersData(brand: ProposalBrand, model: BusinessModel = "jobs", 
 export function cycleData(keys: string[], model: BusinessModel = "jobs") {
   const has = (...k: string[]) => k.some((key) => keys.includes(key));
   const appt = model === "appointments";
-  const stages: Array<{ title: string; text: string; icon: string }> = [];
-  if (has("seo", "geo", "aeo", "gbp", "reviews")) stages.push({ title: "Discovery", text: "People find you on Google, Maps and AI", icon: "search" });
-  if (has("google-ads", "meta-ads")) stages.push({ title: "Paid Visibility", text: "Your ads appear at the right moment", icon: "target" });
-  stages.push({ title: "Capture", text: has("website") ? "Enquiries come in through your website" : "Every enquiry lands in your CRM", icon: "cursor" });
-  if (has("retargeting")) stages.push({ title: "Retarget", text: "Reminder ads for people who visited", icon: "repeat" });
-  if (has("email", "whatsapp", "social")) stages.push({ title: "Nurture", text: `AI follow-ups by ${[has("email") && "email", has("whatsapp") && "WhatsApp", has("social") && "social posts"].filter(Boolean).join(" & ")} keep you front of mind`, icon: "mail" });
-  stages.push({ title: "Conversion", text: appt ? "Enquiries are turned into bookings" : "Enquiries are turned into jobs won", icon: "check" });
+  // The full cycle is always shown; stages the chosen services don't cover are crossed out.
+  const nurture = [has("email") && "email", has("whatsapp") && "WhatsApp", has("social") && "social posts"].filter(Boolean).join(" & ");
+  const stages: Array<{ title: string; text: string; icon: string; off?: boolean }> = [
+    { title: "Discovery", text: "People find you on Google, Maps and AI", icon: "search", off: !has("seo", "geo", "aeo", "gbp", "reviews") },
+    { title: "Paid Visibility", text: "Your ads appear at the right moment", icon: "target", off: !has("google-ads", "meta-ads") },
+    { title: "Capture", text: has("website") ? "Enquiries come in through your website" : "Every enquiry lands in your CRM", icon: "cursor", off: !has("website", "crm") },
+    { title: "Retarget", text: "Reminder ads for people who visited", icon: "repeat", off: !has("retargeting") },
+    { title: "Nurture", text: `AI follow-ups by ${nurture || "email & WhatsApp"} keep you front of mind`, icon: "mail", off: !has("email", "whatsapp", "social") },
+    { title: "Conversion", text: appt ? "Enquiries are turned into bookings" : "Enquiries are turned into jobs won", icon: "check", off: !has("crm", "ai-calls", "whatsapp") },
+  ];
   return { heading: "Marketing Cycle", stages };
 }
 /** "Marketing results" slide: the marketing section of the dashboard. */
