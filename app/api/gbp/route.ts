@@ -3,6 +3,7 @@ import { authorizeAdmin, authorizeAdminOrSubAccount, respond } from "@/lib/setti
 import { loadCachedMarketingData } from "@/lib/marketing-data-history";
 import { ensureContentTables, gbpConnection, listGooglePosts, syncGbpLocations } from "@/lib/content-publish";
 import { readPublicGbp } from "@/lib/live-presence";
+import { windsorGbpPosts } from "@/lib/windsor-gbp";
 
 // Google Business Profile for the Content calendar: connection status, locations matched to clients, live posts.
 export const dynamic = "force-dynamic";
@@ -25,12 +26,17 @@ export async function GET(request: Request) {
     // public listing (read automatically for every client), so posts made directly on Google always show.
     const pub = await readPublicGbp(env.DB! as never, auth.ownerId, clientId);
     const publicReply = (extra: Record<string, unknown> = {}) => respond({ connected: true, matched: true, source: "public", posts: pub?.posts || [], listingUrl: pub?.url || "", postsAt: pub?.postsAt || "", ...extra });
-    if (!(await gbpConnection(auth.ownerId))) return pub ? publicReply({ apiConnected: false }) : respond({ connected: false, matched: false, posts: [] });
+    // Windsor (the connector that already syncs each profile's calls and views) when the OS's own connection can't.
+    const windsorReply = async (fallback: () => Response) => {
+      const posts = await windsorGbpPosts(auth.ownerId, clientId).catch(() => null);
+      return posts && posts.length ? respond({ connected: true, matched: true, source: "windsor", posts }) : pub ? publicReply() : posts ? respond({ connected: true, matched: true, source: "windsor", posts: [] }) : fallback();
+    };
+    if (!(await gbpConnection(auth.ownerId))) return windsorReply(() => respond({ connected: false, matched: false, posts: [] }));
     try {
       const data = (await loadCachedMarketingData({ db: env.DB! as never, ownerId: auth.ownerId, clientId, service: "Google Business Profile", key: "gbp-posts-v1", ttlMs: 3 * 3600_000 }, () => listGooglePosts(auth.ownerId, clientId))).data;
-      return data.matched || !pub ? respond(data) : publicReply();
+      return data.matched && data.posts?.length ? respond(data) : windsorReply(() => respond(data));
     }
-    catch (e) { return pub ? publicReply() : respond({ connected: true, matched: true, posts: [], error: e instanceof Error ? e.message : "Google posts couldn't be read." }); }
+    catch (e) { return windsorReply(() => respond({ connected: true, matched: true, posts: [], error: e instanceof Error ? e.message : "Google posts couldn't be read." })); }
   }
   if (auth.scope) return respond({ error: "Agency only." }, 403);
   const conn = await gbpConnection(auth.ownerId);

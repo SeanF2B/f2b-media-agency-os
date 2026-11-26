@@ -4,6 +4,7 @@ import { getTeamPermissions } from "@/lib/access-permissions";
 import { googleAnalyticsDateWindow } from "@/lib/seo-performance";
 import { summarizeBusinessProfileReviews, summarizeBusinessProfileRows, type BusinessProfileRow } from "@/lib/local-seo";
 import { listDailyMarketingSnapshots } from "@/lib/marketing-data-history";
+import { windsorGbpReviews } from "@/lib/windsor-gbp";
 
 export const dynamic = "force-dynamic";
 const respond = (body: Record<string, unknown>, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -79,14 +80,19 @@ export async function GET(request: Request) {
     ]);
     const current = summarizeBusinessProfileRows(currentRows, locationId);
     const previous = summarizeBusinessProfileRows(previousRows, locationId);
-    const reviews = reviewRows ? summarizeBusinessProfileReviews(reviewRows, locationId) : null;
+    let reviews = reviewRows ? summarizeBusinessProfileReviews(reviewRows, locationId) : null;
+    // The undated read above only covers recent reviews; fall back to the all-time read (rating + total on every row).
+    if (!reviews || reviews.total == null || reviews.averageRating == null) {
+      const all = await windsorGbpReviews(workspace.ownerId, clientId).catch(() => null);
+      if (all && (all.total != null || all.averageRating != null)) reviews = { total: all.total ?? reviews?.total ?? null, averageRating: all.averageRating ?? reviews?.averageRating ?? null, recent: reviews?.recent?.length ? reviews.recent : all.recent };
+    }
     const snapshots = await listDailyMarketingSnapshots({ db: env.DB, ownerId: workspace.ownerId, clientId, service: "Google Business Profile", accountId, limit: 30 }).catch(() => []);
     const status = current.rows || reviews?.total !== null && reviews?.total !== undefined ? "connected" : "no_data";
     return respond({
       status, accountId, locationId, locationName: current.locationName || client.name, dateWindow: window, current, previous, reviews, snapshots,
       updatedAt: new Date().toISOString(),
       dataNote: "Business Profile impressions and interactions are platform-reported. They are not confirmed phone leads or booked jobs. Date comparisons use complete Dublin calendar days.",
-      reviewsNote: reviewRows ? undefined : "Review details are unavailable from the connected Windsor source; interaction metrics loaded separately.",
+      reviewsNote: reviews ? undefined : "Review details are unavailable from the connected Windsor source; interaction metrics loaded separately.",
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not retrieve Google Business Profile data.";
