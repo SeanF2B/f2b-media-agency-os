@@ -547,3 +547,34 @@ html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"],
   }
   html body .app-shell.dark-mode:not(#_a):not(#_b):not(#_c):not(#_d) :is(.page-heading > :last-child:not(:first-child) .primary-button:first-of-type, .page-heading > .primary-button:last-child, .crm-heading .crm-actions .primary-button:first-of-type, .sch .iv-head .iv-head-actions .primary-button) { box-shadow: 0 0 0 6px rgba(30,32,38,.94), 0 8px 24px 6px rgba(0,0,0,.3) !important; }
 }
+
+/* ===== 26 Nov: desktop top bar — right-hand buttons must never slide over the page icons =====
+   The old 1fr | auto | 1fr grid let the right group overflow leftwards on screens under ~1900px,
+   so the date picker sat on top of the page icons. Now the side groups keep their real width and
+   only the centre pill shrinks (it scrolls sideways if it ever runs out of room). */
+@media (min-width: 861px) and (max-width: 1919px) {
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-bar { grid-template-columns: auto minmax(0, 1fr) auto !important; column-gap: 10px !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-left { gap: 10px !important; min-width: 0; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-nav.tn-nav-all { justify-self: center !important; min-width: 0 !important; max-width: 100% !important; overflow-x: auto !important; overflow-y: hidden !important; gap: 2px !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-nav.tn-nav-all .tn-label { display: none !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-nav.tn-nav-all .tn-item { flex: 0 0 auto !important; min-width: 42px !important; padding: 9px !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-right { flex-shrink: 0 !important; min-width: max-content !important; gap: 6px !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-right .top-actions { gap: 6px !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-right .tn-sample { margin-right: 0 !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-date { position: relative; z-index: 0; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-date select { max-width: 112px !important; }
+}
+/* Tighter laptops: drop the "Sample" word (the switch stays, with its tooltip) and slim the side buttons */
+@media (min-width: 861px) and (max-width: 1440px) {
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-right .tn-sample b { display: none !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-right .tn-sample { padding: 0 8px !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-right .top-actions > :is(button, a, .icon-button),
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-right .tn-settings-button { width: 36px !important; min-width: 36px !important; height: 36px !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-right, html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-right .top-actions { gap: 4px !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-nav.tn-nav-all .tn-item { min-width: 38px !important; padding: 8px !important; }
+}
+@media (min-width: 861px) and (max-width: 1440px) {
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-bar .client-scope-trigger { min-width: 0 !important; padding-inline: 10px !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-date { padding: 0 6px 0 8px !important; gap: 4px !important; }
+  html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-date select { max-width: 100px !important; }
+}
