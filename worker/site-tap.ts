@@ -29,15 +29,19 @@ const done = () => new Response(null, { status: 204, headers: { "cache-control":
 const cut = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, n);
 const bare = (h: string) => h.toLowerCase().replace(/^www\./, "");
 let ready = false;
-let ws: { at: number; ownerId: string; sites: Map<string, string> } | null = null;
+let ws: { at: number; ownerId: string; sites: Map<string, string[]> } | null = null;
 
 async function workspace(db: D1Database) {
   if (ws && Date.now() - ws.at < 10 * 60_000) return ws;
   const row = await db.prepare("SELECT data FROM workspace_documents WHERE id='f2b-agency'").first<{ data: string }>();
-  const data = row?.data ? JSON.parse(row.data) as { ownerId?: string; clients?: Array<{ id: string; website?: string; wordpressSiteUrl?: string }> } : {};
-  const sites = new Map<string, string>();
+  const data = row?.data ? JSON.parse(row.data) as { ownerId?: string; clients?: Array<{ id: string; website?: string; wordpressSiteUrl?: string; googleSearchConsoleAccountId?: string }> } : {};
+  // A client's live domains: the website on its record and its Search Console property (set for every new client),
+  // so future client sites are counted without adding them here by hand.
+  const sites = new Map<string, string[]>();
+  const hostOf = (raw: string) => { try { return raw ? bare(new URL(/^https?:/.test(raw) ? raw : `https://${raw}`).hostname) : ""; } catch { return ""; } };
   for (const c of data.clients || []) {
-    try { const raw = c.website || c.wordpressSiteUrl || ""; if (raw) sites.set(c.id, bare(new URL(/^https?:/.test(raw) ? raw : `https://${raw}`).hostname)); } catch { /* skip */ }
+    const list = [hostOf(c.website || ""), hostOf(c.wordpressSiteUrl || ""), hostOf(String(c.googleSearchConsoleAccountId || "").replace(/^sc-domain:/, ""))].filter(Boolean);
+    if (list.length) sites.set(c.id, list);
   }
   ws = { at: Date.now(), ownerId: String(data.ownerId || ""), sites };
   return ws;
@@ -70,7 +74,7 @@ export async function handleSiteTap(request: Request, env: Env, url: URL): Promi
   const external = Boolean((request as Request & { cf?: unknown }).cf);
   if (external) {
     let host = ""; try { host = bare(new URL(request.headers.get("origin") || request.headers.get("referer") || "").hostname); } catch { /* none */ }
-    const allowed = new Set([...(HOSTS[clientId] || []), w.sites.get(clientId) || ""].filter(Boolean));
+    const allowed = new Set([...(HOSTS[clientId] || []), ...(w.sites.get(clientId) || [])]);
     if (!host || !(allowed.has(host))) return done();
   }
   if (!ready) {
@@ -91,20 +95,4 @@ export async function handleSiteTap(request: Request, env: Env, url: URL): Promi
   return done();
 }
 
-/** The script every client site loads (/api/marketing-public/site-tap.js?client=<id>): counts tel: and WhatsApp taps,
- *  including WhatsApp widgets that open wa.me with window.open. No cookies; first-touch source kept in localStorage. */
-export function siteTapScript(clientId: string, origin: string) {
-  const endpoint = `${origin}/api/marketing-public/site-tap?client=${clientId}`;
-  return `(function(){if(window.__f2bTap)return;window.__f2bTap=1;var E=${JSON.stringify(endpoint)},K='f2b_ft',a={};
-try{a=JSON.parse(localStorage.getItem(K)||'{}')||{}}catch(e){}
-try{var q=new URLSearchParams(location.search),f=0;['gclid','gbraid','wbraid','fbclid','utm_source','utm_medium','utm_campaign','utm_content','utm_term'].forEach(function(k){var v=q.get(k);if(v&&!a[k]){a[k]=v;f=1}});
-if(!a.landing){a.landing=location.pathname;a.referrer=document.referrer&&document.referrer.indexOf(location.host)<0?document.referrer.slice(0,300):'';f=1}
-if(f)localStorage.setItem(K,JSON.stringify(a))}catch(e){}
-var last={};function send(k,t){var n=Date.now();if(last[k]&&n-last[k]<1500)return;last[k]=n;var b=JSON.stringify({kind:k,page:location.pathname,text:(t||'').slice(0,80),attr:a});
-try{if(navigator.sendBeacon&&navigator.sendBeacon(E,new Blob([b],{type:'text/plain'})))return}catch(e){}
-try{fetch(E,{method:'POST',body:b,keepalive:true,mode:'no-cors',headers:{'content-type':'text/plain'}})}catch(e){}}
-function kindOf(h){h=String(h||'');if(/^tel:/i.test(h))return 'call';if(/wa\\.me\\/|api\\.whatsapp\\.com|whatsapp:\\/\\/|web\\.whatsapp\\.com/i.test(h))return 'whatsapp';return ''}
-document.addEventListener('click',function(e){var el=e.target&&e.target.closest&&e.target.closest('a[href]');if(!el)return;var k=kindOf(el.getAttribute('href'));if(k)send(k,(el.textContent||'').trim())},true);
-var o=window.open;window.open=function(u){var k=kindOf(u);if(k)send(k,'widget');return o.apply(window,arguments)};
-})();`;
-}
+export { siteTapScript } from "../lib/site-content/site-tap-script";
