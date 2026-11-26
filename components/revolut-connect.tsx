@@ -26,7 +26,7 @@ export function RevolutConnect({ onConnected }: { onConnected?: () => void }) {
 
   if (done) return <p className="dfs-connect-ok" role="status"><span className="dfs-connect-dot" /> Revolut connected. Every invoice now has a Pay now button.</p>;
   return <form id="lp-revolut" className="dfs-connect" onSubmit={(event) => void connect(event)}>
-    <div className="dfs-connect-head"><b>Connect Revolut Business</b><span>Adds a Pay now button to invoices: Apple Pay, Google Pay, pay by bank (fee capped at €5) and card. Paid invoices update by themselves.</span></div>
+    <div className="dfs-connect-head"><b>Revolut Business (optional, lower fees)</b><span>Revolut Pay already comes with Stripe in one click. Connect Revolut directly only if you want Revolut's lower fees: pay by bank capped at €5, plus card, Apple Pay and Google Pay.</span></div>
     <a className="lp-button" href="https://business.revolut.com/settings/apis?tab=merchant-api" target="_blank" rel="noopener noreferrer">1. Open Revolut and copy your key</a>
     <label><span>2. Paste your Merchant API secret key</span><input type="password" autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} onPaste={(event) => { const pasted = event.clipboardData.getData("text").trim(); if (/^sk_[A-Za-z0-9_-]{20,}$/.test(pasted)) { event.preventDefault(); setKey(pasted); void connect(undefined, pasted); } }} placeholder="sk_…" required /></label>
     <label><span>Mode</span><select value={mode} onChange={(event) => setMode(event.target.value as "live" | "sandbox")}><option value="live">Live</option><option value="sandbox">Sandbox (testing)</option></select></label>

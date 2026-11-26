@@ -119,7 +119,7 @@ export function MessagingLaunchpad({ clients, onOpenWhatsApp, onNavigate, team =
   useEffect(() => {
     const r = new URLSearchParams(window.location.search).get("stripeConnect");
     if (!r) return;
-    const msg: Record<string, string> = { cancelled: "Stripe connection was cancelled.", failed: "Stripe couldn't be connected — try again.", "no-platform-key": "F2B's own Stripe key isn't set yet (Onboarding → Payments), so one-click Stripe can't finish.", "not-configured": "One-click Stripe isn't switched on yet.", "not-allowed": "Only the account's admin can connect Stripe." };
+    const msg: Record<string, string> = { cancelled: "Stripe connection was cancelled.", failed: "Stripe couldn't be connected — try again.", "no-platform-key": "One-click Stripe isn't finished on F2B's side yet. F2B has been told, so try again shortly.", "not-configured": "One-click Stripe isn't switched on yet.", "not-allowed": "Only the account's admin can connect Stripe." };
     if (r !== "connected") setError(msg[r] || "Stripe couldn't be connected.");
     const u = new URL(window.location.href); u.searchParams.delete("stripeConnect"); window.history.replaceState(null, "", u.toString());
   }, []);
@@ -165,7 +165,7 @@ export function MessagingLaunchpad({ clients, onOpenWhatsApp, onNavigate, team =
         const done = items.filter((i) => i.ok).length + biz.filter((b) => b.ok).length + stripeOk, total = items.length + biz.length + stripeCount, pct = Math.round(done / total * 100);
         // Inside a client's own account: big cards like the agency Launchpad (no logo), one per connection, filling the width.
         if (scopeClientId && c.id) {
-          const pay = stripe ? [{ key: "stripe", label: "Stripe", ok: stripe.connected, info: stripe.connected ? `Deposits and payments go to ${stripe.account || c.name}${stripe.mode === "test" ? " · TEST MODE" : ""}` : `Not connected — take deposits and payments into ${c.name}'s own Stripe`, brand: <BrandIco id="stripe" size={24} fallback="💳" />, act: () => void connectStripe(), href: "" }] : [];
+          const pay = stripe ? [{ key: "stripe", label: "Stripe", ok: stripe.connected, info: stripe.connected ? `Deposits and payments go to ${stripe.account || c.name}${stripe.mode === "test" ? " · TEST MODE" : ""}` : `One click: card, Apple Pay, Google Pay and Revolut Pay, paid straight into ${c.name}'s own account`, brand: <BrandIco id="stripe" size={24} fallback="💳" />, act: () => void connectStripe(), href: "" }] : [];
           const cards = [...pay, ...biz.map((b) => ({ key: b.key, label: b.label, ok: b.ok, info: b.ok ? `Linked to ${c.name}` : `Not linked to ${c.name} yet`, brand: <BrandIco id={b.key} size={24} fallback={b.icon} />, act: () => onNavigate?.(b.page), href: "" })),
             ...items.map((i) => ({ key: i.key, label: i.label, ok: i.ok, info: i.ok ? (i.info || "Connected") : i.key === "email" ? "Not set up yet" : `Not connected — messages from ${i.label} won't reach Conversations`, brand: <ChannelIcon channel={i.key as "whatsapp"} size={24} />, act: i.act, href: i.href }))]
             .sort((a, b) => Number(a.ok) - Number(b.ok));
