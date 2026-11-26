@@ -82,7 +82,7 @@ export const SERVICE_PATTERNS: Array<[RegExp, string]> = [
   [/bespoke|joinery/i, "Bespoke joinery"],
   [/makeover/i, "Interior makeover"],
   [/consultancy|consultation/i, "Design consultation"],
-  [/interior[- ]design/i, "Interior design"],
+  [/interior[- ]design|^design (only|and delivery)$/i, "Interior design"],
   [/kitchen/i, "Kitchen"],
   [/bathroom/i, "Bathroom"],
   [/flat[- ]roof/i, "Flat roof"],

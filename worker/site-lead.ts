@@ -217,7 +217,9 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
   // picked for "Where did you hear about us?" on the form, then tracked organic search (Google / Bing), else the form.
   const tracked = leadSourceLabel(leadTouch, formSource);
   const heard = heardAboutSource(answers.find(([q]) => /hear|heard|find us|found us|source/i.test(q))?.[1] || cut(b.source || b.heardAbout, 80));
-  const source = /^(Google Ads|Microsoft Ads|ChatGPT|AI search)/.test(tracked) ? tracked : heard || tracked;
+  // No answer and no search/ads click: name the site they came from (Linktree, Instagram, Facebook...) rather than "Website form".
+  const fromSite = tracked === formSource ? referrerSource(t("referrer"), site.website) : "";
+  const source = /^(Google Ads|Microsoft Ads|ChatGPT|AI search)/.test(tracked) ? tracked : heard || fromSite || tracked;
   // Title is the person (and town); the service is on the card as its own chip + tag, so it isn't repeated.
   const title = `${name}${town ? ` · ${town}` : ""}`.slice(0, 200);
   const channel = source !== formSource ? (heard && source === heard && tracked !== formSource && tracked !== heard ? `${heard} (said on the form) · visit from ${tracked}` : source) : t("utm_source") ? titleCase(t("utm_source")) : t("referrer") ? "Referral" : "Direct";
@@ -359,6 +361,15 @@ Saved to your CRM as a new lead. Reply to this email to answer the customer dire
 }
 
 /** Map a "Where did you hear about us?" answer to the CRM source shown on the card and in Leads by source. */
+/** A readable source from the referring site, e.g. "Linktree", "Instagram", "Facebook"; "" for none / the client's own site. */
+export function referrerSource(referrer: string, ownSite = "") {
+  let host = ""; try { host = new URL(referrer).hostname.replace(/^(www|m|l|lm)\./, "").toLowerCase(); } catch { return ""; }
+  let own = ""; try { own = new URL(ownSite).hostname.replace(/^www\./, "").toLowerCase(); } catch { /* none */ }
+  if (!host || (own && host.endsWith(own))) return "";
+  const known: Array<[RegExp, string]> = [[/linktr\.ee|linkin\.bio|beacons\.ai/, "Linktree"], [/instagram\./, "Instagram"], [/facebook\.|fb\.com|messenger\./, "Facebook"], [/tiktok\./, "TikTok"], [/linkedin\.|lnkd\.in/, "LinkedIn"], [/youtube\.|youtu\.be/, "YouTube"], [/pinterest\./, "Pinterest"], [/houzz\./, "Houzz"], [/whatsapp\.|wa\.me|^wl\.co$/, "WhatsApp"], [/mail\.google|outlook\.|yahoo\.com\/mail/, "Email"], [/google\.|bing\.|duckduckgo/, ""]];
+  for (const [re, label] of known) if (re.test(host)) return label;
+  return `Referral · ${host}`.slice(0, 60);
+}
 export function heardAboutSource(answer: string) {
   const a = String(answer || "").trim().toLowerCase();
   if (!a || /^(other|not sure|n\/a|-)$/.test(a)) return "";
