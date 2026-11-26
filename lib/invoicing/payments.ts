@@ -131,6 +131,7 @@ export async function markInvoicePaidOnline(invoiceId: string, ownerId: string, 
   const r = await db().prepare("UPDATE inv_invoices SET status='paid', paid_at=?2, notes=?3, sent_at=CASE WHEN sent_at='' THEN ?4 ELSE sent_at END WHERE id=?1 AND status<>'paid' AND status<>'void'").bind(inv.id, today, note, new Date().toISOString()).run();
   if (!r.meta.changes) return false;
   await settleCreditInvoice(db() as never, inv.id, true);
+  await import("./core").then(({ sendPaidReceipt }) => sendPaidReceipt(inv.id)).catch((e) => console.error("invoice receipt", e));
   await import("@/lib/scheduling/deposit").then(({ markBookingDepositPaid }) => markBookingDepositPaid(inv)).catch((e) => console.error("booking deposit paid", e));
   return true;
 }

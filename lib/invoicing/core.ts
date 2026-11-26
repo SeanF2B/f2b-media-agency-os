@@ -113,8 +113,30 @@ export async function runRecurring(ownerId: string, clients: Array<{ id: string;
 
 export const money = (n: number, currency: string) => new Intl.NumberFormat("en-IE", { style: "currency", currency: currency || "EUR" }).format(n || 0);
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-export type PayOptions = { payUrl?: string; cardUrl?: string; returned?: boolean; payError?: string };
+export type InvBrand = { logo: string; emailLogo: string; color: string; name: string };
+export type PayOptions = { payUrl?: string; cardUrl?: string; returned?: boolean; payError?: string; brand?: InvBrand };
+const APP_ORIGIN = "https://f2b-media-agency-os.f2b-media.workers.dev";
+const HEX = /^#[0-9a-f]{6}$/i;
+/** Who is sending the invoice, for its look: a client account's own logo + colour, otherwise the agency's branding. */
+export async function invoiceBrand(inv: any, origin = ""): Promise<InvBrand> {
+  const base = (origin || String((env as unknown as Record<string, string | undefined>).TASK_APP_URL || APP_ORIGIN)).replace(/\/$/, "");
+  try {
+    if (inv.issuer) {
+      const row = await env.DB!.prepare("SELECT value FROM workspace_documents, json_each(data, '$.clients') WHERE id='f2b-agency' AND json_extract(value, '$.id')=?1").bind(inv.issuer).first<{ value: string }>();
+      const c = row ? JSON.parse(row.value) : {};
+      const raw = String(c?.branding?.logo || c?.logo || "");
+      const hosted = /^[0-9a-f-]{36}$/.test(inv.issuer) && raw ? `${base}/api/marketing-public/brand-logo?id=${inv.issuer}` : "";
+      const logo = /^https:\/\//.test(raw) ? raw : hosted || (/^data:image\//.test(raw) && raw.length < 400_000 ? raw : "");
+      const color = [c?.branding?.primary, c?.color].find((v) => HEX.test(String(v || ""))) || "#111111";
+      return { logo, emailLogo: /^https:\/\//.test(raw) ? raw : hosted, color: String(color), name: String(c?.name || "") };
+    }
+    const { agencyBranding } = await import("@/lib/onboarding/server");
+    const b = await agencyBranding();
+    return { logo: b.logo || `${base}/f/connect/brand-logo`, emailLogo: /^https:\/\//.test(b.logo) ? b.logo : `${base}/f/connect/brand-logo`, color: b.primary, name: b.name };
+  } catch { return { logo: "", emailLogo: "", color: "#111111", name: "" }; }
+}
 export function invoiceHtml(inv: any, s: InvSettings, status: string, pay: PayOptions = {}) {
+  const brand = pay.brand, accent = brand && HEX.test(brand.color) ? brand.color : "#111111", bizName = s.businessName || brand?.name || "";
   const items: Item[] = JSON.parse(inv.items || "[]");
   const rows = items.map((i) => `<tr><td>${esc(i.description)}</td><td class="r">${i.qty}</td><td class="r">${esc(money(i.unit, inv.currency))}</td><td class="r">${esc(money(i.qty * i.unit, inv.currency))}</td></tr>`).join("");
   const badge = status === "paid" ? `<span class="b paid">PAID</span>` : status === "void" ? `<span class="b">VOID</span>` : "";
@@ -123,9 +145,10 @@ export function invoiceHtml(inv: any, s: InvSettings, status: string, pay: PayOp
 .sheet{background:#fff;border-radius:16px;padding:44px;box-shadow:0 8px 30px rgba(0,0,0,.08)}h1{margin:0;font-size:30px;letter-spacing:-.02em}.top{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.muted{color:#667085;font-size:13px;white-space:pre-line}.b{display:inline-block;margin-left:10px;padding:3px 12px;border-radius:99px;background:#eef1f5;font-size:12px;font-weight:800;vertical-align:middle}.b.paid{background:#d3f5e0;color:#0c7a3d}
 .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px;margin:30px 0}.meta b{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#667085;margin-bottom:4px}table{width:100%;border-collapse:collapse;margin-top:6px}th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#667085;text-align:left;border-bottom:2px solid #e4e8ef;padding:10px 6px}td{padding:12px 6px;border-bottom:1px solid #eef1f5;vertical-align:top}.r{text-align:right}.tot{margin-left:auto;margin-top:18px;width:min(300px,100%)}.tot div{display:flex;justify-content:space-between;padding:6px 0}.tot .g{border-top:2px solid #1c2330;margin-top:6px;padding-top:12px;font-size:20px;font-weight:800}
 .pay{margin-top:30px;padding:16px 18px;border-radius:12px;background:#f6f8fb}.pay b{display:block;margin-bottom:6px}.paynow{margin-top:28px;padding:20px;border-radius:14px;border:1px solid #e4e8ef;text-align:center}.paynow a.go{display:block;padding:15px 18px;border-radius:12px;background:#111;color:#fff;font-weight:800;font-size:17px;text-decoration:none}.paynow a.go:hover{opacity:.9}.paynow .ways{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:12px}.paynow .ways span{padding:4px 10px;border-radius:99px;background:#f2f4f7;font-size:12px;font-weight:700;color:#344054}.paynow .alt{display:inline-block;margin-top:12px;font-size:13px;color:#475467}.notice{margin:0 0 14px;padding:12px 14px;border-radius:10px;font-size:14px}.notice.ok{background:#e8f8ef;color:#0c7a3d}.notice.err{background:#fff1f0;color:#b42318}
+.sheet{border-top:6px solid ${accent}}.paynow a.go{background:${accent}!important}.logo{display:block;max-height:60px;max-width:220px;object-fit:contain;margin-bottom:16px}.biz{font-size:16px}
 @media print{body{background:#fff}.bar,.paynow,.notice{display:none}.sheet{box-shadow:none;padding:0}}@media(max-width:600px){.sheet{padding:22px}}</style></head><body><div class="wrap"><div class="bar"><button onclick="window.print()">Download / print PDF</button></div><div class="sheet">
 ${pay.returned ? `<p class="notice ok">Thanks! Your payment is being confirmed. This invoice will show as paid in a moment.</p>` : ""}${pay.payError ? `<p class="notice err">${esc(pay.payError)}</p>` : ""}
-<div class="top"><div><h1>Invoice ${badge}</h1><div class="muted">${esc(inv.number)}</div></div><div style="text-align:right"><b>${esc(s.businessName || "")}</b><div class="muted">${esc(s.address)}${s.vatNumber ? "\nVAT: " + esc(s.vatNumber) : ""}</div></div></div>
+<div class="top"><div>${brand?.logo ? `<img class="logo" src="${esc(brand.logo)}" alt="${esc(bizName)}">` : ""}<h1>Invoice ${badge}</h1><div class="muted">${esc(inv.number)}</div></div><div style="text-align:right"><b class="biz">${esc(bizName)}</b><div class="muted">${esc(s.address)}${s.vatNumber ? "\nVAT: " + esc(s.vatNumber) : ""}</div></div></div>
 <div class="meta"><div><b>Billed to</b>${esc(inv.client_name)}<div class="muted">${esc(inv.client_address)}${inv.client_email ? "\n" + esc(inv.client_email) : ""}</div></div><div><b>Issued</b>${esc(inv.issue_date)}</div><div><b>Due</b>${esc(inv.due_date)}</div></div>
 <table><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
 <div class="tot"><div><span>Subtotal</span><span>${esc(money(inv.subtotal, inv.currency))}</span></div>${inv.vat_rate ? `<div><span>VAT ${inv.vat_rate}%</span><span>${esc(money(inv.vat, inv.currency))}</span></div>` : ""}<div class="g"><span>Total</span><span>${esc(money(inv.total, inv.currency))}</span></div></div>
@@ -142,10 +165,29 @@ export async function sendInvoiceEmail(inv: any, s: InvSettings, origin: string,
   if (!env.RESEND_API_KEY || !env.TASK_NOTIFICATION_FROM) throw new Error("Email sending isn't set up on the server yet (RESEND_API_KEY and TASK_NOTIFICATION_FROM).");
   if (!inv.client_email || !inv.client_email.includes("@")) throw new Error("This client has no email address. Add one to the invoice first.");
   const link = `${origin}/api/marketing-public/invoice?token=${inv.public_token}`;
-  const biz = s.businessName || "F2B Media";
-  const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;color:#1c2330"><h2 style="margin:0 0 8px">Invoice ${esc(inv.number)} from ${esc(biz)}</h2><p>Hi ${esc(inv.client_name)},</p><p>Your invoice for <b>${esc(money(inv.total, inv.currency))}</b> is ready. It's due on <b>${esc(inv.due_date)}</b>.</p><p style="margin:24px 0">${payOnline ? `<a href="${link}&pay=1" style="background:#111;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700;margin-right:8px">Pay ${esc(money(inv.total, inv.currency))} now</a>` : ""}<a href="${link}" style="background:#2f7de1;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">View invoice</a></p>${payOnline ? `<p style="color:#475467;font-size:13px">Pay in seconds with Apple Pay, Google Pay, your bank app or card.</p>` : ""}${s.bankDetails ? `<p style="white-space:pre-line;color:#475467;font-size:14px"><b>${payOnline ? "Or pay by bank transfer" : "How to pay"}</b>\n${esc(s.bankDetails)}\nReference: ${esc(inv.number)}</p>` : ""}<p style="color:#667085;font-size:13px">Thank you,<br>${esc(biz)}</p></div>`;
+  const brand = await invoiceBrand(inv, origin);
+  const biz = s.businessName || brand.name || "F2B Media";
+  const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;color:#1c2330;border-top:5px solid ${brand.color};padding-top:18px">${brand.emailLogo ? `<img src="${esc(brand.emailLogo)}" alt="${esc(biz)}" style="max-height:52px;max-width:200px;margin-bottom:14px">` : ""}<h2 style="margin:0 0 8px">Invoice ${esc(inv.number)} from ${esc(biz)}</h2><p>Hi ${esc(inv.client_name)},</p><p>Your invoice for <b>${esc(money(inv.total, inv.currency))}</b> is ready. It's due on <b>${esc(inv.due_date)}</b>.</p><p style="margin:24px 0">${payOnline ? `<a href="${link}&pay=1" style="background:${brand.color};color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700;margin-right:8px">Pay ${esc(money(inv.total, inv.currency))} now</a>` : ""}<a href="${link}" style="background:#2f7de1;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">View invoice</a></p>${payOnline ? `<p style="color:#475467;font-size:13px">Pay in seconds with Apple Pay, Google Pay, your bank app or card.</p>` : ""}${s.bankDetails ? `<p style="white-space:pre-line;color:#475467;font-size:14px"><b>${payOnline ? "Or pay by bank transfer" : "How to pay"}</b>\n${esc(s.bankDetails)}\nReference: ${esc(inv.number)}</p>` : ""}<p style="color:#667085;font-size:13px">Thank you,<br>${esc(biz)}</p></div>`;
   const res = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `invoice/${inv.id}/${Date.now()}` }, body: JSON.stringify({ from: env.TASK_NOTIFICATION_FROM, to: [inv.client_email], reply_to: s.replyTo || adminEmail || undefined, subject: `Invoice ${inv.number} from ${biz}`, html }) });
   if (!res.ok) throw new Error(`The email could not be sent (HTTP ${res.status}).`);
   // Logged in the issuing account's Conversations only (an agency invoice never lands in the client's own inbox).
   await logSystemEmail(env.DB as never, { ownerId: inv.owner_id, clientId: inv.issuer || null, to: inv.client_email, name: inv.client_name, subject: `Invoice ${inv.number} from ${biz}`, text: `Hi ${inv.client_name},\n\nYour invoice ${inv.number} is ready.\n\nView and pay: ${payOnline ? link + "&pay=1" : link}`, html });
+}
+
+
+/** After an online payment: email the customer a branded receipt with a link to the invoice, now marked PAID. */
+export async function sendPaidReceipt(invoiceId: string) {
+  if (!env.RESEND_API_KEY || !env.TASK_NOTIFICATION_FROM) return;
+  const inv = await env.DB!.prepare("SELECT * FROM inv_invoices WHERE id=?1").bind(invoiceId).first<any>();
+  if (!inv || inv.status !== "paid" || !String(inv.client_email || "").includes("@")) return;
+  const brand = await invoiceBrand(inv);
+  const s = await loadSettings(inv.owner_id, inv.issuer || "", brand.name);
+  const biz = s.businessName || brand.name || "F2B Media";
+  const base = String((env as unknown as Record<string, string | undefined>).TASK_APP_URL || APP_ORIGIN).replace(/\/$/, "");
+  const link = `${base}/api/marketing-public/invoice?token=${inv.public_token}`;
+  const subject = `Payment received: invoice ${inv.number} from ${biz} is paid`;
+  const html = `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;color:#1c2330;border-top:5px solid ${brand.color};padding-top:18px">${brand.emailLogo ? `<img src="${esc(brand.emailLogo)}" alt="${esc(biz)}" style="max-height:52px;max-width:200px;margin-bottom:14px">` : ""}<h2 style="margin:0 0 8px">Thanks, payment received</h2><p>Hi ${esc(inv.client_name)},</p><p>We've received your payment of <b>${esc(money(inv.total, inv.currency))}</b> for invoice <b>${esc(inv.number)}</b>. It's now marked as <b style="color:#15803d">PAID</b>.</p><p style="margin:24px 0"><a href="${link}" style="background:${brand.color};color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700">View or download your paid invoice</a></p><p style="color:#667085;font-size:13px">Keep this email for your records. ${esc(biz)}</p></div>`;
+  const res = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `invoice-paid/${inv.id}` }, body: JSON.stringify({ from: env.TASK_NOTIFICATION_FROM, to: [inv.client_email], reply_to: s.replyTo || undefined, subject, html }) });
+  if (!res.ok) { console.error("invoice receipt email failed", res.status); return; }
+  await logSystemEmail(env.DB as never, { ownerId: inv.owner_id, clientId: inv.issuer || null, to: inv.client_email, name: inv.client_name, subject, text: `Hi ${inv.client_name},\n\nWe've received your payment for invoice ${inv.number}. It's now marked as PAID.\n\nView your paid invoice: ${link}`, html });
 }

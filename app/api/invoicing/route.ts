@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { settleCreditInvoice } from "@/lib/usage-credits";
 import { authorizeAccountAdmin, respond } from "@/lib/settings-auth";
 import { loadPaymentSettings, saveRevolutConnection } from "@/lib/invoicing/payments";
-import { addDays, addInterval, cleanItems, createInvoice, ensureTables, invoiceHtml, loadSettings, runRecurring, saveSettings, sendInvoiceEmail, today, totals, type Interval } from "@/lib/invoicing/core";
+import { addDays, addInterval, cleanItems, createInvoice, ensureTables, invoiceBrand, invoiceHtml, loadSettings, runRecurring, saveSettings, sendInvoiceEmail, today, totals, type Interval } from "@/lib/invoicing/core";
 
 export const dynamic = "force-dynamic";
 const INTERVALS = ["weekly", "monthly", "quarterly", "yearly"];
@@ -106,14 +106,14 @@ export async function POST(request: Request) {
       if (b.id && !Array.isArray(b.items)) {
         const inv = await mine(b.id);
         if (!inv) return respond({ error: "Invoice not found." }, 404);
-        return respond({ html: invoiceHtml(inv, settings, inv.status) });
+        return respond({ html: invoiceHtml(inv, settings, inv.status, { brand: await invoiceBrand(inv, origin) }) });
       }
       const items = cleanItems(b.items), t = totals(items, b.vatRate), c = agencyClient(b.clientId);
       const existing = b.id ? await mine(b.id) : null;
       const number = existing?.number || `${settings.prefix}${String(settings.nextNumber).padStart(4, "0")} (preview)`;
       const issue = date(b.issueDate, today());
       const inv = { number, client_name: String(b.clientName || c?.name || ""), client_email: String(b.clientEmail || ""), client_address: String(b.clientAddress || ""), issue_date: issue, due_date: date(b.dueDate, addDays(issue, settings.paymentTermsDays)), currency: String(b.currency || c?.currency || (issuer ? client?.currency : "") || info.currency).slice(0, 3).toUpperCase(), items: JSON.stringify(items), vat_rate: t.vatRate, subtotal: t.subtotal, vat: t.vat, total: t.total, notes: String(b.notes || "") };
-      return respond({ html: invoiceHtml(inv, settings, "draft") });
+      return respond({ html: invoiceHtml(inv, settings, "draft", { brand: await invoiceBrand({ issuer }, origin) }) });
     }
     if (action === "save-invoice") {
       if (!issuer && b.saveEmailToClient && b.clientId && validEmail(b.clientEmail)) await saveClientEmail(String(b.clientId), String(b.clientEmail).trim().slice(0, 200));

@@ -1,7 +1,7 @@
 // Public invoice page (unguessable token). Lives under /api/marketing-public so the existing public Access bypass already covers it.
 // ?pay=1 (or ?pay=card for the Stripe backup) sends the client straight to the payment page; ?paid=1 is the return from it.
 import { env } from "cloudflare:workers";
-import { ensureTables, invoiceHtml, loadSettings } from "@/lib/invoicing/core";
+import { ensureTables, invoiceBrand, invoiceHtml, loadSettings } from "@/lib/invoicing/core";
 import { invoicePaymentUrl, loadPaymentSettings, payable } from "@/lib/invoicing/payments";
 
 export const dynamic = "force-dynamic";
@@ -37,5 +37,6 @@ export async function GET(request: Request) {
     cardUrl: ps && ps.revolut.connected && ps.stripe.ready ? `${base}&pay=card` : "",
     returned: url.searchParams.get("paid") === "1" && inv.status !== "paid",
     payError,
+    brand: await invoiceBrand(inv, url.origin),
   }), { headers: HEADERS });
 }
