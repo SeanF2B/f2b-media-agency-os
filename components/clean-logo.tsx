@@ -194,8 +194,9 @@ export function DarkLogoFixer({ dark }: { dark: boolean }) {
 // Removes a baked-in card of ANY flat colour (e.g. a navy rounded rectangle), not just white, then crops to the artwork.
 // On a light bar, light/white lettering is turned dark so it stays readable; brand colours (the blue icon) are kept.
 const barCache = new Map<string, Promise<string>>();
-export function barReadyLogo(src: string, dark: boolean, inkAlways = false, surface: [number, number, number] | null = null): Promise<string> {
-  const key = `${dark ? "d" : "l"}${inkAlways ? "i" : ""}${surface ? surface.join(",") : ""}|${src}`;
+export function barReadyLogo(src: string, dark: boolean, inkAlways = false, surface: [number, number, number] | null = null, ink = ""): Promise<string> {
+  const key = `${dark ? "d" : "l"}${inkAlways ? "i" : ""}${surface ? surface.join(",") : ""}${ink}|${src}`;
+  const inkRgb = /^#[0-9a-f]{6}$/i.test(ink) ? [1, 3, 5].map((o) => parseInt(ink.slice(o, o + 2), 16)) : null;
   const hit = barCache.get(key); if (hit) return hit;
   const job = (async () => {
     const img = await loadImage(src);
@@ -252,7 +253,7 @@ export function barReadyLogo(src: string, dark: boolean, inkAlways = false, surf
           }
         }
         if (!open) continue;
-        for (const p of comp) { const i = p * 4, lum = 0.2126 * q[i] + 0.7152 * q[i + 1] + 0.0722 * q[i + 2]; const v = Math.round(16 + (255 - lum) * 0.4); q[i] = v; q[i + 1] = v + 8; q[i + 2] = v + 16; }
+        for (const p of comp) { const i = p * 4, lum = 0.2126 * q[i] + 0.7152 * q[i + 1] + 0.0722 * q[i + 2]; if (inkRgb) { q[i] = inkRgb[0]; q[i + 1] = inkRgb[1]; q[i + 2] = inkRgb[2]; continue; } const v = Math.round(16 + (255 - lum) * 0.4); q[i] = v; q[i + 1] = v + 8; q[i + 2] = v + 16; }
       }
     }
     ctx.putImageData(pixels, 0, 0);
@@ -277,14 +278,14 @@ export function BarLogo({ src, dark, alt, className }: { src: string; dark: bool
 /** Client logo on a sub-account top bar: any baked-in card (white, navy, any flat colour) removed, no box, and
  *  light lettering darkened only when the bar it actually sits on is light. Bar colour is read live, so it follows
  *  each client's branding rather than light/dark mode. */
-export function ClientBarLogo({ src, alt, className, dark }: { src: string; alt: string; className?: string; dark: boolean }) {
+export function ClientBarLogo({ src, alt, className, dark, ink = "" }: { src: string; alt: string; className?: string; dark: boolean; ink?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [out, setOut] = useState("");
   useEffect(() => {
     let live = true;
-    const run = () => { const el = ref.current; const onDark = el ? sitsOnDarkSurface(el) : dark; void barReadyLogo(src, onDark, true, el ? surfaceRgb(el) : null).then((r) => { if (live) setOut(r); }); };
+    const run = () => { const el = ref.current; const onDark = el ? sitsOnDarkSurface(el) : dark; void barReadyLogo(src, onDark, true, el ? surfaceRgb(el) : null, ink).then((r) => { if (live) setOut(r); }); };
     const raf = window.requestAnimationFrame(run); // bar colour is painted by then
     return () => { live = false; window.cancelAnimationFrame(raf); };
-  }, [src, dark]);
+  }, [src, dark, ink]);
   return <span ref={ref} className="tn-client-logo-wrap" style={{ display: "contents" }}>{out ? <img className={className} src={out} alt={alt} data-keep-logo /> : <span className={className} aria-label={alt} />}</span>;
 }
