@@ -3,7 +3,7 @@
 import "./crm-automations.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { readFocusClient, setFocusClient, useFocusClient } from "@/lib/focus-client";
-import { AlertTriangle, Bell, PhoneMissed, Star, Megaphone, Sprout, CreditCard, Briefcase, Brush, Send, CalendarCheck, CalendarClock, CalendarX, ChevronRight, ChevronDown, Folder, FolderInput, CircleCheck, Columns3, Copy, Euro, FileInput, GitBranch, Hourglass, ListTodo, Mail, PhoneCall, Plus, Search, ShieldAlert, Tag, Trash2, UserPlus, UserX, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bell, PhoneMissed, Star, Megaphone, Sprout, CreditCard, Briefcase, Brush, Send, CalendarCheck, CalendarClock, CalendarX, ChevronRight, ChevronDown, FolderInput, CircleCheck, Columns3, Copy, Euro, FileInput, GitBranch, Hourglass, ListTodo, Mail, PhoneCall, Plus, Search, ShieldAlert, Tag, Trash2, UserPlus, UserX, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { AutomationBuilder } from "@/components/crm-automation-builder";
 import { nodeSummary, triggerLabel, type AutomationNode } from "@/lib/crm-automations/model";
 import { AUTOMATION_TEMPLATES, TEMPLATE_CATEGORIES } from "@/lib/crm-automations/templates";
@@ -15,11 +15,17 @@ type Dialog = { kind: "new" } | { kind: "confirm-email"; id: string; name: strin
 
 type ClientInfo = { id: string; name: string; logo?: string; color?: string; branding?: { primary?: string; logo?: string } };
 type Step = { icon: LucideIcon; text: string; when?: string };
-type Row = { key: string; kind: "workflow" | "form"; folder: string; needsDetails: boolean; id: string; formIds: string[]; name: string; clientId: string; clientName: string; on: boolean; triggerIcon: LucideIcon; triggerText: string; triggerDetail: string; steps: Step[]; lastRunAt: string | null; totalRuns: number | null; sendsEmail: boolean };
+type Row = { key: string; kind: "workflow" | "form"; folder: string; needsDetails: boolean; id: string; formIds: string[]; name: string; clientId: string; clientName: string; on: boolean; triggerIcon: LucideIcon; triggerType: string; triggerText: string; triggerDetail: string; steps: Step[]; lastRunAt: string | null; totalRuns: number | null; sendsEmail: boolean };
 
 const TRIGGER_ICONS: Record<string, LucideIcon> = { appointment_before: Hourglass, appointment_after: CalendarCheck, form_lead: FileInput, onboarding_started: FileInput, tag_added: Tag, stage_changed: Columns3, task_completed: CircleCheck, audit_completed: CircleCheck, appointment_completed: CircleCheck, schedule: CalendarClock, appointment_rescheduled: CalendarClock, appointment_booked: CalendarCheck, appointment_cancelled: CalendarX, payment_failed: CalendarX, missed_call: PhoneMissed, appointment_no_show: UserX, guidance_requested: Bell, checkout_completed: Euro };
 const STEP_ICONS: Record<string, LucideIcon> = { send_email: Mail, set_value: Euro, add_tag: Tag, remove_tag: Tag, move_stage: Columns3, create_task: ListTodo, notify: Bell, ai_call: PhoneCall, wait: Hourglass, if_else: GitBranch, tag: Tag, urgent: AlertTriangle, stage: Columns3 };
 const CATEGORY_ICONS: Record<string, LucideIcon> = { leads: UserPlus, reputation: Star, nurture: Sprout, promotions: Megaphone, scheduling: CalendarCheck, payments: CreditCard, phone: PhoneMissed, recruitment: Briefcase, admin: Brush, outreach: Send };
+// GHL-style emojis. A name that already starts with an emoji keeps its own; otherwise one is picked from the folder / trigger.
+const EMOJI_RE = /^\s*(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)\s*/u;
+const splitEmoji = (text: string): [string, string] => { const m = text.match(EMOJI_RE); return m ? [m[1], text.slice(m[0].length)] : ["", text]; };
+const FOLDER_EMOJI: Array<[RegExp, string]> = [[/incoming|lead/i, "📥"], [/review|reputation|referral/i, "⭐"], [/nurture/i, "🌱"], [/offer|promo|seasonal/i, "🎁"], [/appointment|booking|calendar|schedul/i, "📅"], [/payment|invoice/i, "💳"], [/phone|call/i, "📞"], [/recruit|hiring|job/i, "🧑‍💼"], [/admin|clean/i, "🧹"], [/outreach|cold/i, "📨"], [/website form/i, "📝"], [/my automations/i, "⚙️"]];
+const TRIGGER_EMOJI: Record<string, string> = { form_lead: "📝", tag_added: "🏷️", stage_changed: "🧭", task_completed: "✅", schedule: "⏰", appointment_booked: "📅", appointment_before: "⏳", appointment_after: "🙏", appointment_completed: "✅", appointment_no_show: "🙈", appointment_cancelled: "❌", appointment_rescheduled: "🔁", checkout_completed: "💶", payment_failed: "⚠️", missed_call: "📞", onboarding_started: "🚀", audit_completed: "📊", guidance_requested: "🙋" };
+const folderEmoji = (folder: string) => splitEmoji(folder.replace(/^\d+\.\s*/, ""))[0] || FOLDER_EMOJI.find(([re]) => re.test(folder))?.[1] || "📁";
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "•";
 
 function ClientMark({ client, name }: { client?: ClientInfo; name: string }) {
@@ -104,7 +110,7 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
     const nameOf = (id: string) => (id ? clientList.find((client) => client.id === id)?.name || data.clients.find((client) => client.id === id)?.name || "Client" : "Agency");
     const workflow = (item: Item, owner: string, ownerName: string): Row => ({
       key: `w:${item.id}`, kind: "workflow", folder: item.folder || "My automations", needsDetails: Boolean(item.needsDetails), id: item.id, formIds: [], name: item.name, clientId: owner, clientName: ownerName, on: item.status === "on",
-      triggerIcon: TRIGGER_ICONS[String(item.trigger?.config?.type || "")] || Zap, triggerText: triggerLabel(item.trigger?.config?.type),
+      triggerIcon: TRIGGER_ICONS[String(item.trigger?.config?.type || "")] || Zap, triggerType: String(item.trigger?.config?.type || ""), triggerText: triggerLabel(item.trigger?.config?.type),
       triggerDetail: item.trigger?.config?.type ? nodeSummary(item.trigger) : "",
       steps: (item.steps || []).map((step) => ({ icon: STEP_ICONS[step.type] || Zap, text: step.summary && step.summary !== step.label ? `${step.label}: ${step.summary}` : step.label })),
       lastRunAt: item.lastRunAt, totalRuns: item.totalRuns, sendsEmail: item.sendsEmail,
@@ -114,7 +120,7 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
       ...(data.others || []).map((item) => workflow(item, item.scopeId || "", item.clientName || nameOf(item.scopeId || ""))),
       ...(data.formRules || []).map((form): Row => ({
         key: `f:${form.formId}`, kind: "form", folder: "Website forms", needsDetails: false, id: form.formId, formIds: form.formIds?.length ? form.formIds : [form.formId], name: form.formName, clientId: form.clientId, clientName: form.clientName, on: form.status === "live",
-        triggerIcon: FileInput, triggerText: "Website form sent", triggerDetail: "Every submission",
+        triggerIcon: FileInput, triggerType: "form_lead", triggerText: "Website form sent", triggerDetail: "Every submission",
         steps: [
           { icon: UserPlus, text: "Create lead in Leads" },
           ...(form.notify.length ? [{ icon: Mail, text: `Email ${form.notify.join(", ")}` }] : []),
@@ -256,7 +262,7 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
           const TriggerIcon = row.triggerIcon;
           return <div key={row.key} className={`cau-row ${row.on ? "" : "off"}`} role="button" tabIndex={0} onClick={open} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); open(); } }} title={row.kind === "form" ? "Open in Forms" : "Open automation"}>
             <label className="cau-check" onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`Select ${row.name}`} checked={picked.has(row.key)} onChange={(event) => setPicked((prev) => { const next = new Set(prev); if (event.target.checked) next.add(row.key); else next.delete(row.key); return next; })} /></label>
-            <div className="cau-name"><ClientMark client={client} name={row.clientName} /><span><b>{row.name}</b><small>{row.needsDetails && <span className="cau-needs" title="Fill in the [square bracket] parts before switching on">Needs your details</span>}<span className={`cau-type ${row.kind}`}><TypeIcon size={12} />{row.kind === "form" ? "Website form" : "Workflow"}</span>{row.clientName}</small></span></div>
+            <div className="cau-name"><ClientMark client={client} name={row.clientName} /><span className="cau-emoji" aria-hidden="true">{splitEmoji(row.name)[0] || (row.kind === "form" ? "📝" : TRIGGER_EMOJI[row.triggerType] || "⚡")}</span><span><b>{splitEmoji(row.name)[1] || row.name}</b><small>{row.needsDetails && <span className="cau-needs" title="Fill in the [square bracket] parts before switching on">Needs your details</span>}<span className={`cau-type ${row.kind}`}><TypeIcon size={12} />{row.kind === "form" ? "Website form" : "Workflow"}</span>{row.clientName}</small></span></div>
             <div className="cau-trigger"><span className="cau-ico"><TriggerIcon size={15} /></span><span><b>{row.triggerText}</b>{row.triggerDetail && <small>{row.triggerDetail}</small>}</span></div>
             <ul className="cau-steps">{row.steps.length === 0 ? <li className="ca-muted">No steps yet</li> : row.steps.map((step, index) => { const StepIcon = step.icon; return <li key={index}>{step.when && <em>If {step.when}</em>}<span><StepIcon size={13} />{step.text}</span></li>; })}</ul>
             <div className="cau-status" onClick={(event) => event.stopPropagation()}>{row.kind === "workflow"
@@ -342,8 +348,8 @@ export function CrmAutomationsView({ clientId, clientList = [], onOpenForms }: {
               const needs = flows.filter((row) => row.needsDetails && !row.on).length;
               return <div key={key} className={`cau-folder ${isOpen ? "open" : ""}`}>
                 <div className="cau-folder-head" role="button" tabIndex={0} aria-expanded={isOpen} onClick={() => setOpenFolders((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; })} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); (event.currentTarget as HTMLElement).click(); } }}>
-                  {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}<Folder size={16} className="cau-folder-ico" />
-                  <b>{folder}</b>
+                  {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}<span className="cau-emoji" aria-hidden="true">{folderEmoji(folder)}</span>
+                  <b>{(() => { const num = folder.match(/^\d+\.\s*/)?.[0] || ""; return num + splitEmoji(folder.slice(num.length))[1]; })()}</b>
                   <small>{flows.length ? `${live} of ${flows.length} on` : `${list.length} form${list.length === 1 ? "" : "s"}`}{needs ? ` · ${needs} need${needs === 1 ? "s" : ""} your details` : ""}</small>
                   {flows.length > 0 && <span className="cau-folder-switch" onClick={(event) => event.stopPropagation()}><label className={`ca-switch ${allOn ? "on" : live ? "some" : ""}`} title={allOn ? "Switch the whole folder off" : "Switch the whole folder on"}><input type="checkbox" checked={allOn} disabled={busy === `folder:${key}`} onChange={() => void toggleFolder(clientKey, folder, allOn ? "off" : "on")} aria-label={`Switch ${folder} ${allOn ? "off" : "on"}`} /><span className="ca-switch-track"><span /></span>{allOn ? "All on" : live ? "Some on" : "Off"}</label></span>}
                 </div>

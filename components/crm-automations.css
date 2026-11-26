@@ -52,7 +52,7 @@
 .ca-trigger-cell b { font-weight: 600; }
 .ca-trigger-cell small { color: var(--ca-muted); font-size: 12px; }
 .ca-row-actions { white-space: nowrap; text-align: right; }
-.ca-lower { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; margin-top: 22px; }
+.ca-lower { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: 18px; margin-top: 22px; }
 .ca-card { border: 1px solid var(--ca-border); border-radius: 14px; padding: 18px 20px; background: var(--ca-panel); }
 .ca-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .ca-card-head h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px !important; }
@@ -359,3 +359,28 @@
 .cau-list { border: 0; background: transparent; overflow: visible; display: grid; gap: 8px; }
 .cau-list > .cau-head { border: 1px solid var(--ca-border); border-radius: 12px; background: var(--ca-panel); }
 .cau-folder-body .cau-row:last-child { border-bottom: 0; }
+
+/* 26 Nov: everything stays inside the frame (no sideways overflow, folder switch never cut off) */
+.ca-root, .cau-wrap, .cau-list, .cau-client-group, .cau-folder, .cau-folder-body { min-width: 0; max-width: 100%; }
+.cau-wrap, .cau-list, .cau-client-group, .cau-folder-body { grid-template-columns: minmax(0, 1fr); }
+.ca-root { overflow-x: clip; }
+.cau-head, .cau-row { grid-template-columns: 22px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.8fr) 84px 104px 128px; gap: 12px; }
+.cau-name b, .cau-trigger b { overflow-wrap: anywhere; }
+.cau-folder-head { min-width: 0; padding-right: 16px; }
+.cau-folder-head b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.cau-folder-head small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.cau-folder-switch { flex: none; }
+/* GHL-style emojis on folders and automations */
+.cau-emoji { flex: none; font-size: 17px; line-height: 1; width: 22px; text-align: center; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.cau-name .cau-emoji { font-size: 20px; width: 26px; }
+/* Leave room for the floating AI bot under the last folder / emergency stop */
+.ca-lower { padding-bottom: 84px; }
+@media (max-width: 1280px) {
+  .cau-head { display: none; }
+  .cau-row { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px 14px; }
+  .cau-check { grid-column: 1; grid-row: 1; }
+  .cau-name { grid-column: 2; grid-row: 1; }
+  .cau-status { grid-column: 3; grid-row: 1; justify-self: end; }
+  .cau-trigger, .cau-steps, .cau-runs { grid-column: 1 / -1; }
+  .cau-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
