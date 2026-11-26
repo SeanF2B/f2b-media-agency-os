@@ -652,3 +652,12 @@ html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-pager .cm-tool[
 html body .app-shell .main-area, html body .app-shell .page-content { min-width: 0 !important; max-width: 100%; }
 html body .app-shell .page-content { overflow-x: clip; }
 html body .app-shell :is(.dh-panel, .dh-tiles, .dh-gbp) { min-width: 0; }
+
+/* ---------- 21. Contacts table (26 Nov): one readable tag + "+N" (no more one-letter chips);
+   hover quick actions sit on a solid card instead of floating over the text behind them ---------- */
+@media (min-width: 861px) {
+  html body .app-shell:not(#_a):not(#_b):not(#_c) .crm-contacts-manager .cm-table .cm-tag:not(.more):not(.cm-tag-add) { flex: 0 1 auto; min-width: 44px; max-width: 100%; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c) .crm-contacts-manager .cm-table td.cm-actions .cm-row-actions { background: #fff !important; padding: 4px; border-radius: 12px; box-shadow: 0 6px 20px rgba(15, 23, 42, .14), 0 0 0 1px rgba(15, 23, 42, .06); pointer-events: none; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c) .crm-contacts-manager .cm-table tbody tr:is(:hover, :focus-within) td.cm-actions .cm-row-actions { pointer-events: auto; }
+  html body .app-shell.dark-mode:not(#_a):not(#_b):not(#_c) .crm-contacts-manager .cm-table td.cm-actions .cm-row-actions { background: #20272d !important; box-shadow: 0 6px 20px rgba(0, 0, 0, .4), 0 0 0 1px rgba(255, 255, 255, .08); }
+}
