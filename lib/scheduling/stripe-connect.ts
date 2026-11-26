@@ -9,11 +9,14 @@ const db = () => env.DB!;
 let ready: Promise<unknown> | null = null;
 const ensure = () => (ready ??= db().prepare("CREATE TABLE IF NOT EXISTS app_kv (owner_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (owner_id, key))").run().catch((e) => { ready = null; throw e; }));
 
+// F2B Media's live Stripe Connect platform ID (public, not a secret). Stripe → Settings → Connect → Onboarding options → OAuth.
+const F2B_CONNECT_CLIENT_ID = "ca_Vghszca4C5mIgWSAFwjXjX4FpAbjepv5";
+
 export async function connectClientId(ownerId: string) {
   const fromEnv = String((env as unknown as Record<string, string | undefined>).STRIPE_CONNECT_CLIENT_ID || "").trim();
   if (fromEnv) return fromEnv;
   await ensure();
-  return (await db().prepare("SELECT value FROM app_kv WHERE owner_id=?1 AND key='stripe_connect_client_id'").bind(ownerId).first<{ value: string }>())?.value || "";
+  return (await db().prepare("SELECT value FROM app_kv WHERE owner_id=?1 AND key='stripe_connect_client_id'").bind(ownerId).first<{ value: string }>())?.value || F2B_CONNECT_CLIENT_ID;
 }
 
 export async function saveConnectClientId(ownerId: string, value: string) {
