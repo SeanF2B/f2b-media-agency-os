@@ -135,7 +135,7 @@ ${payBlock(inv, status, pay)}${s.bankDetails && status !== "paid" ? `<div class=
 
 function payBlock(inv: any, status: string, pay: PayOptions) {
   if (!pay.payUrl || status === "paid" || status === "void") return "";
-  return `<div class="paynow"><a class="go" href="${esc(pay.payUrl)}">Pay ${esc(money(inv.total, inv.currency))} now</a><div class="ways"><span>Apple Pay</span><span>Google Pay</span><span>Pay by bank</span><span>Revolut Pay</span><span>Card</span></div>${pay.cardUrl ? `<a class="alt" href="${esc(pay.cardUrl)}">Prefer another card checkout? Pay with Stripe</a>` : ""}</div>`;
+  return `<div class="paynow"><a class="go" href="${esc(pay.payUrl)}">Pay ${esc(money(inv.total, inv.currency))} now</a><div class="ways"><span>Apple Pay</span><span>Google Pay</span>${pay.cardUrl ? "<span>Pay by bank</span>" : ""}<span>Revolut Pay</span><span>Card</span></div>${pay.cardUrl ? `<a class="alt" href="${esc(pay.cardUrl)}">Prefer another card checkout? Pay with Stripe</a>` : ""}</div>`;
 }
 
 export async function sendInvoiceEmail(inv: any, s: InvSettings, origin: string, adminEmail: string, payOnline = false) {
