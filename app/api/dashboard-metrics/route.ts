@@ -265,7 +265,7 @@ export async function GET(request: Request) {
       otherLeads: channels ? Number(channels.other || 0) + Number(channels.unknown || 0) : null,
       // ChatGPT / other AI answer engines (Perplexity, Copilot, Gemini, Claude) — shown in Marketing → Organic.
       ai: { chatgpt: channels ? Number(channels.chatgpt || 0) : null, other: channels ? Number(channels.ai_search || 0) : null },
-      notes: { organic: why(seo?.traffic) || (biz ? "" : why(seo?.business)), paid: accountId ? why(ads?.ads) : "No Google Ads account linked" },
+      notes: { organic: why(seo?.traffic) || (biz ? "" : why(seo?.business)), calls: biz ? "" : "Google Business Profile calls aren’t coming through for this client yet: connect Google Business in Launchpad with a login that manages this profile.", paid: accountId ? why(ads?.ads) : "No Google Ads account linked" },
     };
     return {
       ...meta, split, gsc, trustpilot, adsDetail, ga4Pages, businessProfile: biz ? { views: biz.impressions, calls: biz.calls, directions: biz.directions, websiteClicks: biz.websiteClicks, previous: biz.previous } : null,
