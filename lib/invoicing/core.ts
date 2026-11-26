@@ -122,13 +122,16 @@ export async function invoiceBrand(inv: any, origin = ""): Promise<InvBrand> {
   const base = (origin || String((env as unknown as Record<string, string | undefined>).TASK_APP_URL || APP_ORIGIN)).replace(/\/$/, "");
   try {
     if (inv.issuer) {
-      const row = await env.DB!.prepare("SELECT value FROM workspace_documents, json_each(data, '$.clients') WHERE id='f2b-agency' AND json_extract(value, '$.id')=?1").bind(inv.issuer).first<{ value: string }>();
+      const row = await env.DB!.prepare("SELECT c.value AS value FROM workspace_documents w, json_each(w.data, '$.clients') c WHERE w.id='f2b-agency' AND json_extract(c.value, '$.id')=?1").bind(inv.issuer).first<{ value: string }>();
       const c = row ? JSON.parse(row.value) : {};
       const raw = String(c?.branding?.logo || c?.logo || "");
       const hosted = /^[0-9a-f-]{36}$/.test(inv.issuer) && raw ? `${base}/api/marketing-public/brand-logo?id=${inv.issuer}` : "";
       const logo = /^https:\/\//.test(raw) ? raw : hosted || (/^data:image\//.test(raw) && raw.length < 400_000 ? raw : "");
-      const color = [c?.branding?.primary, c?.color].find((v) => HEX.test(String(v || ""))) || "#111111";
-      return { logo, emailLogo: /^https:\/\//.test(raw) ? raw : hosted, color: String(color), name: String(c?.name || "") };
+      const picked = String([c?.branding?.primary, c?.brand, c?.color].find((v) => HEX.test(String(v || ""))) || "#111111");
+      // White text sits on this colour (Pay button), so a pale brand colour falls back to near-black to stay readable.
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(picked.slice(i, i + 2), 16) / 255);
+      const color = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? "#111111" : picked;
+      return { logo, emailLogo: /^https:\/\//.test(raw) ? raw : hosted, color, name: String(c?.name || "") };
     }
     const { agencyBranding } = await import("@/lib/onboarding/server");
     const b = await agencyBranding();

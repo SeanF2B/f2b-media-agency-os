@@ -64,7 +64,7 @@ export async function POST(request: Request) {
   const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM conv_messages WHERE thread_id=?1 AND sender='bot' AND created_at > ?2").bind(thread.id, new Date(Date.now() - 3600_000).toISOString()).first<{ n: number }>();
   if ((recent?.n || 0) >= 20) return xml("");
   const rows = ((await env.DB.prepare("SELECT sender, body FROM conv_messages WHERE thread_id=?1 ORDER BY created_at DESC LIMIT 14").bind(thread.id).all<{ sender: string; body: string }>()).results || []).reverse();
-  const workspace = await env.DB.prepare("SELECT json_extract(value,'$.name') AS name FROM workspace_documents, json_each(data,'$.clients') WHERE id='f2b-agency' AND json_extract(value,'$.id')=?1").bind(found.config.clientId).first<{ name: string }>().catch(() => null);
+  const workspace = await env.DB.prepare("SELECT json_extract(c.value,'$.name') AS name FROM workspace_documents w, json_each(w.data,'$.clients') c WHERE w.id='f2b-agency' AND json_extract(c.value,'$.id')=?1").bind(found.config.clientId).first<{ name: string }>().catch(() => null);
   const reply = await botReply(found.ownerId, { settings, config: found.config, clientName: workspace?.name || found.config.label || "", channel, history: rows });
   if (!reply) { await env.DB.prepare("UPDATE conv_threads SET status='handoff' WHERE id=?1").bind(thread.id).run(); return xml(""); }
   // House rule: the AI never sends a booking / scheduling link itself; it waits in AI approvals.

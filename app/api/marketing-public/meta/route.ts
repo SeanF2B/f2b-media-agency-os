@@ -49,7 +49,7 @@ export async function POST(request: Request) {
       const recent = await db.prepare("SELECT COUNT(*) AS n FROM conv_messages WHERE thread_id=?1 AND sender='bot' AND created_at > ?2").bind(thread.id, new Date(Date.now() - 3600_000).toISOString()).first<{ n: number }>();
       if ((recent?.n || 0) >= 20) continue;
       const rows = ((await db.prepare("SELECT sender, body FROM conv_messages WHERE thread_id=?1 ORDER BY created_at DESC LIMIT 14").bind(thread.id).all<{ sender: string; body: string }>()).results || []).reverse();
-      const client = await db.prepare("SELECT json_extract(value,'$.name') AS name FROM workspace_documents, json_each(data,'$.clients') WHERE id='f2b-agency' AND json_extract(value,'$.id')=?1").bind(found.page.clientId).first<{ name: string }>().catch(() => null);
+      const client = await db.prepare("SELECT json_extract(c.value,'$.name') AS name FROM workspace_documents w, json_each(w.data,'$.clients') c WHERE w.id='f2b-agency' AND json_extract(c.value,'$.id')=?1").bind(found.page.clientId).first<{ name: string }>().catch(() => null);
       const reply = await botReply(found.ownerId, { settings, config: { number: ourId, channel: "whatsapp", clientId: found.page.clientId, label: client?.name || found.page.pageName, info: "" }, clientName: client?.name || found.page.pageName, channel: m.channel, history: rows });
       if (!reply) { await db.prepare("UPDATE conv_threads SET status='handoff' WHERE id=?1").bind(thread.id).run(); continue; }
       if (hasSchedulingLink(reply.text, await botLinksFor(found.ownerId, found.page.clientId))) { await holdBotReply(found.ownerId, thread.id, reply.text, "AI wanted to send a booking link"); continue; }

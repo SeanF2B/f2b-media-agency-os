@@ -197,7 +197,7 @@ export async function POST(request: Request) {
     if (action === "suggest") {
       const { settings } = await loadSettings(auth.ownerId);
       const history = ((await env.DB!.prepare("SELECT sender, body FROM conv_messages WHERE thread_id=?1 AND status<>'held' ORDER BY created_at DESC LIMIT 12").bind(id).all<{ sender: string; body: string }>()).results || []).reverse();
-      const client = await env.DB!.prepare("SELECT json_extract(value,'$.name') AS name FROM workspace_documents, json_each(data,'$.clients') WHERE id='f2b-agency' AND json_extract(value,'$.id')=?1").bind(thread.client_id || "").first<{ name: string }>().catch(() => null);
+      const client = await env.DB!.prepare("SELECT json_extract(c.value,'$.name') AS name FROM workspace_documents w, json_each(w.data,'$.clients') c WHERE w.id='f2b-agency' AND json_extract(c.value,'$.id')=?1").bind(thread.client_id || "").first<{ name: string }>().catch(() => null);
       return respond({ replies: await suggestReplies(auth.ownerId, { settings, clientId: thread.client_id || "", clientName: client?.name || "", channel: thread.channel, history }) });
     }
     if (action === "route") {

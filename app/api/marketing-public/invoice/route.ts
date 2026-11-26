@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   let settings = await loadSettings(inv.owner_id);
   let clientPay = false;
   if (clientInvoice) {
-    const biz = await env.DB.prepare("SELECT json_extract(value, '$.name') AS name FROM workspace_documents, json_each(data, '$.clients') WHERE id='f2b-agency' AND json_extract(value, '$.id')=?1").bind(inv.issuer).first<{ name: string }>().catch(() => null);
+    const biz = await env.DB.prepare("SELECT json_extract(c.value, '$.name') AS name FROM workspace_documents w, json_each(w.data, '$.clients') c WHERE w.id='f2b-agency' AND json_extract(c.value, '$.id')=?1").bind(inv.issuer).first<{ name: string }>().catch(() => null);
     settings = await loadSettings(inv.owner_id, inv.issuer, biz?.name || "");
     clientPay = (await import("@/lib/scheduling/client-stripe").then((m) => m.clientStripeStatus(inv.owner_id, inv.issuer)).catch(() => ({ connected: false }))).connected;
   }
