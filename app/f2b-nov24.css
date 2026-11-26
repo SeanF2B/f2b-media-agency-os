@@ -599,3 +599,23 @@ html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"],
   html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv .cv > .cv-head:not(:has(.cv-head-actions > *)) { display: none !important; }
   html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv .cv > .cv-banner { margin: 0 !important; padding: 6px 12px !important; font-size: 12.5px !important; border-radius: 10px; }
 }
+
+/* Contacts table fits the frame (26 Nov): no sideways page overflow on desktop; the table scrolls inside its own box with a sticky header, and big lists are paged. */
+html body .app-shell:not(#_a):not(#_b) :is(.crm-contacts-manager, .crm-contacts-manager .cm-card, .crm-contacts-manager .cm-toolbar) { min-width: 0 !important; max-width: 100% !important; }
+html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table-wrap { max-width: 100% !important; overflow: auto !important; max-height: min(70vh, calc(100dvh - 300px)); min-height: 240px; }
+html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding: 10px 2px 2px; font-size: 13px; }
+html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-pager-info { margin-right: auto; font-weight: 600; opacity: .8; }
+html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-pager-size select { height: 34px; border-radius: 10px; padding: 0 8px; border: 1px solid #e3e8ee; background: #fff; font: inherit; }
+html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-pager .cm-tool[disabled] { opacity: .45; cursor: default; }
+:is(body.f2b-dark, .dark-mode) .crm-contacts-manager .cm-pager-size select { background: #1f262c !important; color: #edf2f6 !important; border-color: #3a444d !important; }
+@media (min-width: 861px) {
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table { table-layout: fixed !important; min-width: 0 !important; width: 100% !important; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table :is(th, td) { overflow: hidden; text-overflow: ellipsis; max-width: none !important; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table th.cm-check { width: 40px; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table th.cm-actions-col { width: 44px; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table td.cm-actions { overflow: visible; position: relative; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table td.cm-actions .cm-row-actions { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: inherit; z-index: 2; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table .cm-link, html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table .cm-name { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table .cm-tags { flex-wrap: wrap; max-width: 100%; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table .cm-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

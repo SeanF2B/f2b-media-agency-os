@@ -206,13 +206,14 @@ export async function GET(request: Request) {
     }
     const search = clean(url.searchParams.get("search"), 120).toLowerCase();
     // Server-side client scope (f2b_client cookie or ?clientId=). No scope = everything (legacy behaviour).
+    // Sub-account contact list cap 5000 (26 Nov): Lea MUA has ~2.5k contacts imported from GoHighLevel.
     const scope = crmScopeFrom(request) as { clientId: string | null } | null;
     const pipeWhere = !scope ? "" : scope.clientId ? " AND p.client_id = ?2" : " AND p.client_id IS NULL";
     const scopeArgs: string[] = scope?.clientId ? [ownerId, scope.clientId] : [ownerId];
     const contactSql = !scope
       ? "SELECT * FROM crm_contacts WHERE owner_id = ?1 ORDER BY updated_at DESC LIMIT 1000"
       : scope.clientId
-        ? "SELECT * FROM crm_contacts WHERE owner_id = ?1 AND ((client_id = ?2 AND source <> 'client' AND id NOT IN (SELECT o.contact_id FROM crm_opportunities o JOIN crm_pipelines p ON p.id = o.pipeline_id WHERE o.owner_id = ?1 AND o.contact_id IS NOT NULL AND p.client_id IS NULL)) OR id IN (SELECT o.contact_id FROM crm_opportunities o JOIN crm_pipelines p ON p.id = o.pipeline_id WHERE o.owner_id = ?1 AND p.client_id = ?2)) ORDER BY updated_at DESC LIMIT 1000"
+        ? "SELECT * FROM crm_contacts WHERE owner_id = ?1 AND ((client_id = ?2 AND source <> 'client' AND id NOT IN (SELECT o.contact_id FROM crm_opportunities o JOIN crm_pipelines p ON p.id = o.pipeline_id WHERE o.owner_id = ?1 AND o.contact_id IS NOT NULL AND p.client_id IS NULL)) OR id IN (SELECT o.contact_id FROM crm_opportunities o JOIN crm_pipelines p ON p.id = o.pipeline_id WHERE o.owner_id = ?1 AND p.client_id = ?2)) ORDER BY updated_at DESC LIMIT 5000"
         : "SELECT * FROM crm_contacts WHERE owner_id = ?1 AND (client_id IS NULL OR id IN (SELECT o.contact_id FROM crm_opportunities o JOIN crm_pipelines p ON p.id = o.pipeline_id WHERE o.owner_id = ?1 AND p.client_id IS NULL)) ORDER BY updated_at DESC LIMIT 1000";
     const [contacts, pipelineRows, opportunityRows, activityRows, flags, tags, smartLists] = await Promise.all([
       db.prepare(contactSql).bind(...scopeArgs).all<Record<string, unknown>>(),
