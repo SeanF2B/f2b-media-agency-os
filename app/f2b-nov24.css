@@ -641,3 +641,8 @@ html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-pager .cm-tool[
   html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table :is(.cm-name-text, .cm-link, .cm-activity, .cm-date) { white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; min-width: 0; word-break: normal !important; overflow-wrap: normal !important; }
   html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table tbody td { white-space: nowrap; }
 }
+@media (min-width: 861px) {
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table .cm-tags { flex-wrap: nowrap !important; overflow: hidden; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table .cm-tag { flex: 0 1 auto; min-width: 0; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table :is(.cm-tag.more, .cm-tag-add) { flex: none; }
+}
