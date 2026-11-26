@@ -257,6 +257,20 @@ const worker = {
       const { handleRelaySocket } = await import("../lib/voice-agent/relay");
       return handleRelaySocket(request, ctx);
     }
+    // Client websites: cookie-free call / WhatsApp tap counting (public; origin-checked per client).
+    {
+      const tapUrl = new URL(request.url);
+      if (tapUrl.pathname === "/api/marketing-public/site-tap") {
+        const { handleSiteTap } = await import("./site-tap");
+        return handleSiteTap(request, env as never, tapUrl).catch(() => new Response(null, { status: 204 }));
+      }
+      if (tapUrl.pathname === "/api/marketing-public/site-tap.js") {
+        const { siteTapScript } = await import("./site-tap");
+        const id = tapUrl.searchParams.get("client") || "";
+        if (!/^[0-9a-f-]{36}$/.test(id)) return new Response("", { status: 404 });
+        return new Response(siteTapScript(id, tapUrl.origin), { headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*", "x-content-type-options": "nosniff" } });
+      }
+    }
     // F2B's Meta app (Settings → APIs → Meta app) for Facebook / Instagram / Meta Ads, when not set as worker secrets.
     await import("../lib/meta-app-config").then((m) => m.loadMetaApp()).catch(() => undefined);
     let binding = ctx.props?.CONNECTORS;

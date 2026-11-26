@@ -242,19 +242,21 @@ export async function GET(request: Request) {
     })() : null;
     // WhatsApp / call taps on the client's website, by first-touch source (logged by the site worker into site_click_log).
     const siteClicks = await (async () => {
+      // GA4 call / WhatsApp events (only visitors who accepted cookies are counted there).
+      const pages = ga4Pages?.pages || [];
+      const g = pages.length ? pages.reduce((a, p) => ({ wa: a.wa + p.whatsapp, waPaid: a.waPaid + p.paidWhatsapp, call: a.call + p.calls, callPaid: a.callPaid + p.paid.calls }), { wa: 0, waPaid: 0, call: 0, callPaid: 0 }) : null;
+      const fromGa4 = g ? { whatsapp: { ads: g.waPaid, website: g.wa - g.waPaid }, call: { ads: g.callPaid, website: g.call - g.callPaid } } : null;
+      // Every tap, cookie-free, logged by the tap script on the client's site (worker/site-tap.ts).
+      let logged: { whatsapp: { ads: number; website: number }; call: { ads: number; website: number } } | null = null;
       try {
         const rows = (await db.prepare("SELECT kind, channel, COUNT(*) AS n FROM site_click_log WHERE owner_id = ?1 AND client_id = ?2 AND created_at >= ?3 AND created_at <= ?4 GROUP BY kind, channel").bind(ownerId, clientId, `${period.start}T00:00:00.000Z`, `${period.end}T23:59:59.999Z`).all<{ kind: string; channel: string; n: number }>()).results || [];
-        if (!rows.length) {
-          // No taps logged by the site worker (only some sites log them): use the GA4 call / WhatsApp events instead.
-          const pages = ga4Pages?.pages || [];
-          if (!pages.length) return null;
-          const t = pages.reduce((a, p) => ({ wa: a.wa + p.whatsapp, waPaid: a.waPaid + p.paidWhatsapp, call: a.call + p.calls, callPaid: a.callPaid + p.paid.calls }), { wa: 0, waPaid: 0, call: 0, callPaid: 0 });
-          return { whatsapp: { ads: t.waPaid, website: t.wa - t.waPaid }, call: { ads: t.callPaid, website: t.call - t.callPaid }, source: "GA4 events" };
-        }
-        const out = { whatsapp: { ads: 0, website: 0 }, call: { ads: 0, website: 0 } };
-        for (const r of rows) { const k = r.kind === "call" ? "call" : r.kind === "whatsapp" ? "whatsapp" : ""; if (k) out[k][r.channel === "google_ads" ? "ads" : "website"] += Number(r.n) || 0; }
-        return out;
-      } catch { return null; } // table only exists once a site has logged its first tap
+        logged = { whatsapp: { ads: 0, website: 0 }, call: { ads: 0, website: 0 } };
+        for (const r of rows) { const k = r.kind === "call" ? "call" : r.kind === "whatsapp" ? "whatsapp" : ""; if (k) logged[k][r.channel === "google_ads" ? "ads" : "website"] += Number(r.n) || 0; }
+      } catch { logged = null; }
+      if (!logged && !fromGa4) return null;
+      // Both sources count the same taps, so take the higher of the two per figure (never add them).
+      const pick = (k: "whatsapp" | "call", c: "ads" | "website") => Math.max(logged?.[k][c] || 0, fromGa4?.[k][c] || 0);
+      return { whatsapp: { ads: pick("whatsapp", "ads"), website: pick("whatsapp", "website") }, call: { ads: pick("call", "ads"), website: pick("call", "website") }, source: logged && fromGa4 ? "Site tap log + GA4" : logged ? "Site tap log" : "GA4 events" };
     })();
     const split = {
       siteClicks,
