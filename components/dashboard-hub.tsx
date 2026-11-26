@@ -284,7 +284,7 @@ export function DashboardHub({ isAdmin = false, ownerView = false, salesStats = 
             const orgClicks = (m.gsc && !m.gsc.error ? m.gsc.clicks : sp?.organic.clicks) ?? 0;
             const clicks = orgClicks + (sp?.paid.clicks ?? m.adClicks?.value ?? 0) + (m.meta?.clicks || 0);
             const adSpend = (m.adSpend?.value || 0) + (m.meta?.spend || 0);
-            const conversions = (sp?.paid.conversions ?? m.conversions?.value ?? 0) + (m.meta?.leads || 0) + (sp?.organic.leads || 0) + (sp?.organic.calls || 0);
+            const conversions = (sp?.paid.conversions ?? m.conversions?.value ?? 0) + (m.meta?.leads || 0) + (sp?.organic.leads || 0) + (sp?.organic.calls || 0) + (sp?.otherLeads || 0);
             const leads = sales ? sales.leads : (sp?.organic.leads || 0) + (sp?.paid.leads || 0) + (sp?.otherLeads || 0);
             const total = adSpend + fee, won = sales?.wonValue ?? null;
             const roi = won != null && total > 0 ? Math.round((won - total) / total * 100) : null;
@@ -295,9 +295,9 @@ export function DashboardHub({ isAdmin = false, ownerView = false, salesStats = 
           return <><div className="dh-overall" aria-label="Overall performance">
             <div className="dh-overall-head"><b>Overall</b><small>All channels · {periodLabel.toLowerCase()}</small></div>
             <div className="dh-overall-grid">
-              <O label="Leads" value={v(overall.leads)} tone={overall.leads > 0 ? "good" : ""} />
+              <O label="Leads" value={v(overall.leads)} tone={overall.leads > 0 ? "good" : ""} hint={sp ? `${(sp.organic.leads || 0) + (sp.otherLeads || 0)} organic (${sp.otherLeads || 0} other) · ${sp.paid.leads || 0} Google Ads${(m.meta?.leads || 0) ? ` · ${m.meta?.leads} Meta` : ""}` : undefined} />
               <O label="Lead value" value={overall.value != null ? money(overall.value, cur) : "—"} hint="Estimated" />
-              <O label="Conversions" value={v(overall.conversions)} hint="Ad conversions, Meta leads, organic leads & calls" />
+              <O label="Conversions" value={v(overall.conversions)} hint="Ad conversions, Meta leads, organic leads (incl. other) & calls" />
               <O label="Clicks" value={v(overall.clicks)} hint="Organic + Google Ads + Meta" />
               <O label="Ad spend" value={money(overall.adSpend, cur)} tone="expense" hint="Google + Meta" />
               <O label="F2B service fee" value={money(overall.fee, cur)} tone="expense" hint={overall.monthlyFee ? (overall.fullMonths ? `${money(overall.monthlyFee, cur)}/mo × ${overall.months} month${overall.months === 1 ? "" : "s"}` : `${money(overall.monthlyFee, cur)}/mo, pro-rated to ${Math.round(overall.months * 30.44)} days`) : "No service fee on this client"} />
@@ -320,7 +320,9 @@ export function DashboardHub({ isAdmin = false, ownerView = false, salesStats = 
               <Row icon={<BrandIcon id="business-profile" size={15} fallback={<MousePointerClick size={15} />} />} label="Profile website clicks" value={v(m.profileClicks?.value)} good={(m.profileClicks?.value || 0) > 0} />
               {sp?.siteClicks && <Row icon={<Phone size={15} />} label="Call clicks (website)" value={v(sp.siteClicks.call.website)} good={sp.siteClicks.call.website > 0} />}
               {sp?.siteClicks && <Row icon={<BrandIcon id="whatsapp" size={15} fallback={<MessageSquare size={15} />} />} label="WhatsApp clicks (website)" value={v(sp.siteClicks.whatsapp.website)} good={sp.siteClicks.whatsapp.website > 0} />}
-              <Row icon={<UserPlus size={15} />} label="Leads" value={v(sp?.organic.leads)} good={(sp?.organic.leads || 0) > 0} />
+              <Row icon={<UserPlus size={15} />} label="Leads (Google search)" value={v(sp?.organic.leads)} good={(sp?.organic.leads || 0) > 0} />
+              {/* Leads from Linktree / Instagram / Facebook links, referrals and typed-in visits, so Organic + Google Ads add up to Overall leads. */}
+              <Row icon={<UserPlus size={15} />} label="Other leads (Linktree, social, referral)" value={v(sp?.otherLeads ?? null)} good={(sp?.otherLeads || 0) > 0} />
               {(() => { const ai = sp?.ai; const total = ai && (ai.chatgpt != null || ai.other != null) ? (ai.chatgpt || 0) + (ai.other || 0) : null; return <Row icon={<BrandIcon id="chatgpt" size={15} fallback={<Sparkles size={15} />} />} label={`ChatGPT / AI search leads${ai?.other ? ` (${ai.chatgpt || 0} ChatGPT)` : ""}`} value={v(total)} good={(total || 0) > 0} />; })()}
               {m.gsc?.error ? <em className="dh-split-note">{L(m.gsc.error)}</em> : !m.gsc && sp?.notes.organic ? <em className="dh-split-note">{L(sp.notes.organic)}</em> : null}
               <DetailToggles value={detail} onChange={setDetail} items={[["org-pages", "Web pages"], ["org-trend", "Trending"]]} />
