@@ -578,3 +578,24 @@ html body :is([role="button"], [role="tab"], [role="option"], [role="menuitem"],
   html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-date { padding: 0 6px 0 8px !important; gap: 4px !important; }
   html body .app-shell.topnav-layout:not(.nav-side):not(#_a) .tn-date select { max-width: 100px !important; }
 }
+
+/* ---------- 19. Conversations (26 Nov): compact header on desktop so the inbox gets the screen ----------
+   Title, Leads tabs and New conversation share one row; subtitle/eyebrow hidden; slim WhatsApp banner.
+   The inbox height is fitted by JS (--cv-fit-h) to whatever space is left, so it grows automatically. */
+@media (min-width: 861px) {
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):has(.crm-workspace.is-conv) .page-content { padding-top: 12px !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv { display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 16px; row-gap: 10px !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv > * { grid-column: 1 / -1; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv > .crm-heading { display: contents !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv > .crm-heading > div:first-child { grid-column: 1; grid-row: 1; min-width: 0; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv > .crm-heading :is(.crm-eyebrow, p) { display: none !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv > .crm-heading h1 { font-size: 26px !important; line-height: 1.1 !important; margin: 0 !important; white-space: nowrap; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv > .crm-heading > .head-status-slot { grid-column: 3; grid-row: 1; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv > .crm-heading > .crm-actions { grid-column: 4; grid-row: 1; margin: 0 !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv > .crm-heading .crm-actions .primary-button { height: 42px !important; padding: 0 16px !important; font-size: 14px !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv > .crm-tabs { grid-column: 2; grid-row: 1; justify-self: start; width: auto !important; max-width: 100%; margin: 0 !important; padding: 5px !important; min-height: 0 !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv > .crm-tabs > button { min-height: 0 !important; height: 38px !important; padding: 0 14px !important; font-size: 14px !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv .cv { gap: 8px !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv .cv > .cv-head:not(:has(.cv-head-actions > *)) { display: none !important; }
+  html body .app-shell:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .crm-workspace.is-conv .cv > .cv-banner { margin: 0 !important; padding: 6px 12px !important; font-size: 12.5px !important; border-radius: 10px; }
+}
