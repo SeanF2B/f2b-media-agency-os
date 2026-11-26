@@ -646,3 +646,9 @@ html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-pager .cm-tool[
   html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table .cm-tag { flex: 0 1 auto; min-width: 0; }
   html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table :is(.cm-tag.more, .cm-tag-add) { flex: none; }
 }
+
+/* ---------- 20. Never wider than the screen (26 Nov): a long scroll strip (e.g. Google posts) must scroll inside its box,
+   never stretch the page out of the frame ---------- */
+html body .app-shell .main-area, html body .app-shell .page-content { min-width: 0 !important; max-width: 100%; }
+html body .app-shell .page-content { overflow-x: clip; }
+html body .app-shell :is(.dh-panel, .dh-tiles, .dh-gbp) { min-width: 0; }

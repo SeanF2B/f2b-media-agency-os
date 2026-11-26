@@ -64,7 +64,8 @@ export function GbpPosts({ clientId, businessName = "", logo = "", onOpenCalenda
 const CSS = `
 .gbpp{margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .gbpp-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.gbpp-head b{font-size:14px}.gbpp-head small{font-size:12px;opacity:.6}.gbpp-head .dh-golink{margin-left:auto}
-.gbpp-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(220px,250px);align-items:start;gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.gbpp{contain:inline-size;width:100%;min-width:0;max-width:100%}
+.gbpp-row{max-width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(220px,250px);align-items:start;gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
 .gbpp-card{scroll-snap-align:start;border:1px solid rgba(127,127,127,.18);border-radius:14px;background:var(--f2b-white,#fff);overflow:hidden;display:flex;flex-direction:column}
 body.f2b-dark .gbpp-card,.dark-mode .gbpp-card{background:rgba(255,255,255,.04)}
 .gbpp-top{display:flex;align-items:center;gap:8px;padding:10px 12px}
