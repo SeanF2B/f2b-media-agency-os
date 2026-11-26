@@ -1,7 +1,7 @@
 "use client";
 
 import { appAlert, appConfirm, appPrompt } from "./app-dialog";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BooksHeadActions } from "./books-head-actions";
 import { BooksDock } from "./books-dock";
 
@@ -116,6 +116,27 @@ function Lines({ items, onChange, currency }: { items: Item[]; onChange: (i: Ite
 function Totals({ items, vat, currency }: { items: Item[]; vat: number; currency: string }) { const t = calc(items, vat); return <div className="iv-totals"><div><span>Subtotal</span><b>{fmt(t.sub, currency)}</b></div>{vat > 0 && <div><span>VAT {vat}%</span><b>{fmt(t.v, currency)}</b></div>}<div className="g"><span>Total</span><b>{fmt(t.total, currency)}</b></div></div>; }
 function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode }) { return <div className="iv-modal" role="dialog" aria-label={title} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}><div className="iv-dialog"><header><h2>{title}</h2><button type="button" className="iv-x" aria-label="Close" onClick={onClose}>✕</button></header>{children}<footer>{footer}</footer></div></div>; }
 
+type Suggestion = { id: string; name: string; email: string; phone: string; company: string };
+/** Customer name box that suggests CRM contacts from the current account as you type; picking one fills name + email. */
+function ContactSuggest({ value, onType, onPick }: { value: string; onType: (v: string) => void; onPick: (c: Suggestion) => void }) {
+  const [list, setList] = useState<Suggestion[]>([]); const [open, setOpen] = useState(false); const [hi, setHi] = useState(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null); const skip = useRef(false);
+  useEffect(() => {
+    if (skip.current) { skip.current = false; return; }
+    if (timer.current) clearTimeout(timer.current);
+    const q = value.trim(); if (q.length < 2) { setList([]); return; }
+    let off = false;
+    timer.current = setTimeout(() => { fetch(`/api/crm?suggest=${encodeURIComponent(q)}`, { cache: "no-store" }).then((r) => r.json()).then((j: { contacts?: Suggestion[] }) => { if (!off) { setList(j.contacts || []); setHi(0); setOpen(true); } }).catch(() => undefined); }, 200);
+    return () => { off = true; };
+  }, [value]);
+  const pick = (c: Suggestion) => { skip.current = true; onPick(c); setOpen(false); setList([]); };
+  return <span className="iv-suggest"><input value={value} autoComplete="off" role="combobox" aria-expanded={open && list.length > 0} aria-autocomplete="list" placeholder="Start typing a name…"
+      onChange={(e) => { onType(e.target.value); setOpen(true); }} onFocus={() => list.length && setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+      onKeyDown={(e) => { if (!open || !list.length) return; if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => (h + 1) % list.length); } else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => (h - 1 + list.length) % list.length); } else if (e.key === "Enter") { e.preventDefault(); pick(list[hi]); } else if (e.key === "Escape") setOpen(false); }} />
+    {open && list.length > 0 && <ul className="iv-suggest-list" role="listbox">{list.map((c, i) => <li key={c.id} role="option" aria-selected={i === hi} className={i === hi ? "on" : ""} onMouseDown={(e) => { e.preventDefault(); pick(c); }} onMouseEnter={() => setHi(i)}>
+      <b>{c.name || c.company || c.email}</b><small>{[c.email || "No email on file", c.company && c.name ? c.company : ""].filter(Boolean).join(" · ")}</small></li>)}</ul>}</span>;
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function PreviewModal({ html, onClose, closeLabel = "Close", extra }: { html: string; onClose: () => void; closeLabel?: string; extra?: React.ReactNode }) {
   return <Modal title="Invoice preview" onClose={onClose} footer={<><button type="button" className="secondary-button" onClick={onClose}>{closeLabel}</button>{extra}</>}>
@@ -134,17 +155,23 @@ function InvoiceEditor({ draft, clients, terms, onClose, onSave, onChatLink }: {
     setBusy(true); setErr(""); try { await onSave({ ...d, clientEmail: d.clientEmail.trim(), saveEmailToClient: missingOnFile && emailOk && d.saveEmailToClient !== false }, send); } catch (e) { setErr(e instanceof Error ? e.message : "Could not save."); setBusy(false); }
   };
   const showPreview = async () => { setErr(""); try { setPreview((await call<{ html: string }>({ action: "preview", ...d })).html); } catch (e) { setErr(e instanceof Error ? e.message : "Could not load the preview."); } };
+  // Live preview beside the form (desktop): refreshes a moment after you stop typing.
+  const [live, setLive] = useState("");
+  const liveKey = JSON.stringify(d);
+  useEffect(() => { let off = false; const t = setTimeout(() => { call<{ html: string }>({ action: "preview", ...d }).then((r) => { if (!off) setLive(r.html); }).catch(() => undefined); }, 700); return () => { off = true; clearTimeout(t); }; }, [liveKey]); // eslint-disable-line react-hooks/exhaustive-deps
   if (preview !== null) return <PreviewModal html={preview} onClose={() => setPreview(null)} closeLabel="Back to editing" extra={<><button type="button" className="secondary-button" disabled={busy} onClick={() => void go(false)}>Save draft</button><button type="button" className="primary-button" disabled={busy} onClick={() => { setPreview(null); void go(true); }}>{busy ? "Working…" : "Save & send"}</button></>} />;
   return <Modal title={d.id ? "Edit invoice" : "New invoice"} onClose={onClose} footer={<><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="button" className="secondary-button" disabled={busy} onClick={() => void showPreview()}>Preview</button><button type="button" className="secondary-button" disabled={busy} onClick={() => void go(false)}>Save draft</button>{onChatLink && <button type="button" className="secondary-button" disabled={busy} onClick={async () => { setBusy(true); setErr(""); try { await onChatLink({ ...d, clientEmail: d.clientEmail.trim() }); } catch (e) { setErr(e instanceof Error ? e.message : "Could not save."); setBusy(false); } }}>Send link in chat</button>}<button type="button" className="primary-button" disabled={busy} onClick={() => void go(true)}>{busy ? "Working…" : onChatLink ? "Save & email" : "Save & send"}</button></>}>
+    <div className="iv-split"><div className="iv-split-form">
     <div className="iv-grid">{clients.length > 0 && <label>Client<select value={d.clientId} onChange={(e) => pick(e.target.value)}><option value="">Someone else…</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
-      <label>{clients.length ? "Name on invoice" : "Customer name"}<input value={d.clientName} onChange={(e) => setD({ ...d, clientName: e.target.value })} /></label>
+      <label className="iv-suggest-wrap">{clients.length ? "Name on invoice" : "Customer name"}<ContactSuggest value={d.clientName} onType={(v) => setD({ ...d, clientName: v })} onPick={(c) => setD({ ...d, clientName: c.company && !c.name ? c.company : c.name || c.company, clientEmail: c.email || d.clientEmail })} /></label>
       <label>Email to send to<input type="email" value={d.clientEmail} onChange={(e) => setD({ ...d, clientEmail: e.target.value })} placeholder="client@example.com" className={missingOnFile && !d.clientEmail.trim() ? "iv-need" : undefined} />
         {missingOnFile && (d.clientEmail.trim() ? <span className="iv-check iv-small"><input type="checkbox" checked={d.saveEmailToClient !== false} onChange={(e) => setD({ ...d, saveEmailToClient: e.target.checked })} /> Save to {client!.name}’s profile</span> : <span className="iv-small iv-need-text">No email on file for {client!.name} — add one here</span>)}</label>
       <label>Issue date<input type="date" value={d.issueDate} onChange={(e) => setD({ ...d, issueDate: e.target.value, dueDate: plus(e.target.value, terms) })} /></label>
       <label>Due date<input type="date" value={d.dueDate} onChange={(e) => setD({ ...d, dueDate: e.target.value })} /></label>
       <label>VAT %<input type="number" min="0" max="100" step="any" value={d.vatRate} onChange={(e) => setD({ ...d, vatRate: Number(e.target.value) })} /></label></div>
     <Lines items={d.items} currency={d.currency} onChange={(items) => setD({ ...d, items })} /><Totals items={d.items} vat={d.vatRate} currency={d.currency} />
-    <label>Note on the invoice (optional)<textarea rows={2} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} /></label>{err && <p className="iv-error">{err}</p>}</Modal>;
+    <label>Note on the invoice (optional)<textarea rows={2} value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} /></label>{err && <p className="iv-error">{err}</p>}</div>
+    <aside className="iv-split-preview" aria-label="Live invoice preview"><span className="iv-small">Live preview: exactly what your customer will see</span>{live ? <iframe className="iv-preview" title="Live invoice preview" srcDoc={live} sandbox="allow-scripts allow-modals" /> : <div className="iv-preview iv-preview-wait" />}</aside></div></Modal>;
 }
 function RecurringEditor({ draft, clients, onClose, onSave }: { draft: RecDraft; clients: ClientInfo[]; onClose: () => void; onSave: (d: RecDraft) => Promise<void> }) {
   const [d, setD] = useState<RecDraft>(draft); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");

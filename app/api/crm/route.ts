@@ -191,6 +191,18 @@ export async function GET(request: Request) {
       const recent = (recentRows.results || []).map((r) => ({ id: String(r.id), title: String(r.title || ""), contact: String(r.contact || ""), value: Number(r.value) || 0, currency: clean(r.currency, 3) || "EUR", source: String(r.source || ""), createdAt: String(r.created_at || ""), clientId: String(r.client_id || ""), project: String(r.project_type || ""), stage: String(r.stage || ""), category: String(r.category || "") }));
       return Response.json({ open: groups.filter((row) => row.category === "open"), won: groups.filter((row) => row.category === "won"), stages, sources, recent }, { headers: { "Cache-Control": "no-store" } });
     }
+    // Light contact lookup for name boxes (e.g. New invoice): up to 8 matches in the current account, index-backed.
+    if (url.searchParams.has("suggest")) {
+      const q = clean(url.searchParams.get("suggest"), 80).toLowerCase().replace(/[%_]/g, "");
+      if (q.length < 2) return Response.json({ contacts: [] });
+      const sc = crmScopeFrom(request) as { clientId: string | null } | null;
+      const where = !sc ? "" : sc.clientId ? " AND client_id = ?3" : " AND client_id IS NULL";
+      const like = `%${q}%`;
+      const rows = await db.prepare(`SELECT id, first_name, last_name, email, phone, company FROM crm_contacts WHERE owner_id = ?1${where} AND (LOWER(TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,''))) LIKE ?2 OR LOWER(COALESCE(email,'')) LIKE ?2 OR LOWER(COALESCE(company,'')) LIKE ?2) ORDER BY (email IS NULL OR email = ''), updated_at DESC LIMIT 8`)
+        .bind(...(sc?.clientId ? [ownerId, like, sc.clientId] : [ownerId, like])).all<Record<string, unknown>>();
+      const contacts = (rows.results || []).map((r) => ({ id: String(r.id), name: `${String(r.first_name || "")} ${String(r.last_name || "")}`.trim(), email: String(r.email || ""), phone: String(r.phone || ""), company: String(r.company || "") }));
+      return Response.json({ contacts }, { headers: { "Cache-Control": "no-store" } });
+    }
     const search = clean(url.searchParams.get("search"), 120).toLowerCase();
     // Server-side client scope (f2b_client cookie or ?clientId=). No scope = everything (legacy behaviour).
     const scope = crmScopeFrom(request) as { clientId: string | null } | null;

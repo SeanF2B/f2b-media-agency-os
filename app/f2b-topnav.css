@@ -4271,3 +4271,23 @@ html body .app-shell .client-list > .client-list-add > button:hover { transform:
 /* Website lead: the customer's own words on the pipeline card (2 lines) and in full in the details pop-up. */
 .crm-card-msg { margin: 4px 0 0; font-size: 12px; line-height: 1.35; color: var(--muted, #64748b); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crm-detail-msg dd { white-space: pre-wrap; line-height: 1.5; }
+
+/* New invoice: CRM contact suggestions under the customer name box */
+.iv-suggest-wrap, .iv-suggest { position: relative; display: block; }
+.iv-suggest input { width: 100%; }
+.iv-suggest-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: #fff; color: #111; border: 1px solid rgba(0,0,0,.12); border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.18); max-height: 280px; overflow-y: auto; }
+.iv-suggest-list li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.iv-suggest-list li b { font-weight: 600; font-size: 14px; }
+.iv-suggest-list li small { font-size: 12px; opacity: .7; }
+.iv-suggest-list li.on { background: color-mix(in srgb, var(--secondary, #3b82f6) 14%, #fff); }
+
+/* New/Edit invoice: live preview beside the form on desktop (phones keep the Preview button) */
+.iv-dialog:has(.iv-split) { width: min(1320px, 100%); }
+.iv-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.iv-split-form { display: grid; gap: 14px; min-width: 0; }
+.iv-split-preview { position: sticky; top: 0; display: grid; gap: 6px; min-width: 0; }
+.iv-split-preview .iv-preview { height: min(70vh, 860px); }
+.iv-preview-wait { animation: ivPulse 1.2s ease-in-out infinite alternate; }
+@keyframes ivPulse { from { opacity: .45; } to { opacity: .9; } }
+.iv-split .iv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .iv-split { grid-template-columns: minmax(0, 1fr); } .iv-split-preview { display: none; } .iv-dialog:has(.iv-split) { width: min(820px, 100%); } }
