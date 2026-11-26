@@ -7,6 +7,7 @@ const WhatsAppSetup = lazy(() => import("./whatsapp-setup").then((m) => ({ defau
 import { BrandIcon } from "./brand-icon";
 import { DataForSeoConnect } from "./dataforseo-connect";
 import { RevolutConnect } from "./revolut-connect";
+import { StripeAgencyConnect } from "./stripe-agency-connect";
 import type { GooglePropertyMatch } from "@/lib/google-property-match.mjs";
 
 type IntegrationStatus = "ready" | "partial" | "needs_setup" | "optional" | "not_available";
@@ -166,10 +167,11 @@ export function IntegrationsView({ onNavigate, onApplyGoogleMatches, clients = [
         </section>
         {shown.some((item) => item.id === "dataforseo" && item.status !== "ready") && <DataForSeoConnect onConnected={() => void load()} />}
         {shown.some((item) => item.id === "revolut-payments" && item.status !== "ready") && <RevolutConnect onConnected={() => void load()} />}
+        {shown.some((item) => item.id === "stripe-payments" && item.status !== "ready") && <StripeAgencyConnect onConnected={() => void load()} />}
         <section className="lp-grid" aria-label="Tools">{shown.map((item, index) => <article className={`lp-card status-${item.status}`} style={{ "--lp-delay": `${index * 55}ms` } as CSSProperties} key={item.id}>
           <div className="lp-icon" aria-hidden="true"><BrandIcon id={item.id} size={24} fallback={integrationIcons[item.id] || "🔗"} /></div>
           <div className="lp-body"><h3>{item.name}</h3><p>{plainHelp[item.id] || firstSentence(item.detail)}</p>{item.mappingUnit && <small className="lp-chip">{mappingSummary(item)}</small>}</div>
-          <div className="lp-action">{item.status === "ready" ? <span className="lp-done" role="img" aria-label="Connected">✓ Connected</span> : item.connectHref ? <a className="lp-button" href={item.connectHref} onClick={() => { try { sessionStorage.setItem("lp-return", String(Date.now())); } catch { /* storage off */ } }}>Connect</a> : item.id === "revolut-payments" || item.id === "dataforseo" ? <button className="lp-button" type="button" onClick={() => { const form = document.getElementById(item.id === "revolut-payments" ? "lp-revolut" : "lp-dataforseo") || document.querySelector(".dfs-connect"); form?.scrollIntoView({ behavior: "smooth", block: "center" }); (form?.querySelector("input") as HTMLInputElement | null)?.focus(); }}>Connect</button> : <button className="lp-button" type="button" onClick={() => onNavigate(item.actionPage)}>Set up</button>}
+          <div className="lp-action">{item.status === "ready" ? <span className="lp-done" role="img" aria-label="Connected">✓ Connected</span> : item.connectHref ? <a className="lp-button" href={item.connectHref} onClick={() => { try { sessionStorage.setItem("lp-return", String(Date.now())); } catch { /* storage off */ } }}>Connect</a> : item.id === "revolut-payments" || item.id === "stripe-payments" || item.id === "dataforseo" ? <button className="lp-button" type="button" onClick={() => { const form = document.getElementById(item.id === "revolut-payments" ? "lp-revolut" : item.id === "stripe-payments" ? "lp-stripe" : "lp-dataforseo") || document.querySelector(".dfs-connect"); form?.scrollIntoView({ behavior: "smooth", block: "center" }); (form?.querySelector("input") as HTMLInputElement | null)?.focus(); }}>Connect</button> : <button className="lp-button" type="button" onClick={() => onNavigate(item.actionPage)}>Set up</button>}
             {item.status !== "ready" && <ShareLink name={item.name} href={item.connectHref ? new URL(item.connectHref, window.location.origin).toString() : `${window.location.origin}/?page=${encodeURIComponent(item.actionPage || "Integrations")}`} />}</div>
         </article>)}</section>
         <MessagingLaunchpad clients={clients} team={team} onNavigate={onNavigate} onOpenWhatsApp={(id) => setWaFor(id)} />

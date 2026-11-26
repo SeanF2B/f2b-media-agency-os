@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     if (!auth.isAdmin) throw new OnboardingError("Only an owner or admin can manage onboarding.", 403);
     switch (action) {
       case "settings": return reply({ settings: await saveSettings(auth.ownerId, body.settings || {}) });
-      case "stripe": return reply({ settings: await saveStripeSecrets(auth.ownerId, { testKey: body.testKey, testWebhook: body.testWebhook, liveKey: body.liveKey, liveWebhook: body.liveWebhook, mode: body.mode }) });
+      case "stripe": return reply({ settings: await saveStripeSecrets(auth.ownerId, { testKey: body.testKey, testWebhook: body.testWebhook, liveKey: body.liveKey, liveWebhook: body.liveWebhook, mode: body.mode, origin: new URL(request.url).origin }) });
       case "link": return reply(await makeLink(request, auth.ownerId, body));
       case "record_internal": return reply(await recordInternal(auth.ownerId, auth.name, body));
       default: return reply({ error: "Unknown action." }, 400);

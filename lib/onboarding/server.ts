@@ -113,7 +113,7 @@ export async function saveSettings(ownerId: string, patch: Row) {
   return getSettings(ownerId);
 }
 /** Stores Stripe keys encrypted (same AES-GCM storage as the AI keys). Live mode only after both live secrets exist. */
-export async function saveStripeSecrets(ownerId: string, input: { testKey?: string; testWebhook?: string; liveKey?: string; liveWebhook?: string; mode?: string }) {
+export async function saveStripeSecrets(ownerId: string, input: { testKey?: string; testWebhook?: string; liveKey?: string; liveWebhook?: string; mode?: string; origin?: string }) {
   await ensureOnboardingSchema();
   if (!aiCredentialStorageReady()) throw new OnboardingError("Secure key storage isn't configured on the server.", 503);
   await db().prepare("INSERT INTO onboarding_settings (owner_id, data, updated_at) VALUES (?1, '{}', ?2) ON CONFLICT(owner_id) DO NOTHING").bind(ownerId, nowIso()).run();
@@ -130,6 +130,17 @@ export async function saveStripeSecrets(ownerId: string, input: { testKey?: stri
     if (value) { const sealed = await encryptAiCredential(value); sets.push([column, sealed.ciphertext, sealed.iv]); }
   }
   for (const [column, ciphertext, iv] of sets) await db().prepare(`UPDATE onboarding_settings SET ${column} = ?2, ${column}_iv = ?3, updated_at = ?4 WHERE owner_id = ?1`).bind(ownerId, ciphertext, iv, nowIso()).run();
+  // One paste: when a secret key is saved without its webhook secret, create the webhook in Stripe and keep its secret.
+  for (const kind of ["test", "live"] as const) {
+    const pasted = String((kind === "test" ? input.testKey : input.liveKey) || "").trim();
+    if (!pasted || !input.origin || (kind === "test" ? input.testWebhook : input.liveWebhook) || (await stripeSecret(ownerId, kind, "webhook"))) continue;
+    const secret = await createStripeWebhook(pasted, input.origin).catch((e) => { console.error("onboarding:stripe-webhook-create", e instanceof Error ? e.message : e); return ""; });
+    if (secret) { const sealed = await encryptAiCredential(secret); await db().prepare(`UPDATE onboarding_settings SET stripe_${kind}_webhook = ?2, stripe_${kind}_webhook_iv = ?3, updated_at = ?4 WHERE owner_id = ?1`).bind(ownerId, sealed.ciphertext, sealed.iv, nowIso()).run(); }
+  }
+  if (!input.mode && String(input.liveKey || "").trim()) {
+    const settings = await getSettings(ownerId);
+    if (settings.stripe.liveKey && settings.stripe.liveWebhook) input.mode = "live";
+  }
   if (input.mode === "live" || input.mode === "test") {
     const settings = await getSettings(ownerId);
     if (input.mode === "live" && !(settings.stripe.liveKey && settings.stripe.liveWebhook)) throw new OnboardingError("Add the live secret key and live webhook secret before switching to live payments.");
@@ -137,6 +148,21 @@ export async function saveStripeSecrets(ownerId: string, input: { testKey?: stri
   }
   return getSettings(ownerId);
 }
+const STRIPE_WEBHOOK_EVENTS = ["checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed", "checkout.session.expired", "invoice.paid", "invoice.payment_failed", "customer.subscription.updated", "customer.subscription.deleted"];
+async function createStripeWebhook(key: string, origin: string) {
+  const url = `${origin.replace(/\/$/, "")}/api/marketing-public/stripe`;
+  const auth = { Authorization: `Bearer ${key}` };
+  const list = await fetch("https://api.stripe.com/v1/webhook_endpoints?limit=100", { headers: auth, signal: AbortSignal.timeout(10_000) });
+  if (!list.ok) throw new OnboardingError("Stripe didn't accept that key.");
+  const existing = ((await list.json()) as { data?: Array<{ id: string; url: string }> }).data?.find((w) => w.url === url);
+  if (existing) await fetch(`https://api.stripe.com/v1/webhook_endpoints/${existing.id}`, { method: "DELETE", headers: auth, signal: AbortSignal.timeout(10_000) }); // its secret can't be read back, so replace it
+  const body = new URLSearchParams({ url, description: "F2B Media OS (created automatically)" });
+  STRIPE_WEBHOOK_EVENTS.forEach((e, i) => body.append(`enabled_events[${i}]`, e));
+  const res = await fetch("https://api.stripe.com/v1/webhook_endpoints", { method: "POST", headers: { ...auth, "Content-Type": "application/x-www-form-urlencoded" }, body: body.toString(), signal: AbortSignal.timeout(10_000) });
+  const out = await res.json().catch(() => ({})) as { secret?: string };
+  return res.ok && out.secret ? out.secret : "";
+}
+
 /** The agency's own Stripe secret key (live if set, else test) — the Connect platform key for one-click client connections. */
 export async function platformStripeKey(ownerId: string) {
   return (await stripeSecret(ownerId, "live", "key")) || (await stripeSecret(ownerId, "test", "key"));
