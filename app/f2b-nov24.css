@@ -619,3 +619,10 @@ html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-pager .cm-tool[
   html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table .cm-tags { flex-wrap: wrap; max-width: 100%; }
   html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table .cm-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+@media (min-width: 861px) {
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table thead th:nth-child(2) { width: 22%; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table .cm-name { display: flex !important; align-items: center; gap: 8px; flex-wrap: nowrap !important; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table .cm-avatar { flex: none; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table :is(.cm-name-text, .cm-link, .cm-activity, .cm-date) { white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; min-width: 0; word-break: normal !important; overflow-wrap: normal !important; }
+  html body .app-shell:not(#_a):not(#_b) .crm-contacts-manager .cm-table tbody td { white-space: nowrap; }
+}
