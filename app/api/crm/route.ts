@@ -196,7 +196,8 @@ export async function GET(request: Request) {
       const q = clean(url.searchParams.get("suggest"), 80).toLowerCase().replace(/[%_]/g, "");
       if (q.length < 2) return Response.json({ contacts: [] });
       const sc = crmScopeFrom(request) as { clientId: string | null } | null;
-      const where = !sc ? "" : sc.clientId ? " AND client_id = ?3" : " AND client_id IS NULL";
+      // Sub-account: its own contacts (never the agency's record of that client). Agency: its own contacts + its clients.
+      const where = !sc ? "" : sc.clientId ? " AND client_id = ?3 AND COALESCE(source,'') <> 'client'" : " AND (client_id IS NULL OR source = 'client')";
       const like = `%${q}%`;
       const rows = await db.prepare(`SELECT id, first_name, last_name, email, phone, company FROM crm_contacts WHERE owner_id = ?1${where} AND (LOWER(TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,''))) LIKE ?2 OR LOWER(COALESCE(email,'')) LIKE ?2 OR LOWER(COALESCE(company,'')) LIKE ?2) ORDER BY (email IS NULL OR email = ''), updated_at DESC LIMIT 8`)
         .bind(...(sc?.clientId ? [ownerId, like, sc.clientId] : [ownerId, like])).all<Record<string, unknown>>();
