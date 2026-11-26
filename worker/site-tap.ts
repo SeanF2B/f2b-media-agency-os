@@ -7,7 +7,8 @@
 //
 // POST /api/marketing-public/site-tap?client=<client id>   body: {"kind":"call"|"whatsapp", "page", "text", "attr":{...}}
 // Called by navigator.sendBeacon from the client site (text/plain, so no CORS pre-flight) or through a site
-// worker's service binding. The browser's Origin must be one of that client's own domains.
+// worker's service binding. The browser's Origin must be one of that client's own live domains (preview links
+// aren't counted, so testing a preview never inflates a client's figures).
 type Env = { DB?: D1Database };
 
 // Domains each client site is served on. Clients not listed fall back to the website saved on the client record.
@@ -23,7 +24,6 @@ const HOSTS: Record<string, string[]> = {
   "991f03c6-0584-4b75-8c2d-f88ac6e86b51": ["theblackpoppycork.com"], // The Black Poppy
   "15c4cc63-074b-4fa0-9094-1f646cedbdc3": ["f2bmedia.com"], // F2B Media
 };
-const PREVIEW = /(^|\.)f2b-media\.workers\.dev$|(^|\.)f2bmedia\.com$/; // preview links of client sites
 
 const done = () => new Response(null, { status: 204, headers: { "cache-control": "no-store", "access-control-allow-origin": "*" } });
 const cut = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, n);
@@ -71,7 +71,7 @@ export async function handleSiteTap(request: Request, env: Env, url: URL): Promi
   if (external) {
     let host = ""; try { host = bare(new URL(request.headers.get("origin") || request.headers.get("referer") || "").hostname); } catch { /* none */ }
     const allowed = new Set([...(HOSTS[clientId] || []), w.sites.get(clientId) || ""].filter(Boolean));
-    if (!host || !(allowed.has(host) || PREVIEW.test(host))) return done();
+    if (!host || !(allowed.has(host))) return done();
   }
   if (!ready) {
     await db.batch([
