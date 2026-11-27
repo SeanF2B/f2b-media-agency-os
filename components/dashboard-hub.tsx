@@ -42,7 +42,8 @@ import { CampaignPicker } from "./campaign-picker";
 import { PageDrill } from "./dashboard-page-drill";
 import { UsageClientPanel } from "./usage-billing-panel";
 import { GbpPosts } from "./gbp-posts";
-import { SeoListingsResults } from "./seo-listings";
+import { BacklinksOverview, SeoListingsResults } from "./seo-listings";
+import { setFocusClient } from "@/lib/focus-client";
 
 type HubTask = { id: string; clientId: string; title: string; status: string; assigneeId: string; due?: string; dueAt?: string; completedAt?: string; service?: string; reviewStatus?: string; reviewApproverId?: string; aiRunState?: string; aiApprovals?: Array<{ status: string }>; approvalRequest?: { status?: string; requestedAt?: string } | null };
 type HubClient = { id: string; name: string; logo?: string; color?: string; googleAdsAccountId?: string; appointmentBased?: boolean; services?: Array<{ name: string; fee?: number }> };
@@ -442,6 +443,10 @@ export function DashboardHub({ isAdmin = false, ownerView = false, salesStats = 
           {(() => { const rows = sample ? (m.google?.keywords || []).slice(0, 6).map((k, i) => ({ query: k.keyword, clicks: [31, 24, 18, 12, 9, 6][i] || 4, impressions: [620, 540, 410, 300, 260, 190][i] || 120, position: Math.max(1, (k.position || 5) + 1) })) : (m.bing?.queries || []);
             return rows.length ? rows.map((q) => <div key={q.query} className="dh-rank-row"><span className={`dh-pos ${q.position == null ? "" : q.position <= 3 ? "top" : q.position <= 10 ? "mid" : "low"}`}>{q.position != null ? `#${q.position}` : "—"}</span><span className="dh-rank-term">{q.query}</span><b>{num(q.clicks)} clicks</b><small>{num(q.impressions)} seen</small></div>) : <p className="dh-muted">No Bing searches in this period yet.</p>; })()}
         </div>}
+    </section>}
+    {/* Agency, no client picked (All accounts): backlinks per client from stored checks — no new provider calls */}
+    {full && !scopeClientId && !marketingPicked && !sample && <section className="panel dh-panel dh-sec-backlinks-all" aria-label="Backlinks by client" data-admin=""><div className="dh-head"><div><p className="eyebrow">SEO</p><h2>Backlinks by client</h2></div></div>
+        <BacklinksOverview onPickClient={(id) => setFocusClient(id)} />
     </section>}
     {/* Marketing → SEO: Directory listings and Backlinks (client-facing, separate data sets; real records only) */}
     {marketingPicked && !sample && clientId && clientId !== "all" && <section className="panel dh-panel dh-sec-seo-listings" aria-label="SEO listings and backlinks"><div className="dh-head"><div><p className="eyebrow">SEO</p><h2>Directory listings & backlinks</h2></div></div>

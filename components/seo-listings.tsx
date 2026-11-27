@@ -14,7 +14,7 @@ type Item = { itemId: string; kind: string; status: string; title: string; detai
 type Profile = { business: Record<string, string>; website: string; providerIds: { brightlocalLocationId?: string; brightlocalCtReportId?: string; brightlocalCbCampaignIds?: string[] }; authorisedAccounts: Array<{ label: string; note?: string }>; scope: { listings: boolean; backlinks: boolean }; monthlyBudgetUsd: number; approvalThresholdUsd: number; frequency: string; paused: boolean; nextCheckAt: string | null };
 type Status = { lastSuccess: { listings: string | null; backlinks: string | null }; latest: { listings: Run | null; backlinks: Run | null }; openIssues: number; pendingApprovals: number; spendThisMonthUsd: number };
 type Data = {
-  view: "client" | "ops"; configured: boolean; paused: boolean; listings: Listing[]; backlinks: Backlink[]; backlinkSummary: Record<string, number | string | null> | null; status: Status;
+  view: "client" | "ops"; configured: boolean; backlinkSnapshot?: { checkedAt: string; target: string; summary: Record<string, number | string | null>; items: Array<{ domainFrom?: string; urlFrom?: string; urlTo?: string; anchor?: string | null; dofollow?: boolean | null; isLost?: boolean; firstSeen?: string | null }> } | null; paused: boolean; listings: Listing[]; backlinks: Backlink[]; backlinkSummary: Record<string, number | string | null> | null; status: Status;
   summary: { month: string; lines: string[] }; completed: Array<{ title: string; resolvedAt: string | null }>; issues: Array<{ title: string; status: string; createdAt: string }>; notes: { listings: string; backlinks: string };
   profile?: Profile | null; prefill?: Record<string, string>; items?: Item[]; runs?: Run[]; log?: Array<{ actor: string; action: string; costUsd: number | null; ok: boolean; error: string; detail: string; createdAt: string }>;
   connections?: { brightlocal: boolean; dataforseo: boolean }; capabilities?: Array<{ provider: string; action: string; endpoint: string; support: string; verified: string; note: string }>;
@@ -54,13 +54,15 @@ function SyncBadge({ label, last, latest }: { label: string; last: string | null
 export function SeoListingsResults({ clientId, initialTab = "Directory listings" }: { clientId: string; initialTab?: "Directory listings" | "Backlinks" }) {
   const { data, loading } = useSeoListings(clientId, false);
   const [tab, setTab] = useState(initialTab);
+  const [picked, setPicked] = useState(false);
+  useEffect(() => { if (!picked && data && !data.listings.length && (data.backlinks.length || data.backlinkSnapshot)) setTab("Backlinks"); }, [data, picked]);
   if (!clientId || clientId === "all") return null;
   if (loading && !data) return <p className="dh-muted">Loading listings…</p>;
   if (!data || data.error) return <p className="dh-muted">{data?.error || "SEO listings aren't available."}</p>;
-  if (!data.configured) return <p className="dh-muted">Directory listings and backlink monitoring haven't been set up for this business yet.</p>;
+  if (!data.configured) return data.backlinkSnapshot ? <div className="sl-results"><BacklinksBlock data={data} /><p className="seo-data-footnote">Directory listings and scheduled backlink monitoring aren't set up for this business yet. Figures above are from the last saved backlink check.</p></div> : <p className="dh-muted">No backlink check saved for this business yet, and directory listings aren't set up. Run one in Operations → SEO → Backlinks, or set up monitoring in Listings & links.</p>;
   const s = data.status;
   return <div className="sl-results">
-    <nav className="seo-tabs" role="tablist" aria-label="SEO results">{(["Directory listings", "Backlinks"] as const).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t}</button>)}</nav>
+    <nav className="seo-tabs" role="tablist" aria-label="SEO results">{(["Directory listings", "Backlinks"] as const).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => { setPicked(true); setTab(t); }}>{t}</button>)}</nav>
     <div className="seo-metric-grid">
       <SyncBadge label={tab === "Backlinks" ? "Last backlink sync" : "Last listings sync"} last={tab === "Backlinks" ? s.lastSuccess.backlinks : s.lastSuccess.listings} latest={tab === "Backlinks" ? s.latest.backlinks : s.latest.listings} />
       <article className="seo-metric"><span>Completed (last 60 days)</span><b>{data.completed.length}</b><small>Closed with a recorded result</small></article>
@@ -90,14 +92,17 @@ function ListingsTable({ listings, note, ops = false }: { listings: Listing[]; n
 }
 
 function BacklinksBlock({ data }: { data: Data }) {
-  const sum = data.backlinkSummary || {};
-  const lost = data.backlinks.filter((b) => b.state !== "live");
+  const snap = data.backlinkSnapshot;
+  const sum = data.backlinkSummary || snap?.summary || {};
+  const fromSnap: Backlink[] = !data.backlinks.length && snap ? snap.items.filter((x) => x.urlFrom && x.urlTo).map((x) => ({ urlFrom: String(x.urlFrom), urlTo: String(x.urlTo), domainFrom: String(x.domainFrom || ""), anchor: String(x.anchor || ""), dofollow: x.dofollow ?? null, state: "live", suspectedAt: null, evidenceSource: "dataforseo", evidenceAt: snap.checkedAt, firstSeenAt: String(x.firstSeen || snap.checkedAt) })).filter((x) => !snap.items.find((i) => i.urlFrom === x.urlFrom && i.isLost)) : [];
+  const rows = data.backlinks.length ? data.backlinks : fromSnap;
+  const lost = rows.filter((b) => b.state !== "live");
   return <section className="seo-data-panel sl-panel">
-    <div className="seo-data-heading"><div><h2>Backlinks</h2><p>{data.notes.backlinks}</p></div><span className="seo-connection-state">Monitoring</span></div>
-    <div className="seo-metric-grid">{[["Backlinks (index)", sum.backlinks], ["Referring domains", sum.referringDomains], ["Suspected lost", data.backlinks.filter((b) => b.state === "suspected_lost").length], ["Confirmed lost", data.backlinks.filter((b) => b.state === "confirmed_lost").length]].map(([k, v]) => <article className="seo-metric" key={String(k)}><span>{k}</span><b>{v == null ? "—" : Number(v).toLocaleString("en-IE")}</b><small>{String(k).includes("lost") ? "Confirmed only after a recheck" : "DataForSEO estimate"}</small></article>)}</div>
+    <div className="seo-data-heading"><div><h2>Backlinks</h2><p>{data.notes.backlinks}</p></div><span className="seo-connection-state">{data.backlinks.length ? "Monitoring" : snap ? `Last check ${day(snap.checkedAt)}` : "No data yet"}</span></div>
+    <div className="seo-metric-grid">{[["Backlinks (index)", sum.backlinks], ["Referring domains", sum.referringDomains], ["Suspected lost", rows.filter((b) => b.state === "suspected_lost").length], ["Confirmed lost", rows.filter((b) => b.state === "confirmed_lost").length]].map(([k, v]) => <article className="seo-metric" key={String(k)}><span>{k}</span><b>{v == null ? "—" : Number(v).toLocaleString("en-IE")}</b><small>{String(k).includes("lost") ? "Confirmed only after a recheck" : "DataForSEO estimate"}</small></article>)}</div>
     {lost.length > 0 && <><h3>Changes needing attention</h3><div className="seo-table-wrap"><table className="seo-data-table"><thead><tr><th>Linking page</th><th>State</th><th>Checked</th></tr></thead><tbody>{lost.map((b) => <tr key={b.urlFrom + b.urlTo}><td>{href(b.urlFrom) ? <a href={href(b.urlFrom)} target="_blank" rel="noreferrer noopener">{b.domainFrom}</a> : b.domainFrom}<small>{b.urlFrom}</small></td><td><span className={`sl-chip sl-st-${b.state}`}>{STATUS_LABEL[b.state]}</span></td><td>{sourceLabel(b.evidenceSource)} · {when(b.evidenceAt)}</td></tr>)}</tbody></table></div></>}
     <h3>Live links in the latest sample</h3>
-    {data.backlinks.some((b) => b.state === "live") ? <div className="seo-table-wrap"><table className="seo-data-table"><thead><tr><th>Linking page</th><th>Anchor</th><th>Follow</th><th>First seen</th></tr></thead><tbody>{data.backlinks.filter((b) => b.state === "live").slice(0, 100).map((b) => <tr key={b.urlFrom + b.urlTo}><td>{href(b.urlFrom) ? <a href={href(b.urlFrom)} target="_blank" rel="noreferrer noopener">{b.domainFrom}</a> : b.domainFrom}</td><td>{b.anchor || "—"}</td><td>{b.dofollow == null ? "—" : b.dofollow ? "Follow" : "Nofollow"}</td><td>{day(b.firstSeenAt)}</td></tr>)}</tbody></table></div> : <p className="seo-data-message">No backlink sample yet.</p>}
+    {rows.some((b) => b.state === "live") ? <div className="seo-table-wrap"><table className="seo-data-table"><thead><tr><th>Linking page</th><th>Anchor</th><th>Follow</th><th>First seen</th></tr></thead><tbody>{rows.filter((b) => b.state === "live").slice(0, 100).map((b) => <tr key={b.urlFrom + b.urlTo}><td>{href(b.urlFrom) ? <a href={href(b.urlFrom)} target="_blank" rel="noreferrer noopener">{b.domainFrom}</a> : b.domainFrom}</td><td>{b.anchor || "—"}</td><td>{b.dofollow == null ? "—" : b.dofollow ? "Follow" : "Nofollow"}</td><td>{day(b.firstSeenAt)}</td></tr>)}</tbody></table></div> : <p className="seo-data-message">No backlink sample yet.</p>}
   </section>;
 }
 
@@ -225,4 +230,35 @@ export function BrightLocalConnect({ connected, dataForSeo, onSaved }: { connect
     {state.reports && state.reports.length > 0 && <div className="seo-table-wrap"><table className="seo-data-table"><thead><tr><th>Citation Tracker report ID</th><th>Location ID</th><th>Name</th></tr></thead><tbody>{state.reports.map((r) => <tr key={r.reportId}><td>{r.reportId}</td><td>{r.locationId}</td><td>{r.name}</td></tr>)}</tbody></table></div>}
     {!dataForSeo && <p className="seo-data-footnote">Backlink monitoring uses DataForSEO. Connect it in Operations → SEO (Backlinks tab).</p>}
   </section>;
+}
+
+// ------------------------------------------------------------------ agency Dashboard (All accounts): backlinks per client
+
+type OverviewRow = { clientId: string; name: string; logo: string; backlinks: number | null; referringDomains: number | null; brokenBacklinks: number | null; rank: number | null; checkedAt: string | null; source: string | null; suspectedLost: number; confirmedLost: number; listingsLive: number; openIssues: number; monitoring: "on" | "paused" | "off" };
+
+export function BacklinksOverview({ onPickClient }: { onPickClient?: (clientId: string) => void }) {
+  const [rows, setRows] = useState<OverviewRow[] | null>(null);
+  const [note, setNote] = useState("");
+  const [sort, setSort] = useState<"referringDomains" | "backlinks" | "name">("referringDomains");
+  useEffect(() => { let live = true; fetch("/api/seo-listings?overview=backlinks", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((j: { rows?: OverviewRow[]; note?: string } | null) => { if (live) { setRows(j?.rows || []); setNote(j?.note || ""); } }).catch(() => { if (live) setRows([]); }); return () => { live = false; }; }, []);
+  if (!rows) return <p className="dh-muted">Loading backlinks…</p>;
+  if (!rows.length) return <p className="dh-muted">No clients yet.</p>;
+  const sorted = [...rows].sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : (b[sort] ?? -1) - (a[sort] ?? -1));
+  const n = (v: number | null) => v == null ? "—" : v.toLocaleString("en-IE");
+  return <div className="sl-overview">
+    <div className="seo-table-wrap"><table className="seo-data-table"><thead><tr>
+      <th><button type="button" className="sl-sort" onClick={() => setSort("name")}>Client{sort === "name" ? " ▾" : ""}</button></th>
+      <th><button type="button" className="sl-sort" onClick={() => setSort("backlinks")}>Backlinks{sort === "backlinks" ? " ▾" : ""}</button></th>
+      <th><button type="button" className="sl-sort" onClick={() => setSort("referringDomains")}>Referring domains{sort === "referringDomains" ? " ▾" : ""}</button></th>
+      <th>Lost</th><th>Listings live</th><th>Open issues</th><th>Last check</th><th>Monitoring</th></tr></thead><tbody>
+      {sorted.map((r) => <tr key={r.clientId} className={onPickClient ? "sl-click" : ""} onClick={onPickClient ? () => onPickClient(r.clientId) : undefined}>
+        <td><span className="sl-client">{r.logo ? <img src={r.logo} alt="" /> : null}{r.name}</span></td>
+        <td>{n(r.backlinks)}</td><td>{n(r.referringDomains)}</td>
+        <td>{r.confirmedLost || r.suspectedLost ? <span className={`sl-chip ${r.confirmedLost ? "sl-st-confirmed_lost" : "sl-st-suspected_lost"}`}>{r.confirmedLost ? `${r.confirmedLost} lost` : ""}{r.confirmedLost && r.suspectedLost ? " · " : ""}{r.suspectedLost ? `${r.suspectedLost} checking` : ""}</span> : "—"}</td>
+        <td>{r.listingsLive || "—"}</td><td>{r.openIssues || "—"}</td>
+        <td>{r.checkedAt ? <>{day(r.checkedAt)}<small> · {r.source}</small></> : <small>Never checked</small>}</td>
+        <td><span className={`sl-chip ${r.monitoring === "on" ? "sl-st-verified_live" : r.monitoring === "paused" ? "sl-st-submitted" : ""}`}>{r.monitoring === "on" ? "On" : r.monitoring === "paused" ? "Paused" : "Off"}</span></td></tr>)}
+    </tbody></table></div>
+    <p className="seo-data-footnote">{note}</p>
+  </div>;
 }

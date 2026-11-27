@@ -416,12 +416,14 @@ export async function clientView(ownerId: string, clientId: string) {
   const R = (runs.results || []).map((x) => ({ kind: String(x.kind), trigger: String(x.trigger), state: String(x.state), provider: String(x.provider), providerReportAt: (x.provider_report_at as string) || null, costUsd: x.cost_usd == null ? null : Number(x.cost_usd), error: String(x.error || ""), summary: parse(x.summary_json as string, {} as Record<string, unknown>), startedAt: String(x.started_at), finishedAt: (x.finished_at as string) || null }));
   const month = iso().slice(0, 7);
   const latestBacklinkRun = R.find((r) => r.kind === "backlinks" && r.state === "fresh");
+  const snapshot = latestBacklinkRun ? null : await latestBacklinkSnapshot(ownerId, clientId);
   const latest = (kind: string) => R.find((r) => r.kind === kind && r.state !== "skipped") || null;
   return {
     profile,
     listings: L,
     backlinks: B,
-    backlinkSummary: (latestBacklinkRun?.summary as { summary?: unknown })?.summary ?? null,
+    backlinkSummary: (latestBacklinkRun?.summary as { summary?: unknown })?.summary ?? snapshot?.summary ?? null,
+    backlinkSnapshot: snapshot, // saved manual check, shown when monitoring isn't set up
     items: I,
     runs: R,
     status: {
@@ -433,6 +435,46 @@ export async function clientView(ownerId: string, clientId: string) {
     },
     summary: monthlySummary({ month, listings: L, backlinks: B, items: I, runs: R }),
   };
+}
+
+/** Latest saved backlink check from Operations → SEO → Backlinks (no provider call, no cost). */
+export async function latestBacklinkSnapshot(ownerId: string, clientId: string): Promise<{ checkedAt: string; target: string; summary: Record<string, unknown>; items: Array<Record<string, unknown>> } | null> {
+  try {
+    const row = await db().prepare("SELECT target, created_at, result_json FROM seo_backlink_snapshots WHERE owner_id = ?1 AND client_id = ?2 ORDER BY created_at DESC LIMIT 1").bind(ownerId, clientId).first<{ target: string; created_at: string; result_json: string }>();
+    if (!row) return null;
+    const saved = parse<Record<string, unknown>>(row.result_json, {});
+    const summary = (saved.summary && typeof saved.summary === "object" ? saved.summary : saved) as Record<string, unknown>;
+    const items = Array.isArray(saved.items) ? (saved.items as Array<Record<string, unknown>>).slice(0, 100) : [];
+    return { checkedAt: row.created_at, target: row.target, summary, items };
+  } catch { return null; } // table only exists once a manual check has been run
+}
+
+/** One row per client for the agency Dashboard: latest backlink figures + listings status. Reads stored data only. */
+export async function backlinksOverview(ownerId: string, clients: Array<{ id: string; name: string; logo?: string }>) {
+  await ensureSeoListingsSchema();
+  const d = db();
+  const [runs, snaps, live, lost, issues, profiles] = await Promise.all([
+    d.prepare("SELECT client_id, summary_json, started_at FROM seo_check_runs WHERE owner_id = ?1 AND kind = 'backlinks' AND state = 'fresh' ORDER BY started_at DESC LIMIT 400").bind(ownerId).all<{ client_id: string; summary_json: string; started_at: string }>(),
+    d.prepare("SELECT client_id, result_json, created_at FROM seo_backlink_snapshots WHERE owner_id = ?1 ORDER BY created_at DESC LIMIT 400").bind(ownerId).all<{ client_id: string; result_json: string; created_at: string }>().catch(() => ({ results: [] as Array<{ client_id: string; result_json: string; created_at: string }> })),
+    d.prepare("SELECT client_id, COUNT(*) AS n FROM seo_listings WHERE owner_id = ?1 AND status = 'verified_live' GROUP BY client_id").bind(ownerId).all<{ client_id: string; n: number }>(),
+    d.prepare("SELECT client_id, SUM(state = 'confirmed_lost') AS lost, SUM(state = 'suspected_lost') AS suspected FROM seo_backlinks WHERE owner_id = ?1 GROUP BY client_id").bind(ownerId).all<{ client_id: string; lost: number; suspected: number }>(),
+    d.prepare("SELECT client_id, COUNT(*) AS n FROM seo_work_items WHERE owner_id = ?1 AND open = 1 AND kind != 'approval' GROUP BY client_id").bind(ownerId).all<{ client_id: string; n: number }>(),
+    d.prepare("SELECT client_id, paused FROM seo_client_profiles WHERE owner_id = ?1").bind(ownerId).all<{ client_id: string; paused: number }>(),
+  ]);
+  const latest = new Map<string, { at: string; summary: Record<string, unknown>; source: "monitoring" | "manual check" }>();
+  for (const r of runs.results || []) if (!latest.has(r.client_id)) { const s = parse<{ summary?: Record<string, unknown> }>(r.summary_json, {}); if (s.summary) latest.set(r.client_id, { at: r.started_at, summary: s.summary, source: "monitoring" }); }
+  for (const r of snaps.results || []) { const prior = latest.get(r.client_id); if (prior && prior.at >= r.created_at) continue; const s = parse<Record<string, unknown>>(r.result_json, {}); latest.set(r.client_id, { at: r.created_at, summary: (s.summary && typeof s.summary === "object" ? s.summary : s) as Record<string, unknown>, source: "manual check" }); }
+  const by = <T extends { client_id: string }>(rows: T[] | undefined) => new Map((rows || []).map((r) => [r.client_id, r]));
+  const L = by(live.results), X = by(lost.results), I = by(issues.results), P = by(profiles.results);
+  const n = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
+  return clients.map((c) => { const b = latest.get(c.id); return {
+    clientId: c.id, name: c.name, logo: c.logo || "",
+    backlinks: n(b?.summary.backlinks), referringDomains: n(b?.summary.referringDomains), brokenBacklinks: n(b?.summary.brokenBacklinks), rank: n(b?.summary.rank),
+    checkedAt: b?.at || null, source: b?.source || null,
+    suspectedLost: Number(X.get(c.id)?.suspected || 0), confirmedLost: Number(X.get(c.id)?.lost || 0),
+    listingsLive: Number(L.get(c.id)?.n || 0), openIssues: Number(I.get(c.id)?.n || 0),
+    monitoring: P.has(c.id) ? (Number(P.get(c.id)!.paused) === 1 ? "paused" : "on") : "off",
+  }; });
 }
 
 export async function actionLog(ownerId: string, clientId: string) {

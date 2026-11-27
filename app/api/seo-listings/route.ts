@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
-import { actionLog, brightLocalCredentials, clientView, decideItem, getProfile, recordSubmission, runClientChecks, saveProfile } from "@/lib/seo-listings/server";
+import { actionLog, backlinksOverview, brightLocalCredentials, clientView, decideItem, getProfile, recordSubmission, runClientChecks, saveProfile } from "@/lib/seo-listings/server";
 import { CAPABILITIES } from "@/lib/seo-listings/engine";
 import { dataForSeoCredentials } from "@/lib/dataforseo-credentials";
 
@@ -25,8 +25,24 @@ async function access(clientId: string) {
   return { ownerId, client, admin: Boolean(agencyAdmin), actor: user.email || user.userId };
 }
 
+/** Agency Dashboard (All accounts): backlinks per client from stored checks only. Admins only. */
+async function overview() {
+  const user = await getChatGPTUser();
+  if (!user || !env.DB) return respond({ error: "Sign in to view this." }, 401);
+  const row = await env.DB.prepare("SELECT owner_id, data FROM workspace_documents WHERE id = ?1").bind("f2b-agency").first<{ owner_id: string; data: string }>();
+  let ws: any = {}; try { ws = JSON.parse(row?.data || "{}"); } catch { return respond({ error: "The workspace could not be read." }, 503); }
+  const ownerId = String(row?.owner_id || ws.ownerId || "");
+  const profile = (ws.staff || []).find((m: any) => !m?.isBot && (m?.id === user.userId || String(m?.email || "").toLowerCase() === user.email.toLowerCase()));
+  const owner = ownerId === user.userId || String(ws.settings?.adminEmail || "").toLowerCase() === user.email.toLowerCase();
+  const admin = owner || (profile && profile.staffType !== "subaccount" && !/^Sub-account /.test(String(profile.role || "")) && ["Owner", "Admin"].includes(String(profile.role || "")));
+  if (!admin) return respond({ error: "Agency admins only." }, 403);
+  const clients = (ws.clients || []).filter((c: any) => c && c.status !== "Inactive" && !/^agency$/i.test(String(c.name || "").trim())).map((c: any) => ({ id: String(c.id), name: String(c.name || "Client"), logo: typeof c.logo === "string" && /^(https?:|\/|data:image\/)/.test(c.logo) ? c.logo : "" }));
+  return respond({ rows: await backlinksOverview(ownerId, clients), note: "Latest stored backlink figures per client (DataForSEO index estimates; not a complete backlink audit). No new checks are run from this view." });
+}
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  if (url.searchParams.get("overview") === "backlinks") return overview();
   const clientId = url.searchParams.get("clientId") || "";
   const a = await access(clientId);
   if ("error" in a) return a.error;
@@ -34,6 +50,7 @@ export async function GET(request: Request) {
   // Client-facing payload: results and status only. Internal notes, approvals' details and logs are agency-only.
   const client = {
     configured: Boolean(view.profile),
+    backlinkSnapshot: view.backlinkSnapshot,
     paused: Boolean(view.profile?.paused),
     listings: view.listings.map(({ evidenceNote: _n, ...l }) => l),
     backlinks: view.backlinks,
