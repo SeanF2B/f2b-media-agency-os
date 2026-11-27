@@ -206,6 +206,8 @@ const worker = {
       processOutreach(new Date(controller.scheduledTime)),
       // Domain Guard: hijack / DNS-change / redirect / injected-script watch on every domain, high-priority alerts.
       import("../lib/domain-guard-server").then(({ processDomainGuard }) => processDomainGuard(new Date(controller.scheduledTime))),
+      // SEO listings & backlinks: read-only scheduled checks, comparisons and task creation (2 clients per tick).
+      import("../lib/seo-listings/server").then(({ processSeoListings }) => processSeoListings(new Date(controller.scheduledTime))),
       // AI phone agent: place queued outbound calls (new-lead call-backs, automation calls, confirm calls).
       import("../lib/voice-agent/server").then(({ processVoiceQueue }) => processVoiceQueue(new Date(controller.scheduledTime))),
       // ChatGPT / Claude visibility: weekly automatic check, one client per run (Dashboard → Where you show up).

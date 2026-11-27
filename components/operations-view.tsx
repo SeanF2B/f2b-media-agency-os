@@ -1,5 +1,6 @@
 "use client";
 
+import { SeoListingsOps } from "@/components/seo-listings";
 import { appAlert, appConfirm, appPrompt } from "./app-dialog";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readFocusClient, setFocusClient, useFocusClient } from "@/lib/focus-client";
@@ -58,10 +59,10 @@ type SiteRow = { clientId: string; backend: string; previewUrl: string; repo: st
 // Performance) · Sites (Overview · Funnels · Link in bio · Forms · Email) · Reports. Google Maps listing lives in the client profile.
 const OPS_TABS: Array<[OperationsTab, string, LucideIcon]> = [["clients", "Clients", Briefcase], ["tasks", "Tasks", CircleCheck], ["sites", "Sites", Globe], ["seo", "SEO", Search], ["ads", "Google Ads", Megaphone], ["reports", "Reports", FileText], ["proposals", "Proposals", Presentation]];
 export type OperationsTab = "overview" | "clients" | "tasks" | "ads" | "seo" | "sites" | "reports" | "proposals" | "onboarding";
-type SeoMode = "setup" | "keywords" | "competitors" | "backlinks" | "pages" | "overview" | "ranks" | "audit" | "ai";
+type SeoMode = "setup" | "keywords" | "competitors" | "backlinks" | "listings" | "pages" | "overview" | "ranks" | "audit" | "ai";
 const SEO_MAIN: Array<{ key: string; label: string; views: Array<[SeoMode, string]> }> = [
   { key: "setup", label: "Setup", views: [["setup", "Setup"]] },
-  { key: "research", label: "Research", views: [["keywords", "Keywords"], ["competitors", "Competitors"], ["backlinks", "Backlinks"]] },
+  { key: "research", label: "Research", views: [["keywords", "Keywords"], ["competitors", "Competitors"], ["backlinks", "Backlinks"], ["listings", "Listings & links"]] },
   { key: "performance", label: "Performance", views: [["pages", "Pages"], ["overview", "Search Console"], ["ranks", "Rankings"], ["audit", "Site health"], ["ai", "AI visibility"]] },
 ];
 const seoMainOf = (mode: SeoMode) => SEO_MAIN.find((group) => group.views.some(([key]) => key === mode)) || SEO_MAIN[2];
@@ -260,7 +261,7 @@ export function OperationsView({ tasksView, clientsView, clients, tasks, tab: ra
     {tab === "ads" && renderTool && selected && <div className="ops-embed">{renderTool("ads", selected.id, { mode: adsMode || (selected.googleAdsAccountId ? "performance" : "setup"), onModeChange: setAdsMode })}</div>}
     {tab === "seo" && renderTool && selected && <>
       {seoMainOf(seoMode).views.length > 1 && <div className="ops-forms-toggle">{seg(seoMode, setSeoMode, seoMainOf(seoMode).views, "View")}</div>}
-      {!["ai", "setup"].includes(seoMode) && <div className="ops-embed" key={`seo-${seoMode}`}>{seoMode === "ranks" ? <RankTrackingPanel clientId={selected.id} clientName={selected.name} defaultLocation={seoLocation} /> : renderTool(seoMode === "competitors" ? "seo-competitors" : seoMode === "audit" ? "seo-audit" : seoMode === "backlinks" ? "seo-backlinks" : seoMode === "overview" ? "seo-overview" : seoMode === "pages" ? "seo-pages" : "seo-keywords", selected.id)}</div>}
+      {!["ai", "setup"].includes(seoMode) && <div className="ops-embed" key={`seo-${seoMode}`}>{seoMode === "listings" ? <SeoListingsOps clientId={selected.id} clientName={selected.name} /> : seoMode === "ranks" ? <RankTrackingPanel clientId={selected.id} clientName={selected.name} defaultLocation={seoLocation} /> : renderTool(seoMode === "competitors" ? "seo-competitors" : seoMode === "audit" ? "seo-audit" : seoMode === "backlinks" ? "seo-backlinks" : seoMode === "overview" ? "seo-overview" : seoMode === "pages" ? "seo-pages" : "seo-keywords", selected.id)}</div>}
       {seoMode === "setup" && <SetupWizard key={`seo-setup-${selected.id}`} kind="seo" clientId={selected.id} clientName={selected.name} onOpenTab={(target) => setSeoMode(target as SeoMode)} onEditClient={onEditClient ? () => onEditClient(selected.id) : undefined} />}
     </>}
     {tab === "sites" && sitesTab === "overview" && siteMode === "sites" && <>

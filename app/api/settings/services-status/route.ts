@@ -63,6 +63,7 @@ export async function GET() {
     { group: "Google", name: "PageSpeed Insights", domain: "pagespeed.web.dev", use: "Site speed checks in audits", ...secret("GOOGLE_PAGESPEED_API_KEY"), manage: "Server" },
     // SEO & data
     { group: "SEO & data", name: "DataForSEO", domain: "dataforseo.com", use: "Keyword research, rank tracking, backlinks, map ranks, audits", ...(custom(/dataforseo/i) ? { source: "Saved in the OS", status: "connected" as const, detail: `ending ${custom(/dataforseo/i)!.key_fingerprint}` } : e.DATAFORSEO_API_LOGIN ? { source: "Server secret", status: "connected" as const, detail: String(e.DATAFORSEO_API_LOGIN) } : { source: "Not set", status: "missing" as const, detail: "" }), manage: "Add API key" },
+    { group: "SEO & data", name: "BrightLocal", domain: "brightlocal.com", use: "Directory listings (Citation Tracker, read-only) for Marketing → SEO", ...envOrSaved("BRIGHTLOCAL_API_KEY", /brightlocal/i), manage: "Operations → SEO → Listings & links" },
     { group: "SEO & data", name: "Windsor.ai", domain: "windsor.ai", use: "Ad platform data for reports", ...secret("WINDSOR_API_KEY"), manage: "Server" },
     { group: "SEO & data", name: "Pexels", domain: "pexels.com", use: "Stock photo search in the Media library", ...envOrSaved("PEXELS_API_KEY", /pexels/i), manage: "Add API key" },
     { group: "SEO & data", name: "Unsplash", domain: "unsplash.com", use: "Stock photo search in the Media library", ...envOrSaved("UNSPLASH_ACCESS_KEY", /unsplash/i), manage: "Add API key" },
@@ -76,7 +77,7 @@ export async function GET() {
     { group: "Infrastructure", name: "GoHighLevel", domain: "gohighlevel.com", use: "Importing from GHL sub-accounts", source: "Server secret", status: e.GHL_CLIENT_ID ? "connected" : "missing", detail: e.GHL_CLIENT_ID ? "App set up" : "Not set", manage: "Server" },
   ];
   // Anything saved under "Add API key" that isn't one of the above still shows.
-  const known = /pixabay|openrouter|anthropic|claude|openai|resend|tele|dataforseo|pexels|unsplash|developer token|google ads/i;
+  const known = /pixabay|openrouter|anthropic|claude|openai|resend|tele|dataforseo|brightlocal|pexels|unsplash|developer token|google ads/i;
   for (const r of customRows) if (!known.test(r.label)) rows.push({ group: "Other", name: r.label, domain: "", use: "Saved key", source: "Saved in the OS", status: "connected", detail: `ending ${r.key_fingerprint}`, manage: "Other services above" });
   return respond({ rows, connected: rows.filter((r) => r.status === "connected" || r.status === "via").length, total: rows.length });
 }
