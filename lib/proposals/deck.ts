@@ -65,10 +65,24 @@ export function estimateAiCredits(keys: string[]): [number, number] {
 /** "€150 setup + €47/month", "usage credits", "included" — setup and monthly both shown when charged. */
 export function feeText(setup: number, monthly: number, usage: boolean | undefined, currency: string, wasMonthly?: number, from = false) {
   const parts: string[] = [];
-  if (setup > 0) parts.push(`${money(setup, currency)} setup`);
-  if (monthly > 0 || (wasMonthly || 0) > 0) parts.push(`${from ? "From " : ""}${priceWithWas(monthly, wasMonthly, currency)}/month`);
+  const hasMonthly = monthly > 0;
+  // No monthly fee: show the one-time setup instead of "€0/month".
+  if (setup > 0) parts.push(`${money(setup, currency)} ${hasMonthly || usage ? "setup" : "one-time setup"}`);
+  if (hasMonthly) parts.push(`${from ? "From " : ""}${priceWithWas(monthly, wasMonthly, currency)}/month`);
   else if (usage) parts.push("usage credits");
   return parts.join(" + ") || "included";
+}
+/** Price pill for a catalogue service: "€47/month", "€297 one-time setup" when there's no monthly fee, or "Usage credits". Never "€0/month". */
+export function listPriceText(def: { setupFee?: number; monthlyFee?: number; usage?: boolean }, currency: string, from = false) {
+  const monthly = Number(def.monthlyFee) || 0, setup = Number(def.setupFee) || 0;
+  if (monthly > 0) return `${from ? "From " : ""}${money(monthly, currency)}/month`;
+  if (def.usage) return "Usage credits";
+  if (setup > 0) return `${money(setup, currency)} one-time setup`;
+  return "Included";
+}
+/** True when a deck still shows a "€0/month" price (built before the one-time setup rule). */
+export function deckHasZeroMonthly(deck: { slides?: Array<{ data?: unknown }> } | null | undefined) {
+  return /[€£$]0\/month/.test(JSON.stringify(deck?.slides || []));
 }
 export function priceWithWas(now: number, was: number | undefined, currency: string) {
   const fmt = (value: number) => money(value, currency);
@@ -318,8 +332,6 @@ export function buildDeck(input: {
     aiItems: [`AI, phone calls and WhatsApp messages run on credits, billed monthly based on usage — estimated ${inputs.aiCredits?.trim() || (() => { const [low, high] = estimateAiCredits(picked.map((item) => item.key)); return `${money(low, currency)}–${money(high, currency)}`; })()} / month`],
     mediaLabel: core.some((item) => item.def.mediaNote) ? "Ad spend" : "",
     mediaItems: core.map((item) => item.def.mediaNote).filter(Boolean),
-    addonsLabel: addons.length ? "Optional add-ons (see below)" : "",
-    addonItems: addons.map((item) => `${item.def.name} — ${feeText(item.setupFee, item.monthlyFee, item.def.usage, currency, item.wasMonthlyFee)}`),
     terms: first(inputs.terms, "3-month minimum. Onboarding begins once the setup fee is received. Monthly fee billed every 30 days thereafter."),
     note: "Additional website pages, SEO or larger development work are scoped separately.",
   });
@@ -327,7 +339,7 @@ export function buildDeck(input: {
   const upsell = [...catalogue.values()].filter((def) => !picked.some((item) => item.key === def.key) && !["setup", "aeo", "landing"].includes(def.key));
   const addonRows = [
     ...addons.map((item) => ({ serviceKey: item.key, title: item.def.name, text: item.def.tagline, price: feeText(item.setupFee, item.monthlyFee, item.def.usage, currency).replace(/^usage/, "Usage") })),
-    ...upsell.map((def) => ({ serviceKey: def.key, title: def.name, text: def.tagline, price: def.usage && !def.monthlyFee ? "Usage credits" : `${money(def.monthlyFee, currency)}/month` })),
+    ...upsell.map((def) => ({ serviceKey: def.key, title: def.name, text: def.tagline, price: listPriceText(def, currency) })),
   ];
   if (addonRows.length) add("addons", { heading: "Optional Add-ons", eyebrow: "(Not included)", items: addonRows });
   // Services they didn't pick still get a page after the add-ons ("Also available"), so the client can see what else we do.
@@ -348,7 +360,7 @@ export function buildDeck(input: {
     serviceKey: def.key, upsell: true, eyebrow: "Also available", heading: def.name,
     cardTitle: def.name, cardBody: shortCopy(modelCopy(def.key, model)?.summary || def.summary),
     bullets: (modelCopy(def.key, model)?.deliverables || def.deliverables).slice(0, 4),
-    price: def.usage && !def.monthlyFee ? "Usage credits" : `From ${money(def.monthlyFee, currency)}/month`,
+    price: listPriceText(def, currency, true),
     ...(def.visual === "search" ? { keywords: defaultKeywords(brand).slice(0, 6) } : {}),
   }));
   add("closing", {

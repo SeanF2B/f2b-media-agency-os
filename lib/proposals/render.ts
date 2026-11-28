@@ -504,8 +504,9 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
           </div>${t(slide, "weekly", "p", "ac-weekly a d3")}${n}</div></section>`;
       }
       case "investment": {
-        // Big packages (full service) switch to a two-column layout without the phone so nothing runs off the slide.
-        const lines = ["setupItems", "monthlyItems", "mediaItems", "aiItems", "addonItems"].reduce((sum, key) => sum + (Array.isArray(d[key]) ? d[key].length : 0), 0);
+        // Big packages (full service) switch the price list to two columns and shrink the phone so nothing runs off the slide.
+        // Optional add-ons are not listed here (they have their own page below); the phone shows their mobile site.
+        const lines = ["setupItems", "monthlyItems", "mediaItems", "aiItems"].reduce((sum, key) => sum + (Array.isArray(d[key]) ? d[key].length : 0), 0);
         const dense = lines > 15;
         return `<section class="slide investment${dense ? " dense" : ""}" id="s-${attr(slide.id)}"><div class="in">
         <div class="inv-phone a">${phone(pic(slide, "brand.screenshotMobile", mobileShot), "solo")}</div>
@@ -514,7 +515,6 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
           <div class="inv-block">${totalHead(slide, "monthlyLabel", "monthlyItems")}${invList(slide, "monthlyItems")}</div>
           ${d.mediaLabel ? `<div class="inv-block">${t(slide, "mediaLabel", "b")}${invList(slide, "mediaItems")}</div>` : ""}
           ${d.aiLabel ? `<div class="inv-block inv-ai">${t(slide, "aiLabel", "b")}${invList(slide, "aiItems")}</div>` : ""}
-          ${d.addonsLabel ? `<div class="inv-block">${t(slide, "addonsLabel", "b")}${invList(slide, "addonItems")}</div>` : ""}
           <div class="inv-block terms"><b>Terms</b>${t(slide, "terms", "p")}</div>${t(slide, "note", "p", "inv-note")}</div>
           ${agencyLogo ? `<img class="agency sm" src="${attr(agencyLogo)}" alt="F2B Media">` : ""}</div>${n}</div></section>`;
       }
@@ -1128,5 +1128,5 @@ body.editing .a,body.editing .seg{opacity:1!important;transform:none!important;t
 .was{text-decoration:line-through;text-decoration-thickness:2.5u;text-decoration-color:#ef4444;color:#9aa3b2;font-weight:500;margin-right:4u}.sk{font-size:.4em;opacity:.28;letter-spacing:-.05em}
 .mv{position:relative}.mv-ctl{position:absolute;left:-68px;top:50%;transform:translateY(-50%);display:none;gap:2px}.mv:hover .mv-ctl{display:inline-flex}.mv-ctl button{width:20px;height:20px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12px;line-height:1;cursor:pointer;padding:0}.mv-ctl button:disabled{opacity:.3;cursor:default}.mv-ctl .mv-x{color:#dc2626;border-color:#fecaca}.mv-add{list-style:none}.mv-add button{margin-top:4px;font:600 12px/1 inherit;font-family:inherit;color:#2563eb;background:#eff6ff;border:1px dashed #93c5fd;border-radius:6px;padding:5px 9px;cursor:pointer}@media print{.mv-add{display:none}}
 .inv-ai li{color:#4b5563}
-.investment.dense>.in{grid-template-columns:1fr;padding-top:60u}.investment.dense .inv-phone{display:none}.investment.dense .inv-body{display:block;columns:2;column-gap:56u}.investment.dense .inv-block{break-inside:avoid;margin-bottom:18u}.investment.dense .inv-note{break-inside:avoid}
+.investment.dense>.in{grid-template-columns:330u 1fr;gap:48u;padding-top:60u}.investment.dense .inv-phone{padding-right:32u}.investment.dense .inv-phone .phone{width:260u}.investment.dense .inv-body{display:block;columns:2;column-gap:56u}.investment.dense .inv-block{break-inside:avoid;margin-bottom:18u}.investment.dense .inv-note{break-inside:avoid}
 `;

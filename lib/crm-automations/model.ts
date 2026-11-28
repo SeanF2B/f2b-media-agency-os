@@ -212,7 +212,41 @@ export function readinessProblems(def: AutomationDefinition): string[] {
     if (node.type === "wait" && c.mode === "until" && !text(c.until)) problems.push(`${name}: choose a date to wait until.`);
     if (node.type === "if_else" && !(Array.isArray((c.conditions as ConditionSet)?.rules) && (c.conditions as ConditionSet).rules.length)) problems.push(`${name}: add at least one rule.`);
   }
+  if (messagesContact(def) && !hasDripSequence(def)) problems.push(DRIP_RULE_PROBLEM);
   return [...new Set(problems)];
+}
+
+// ---------- mandatory drip rule ----------
+/** Step types that message the contact by text. SMS / WhatsApp steps count as soon as they exist. */
+const TEXT_STEP_TYPES = new Set(["sms", "send_sms", "send_whatsapp", "whatsapp"]);
+export const DRIP_RULE_PROBLEM = "Drip sequence required: every automation that emails or texts a contact needs at least 2 messages with a Wait step between them (e.g. message → wait 2 days → follow-up).";
+
+/** An email or text that goes to the contact (emails to your own team via "custom" addresses are alerts, not messages). */
+export function isContactMessage(node: AutomationNode) {
+  if (node.type === "send_email") return node.config?.to !== "custom";
+  return TEXT_STEP_TYPES.has(String(node.type));
+}
+export function messagesContact(def: AutomationDefinition) { return def.nodes.some(isContactMessage); }
+
+/**
+ * House rule: no one-off emails or texts to contacts. Some path from the trigger must send a
+ * message, wait, then send at least one more message (a drip), so every contact gets a follow-up.
+ */
+export function hasDripSequence(def: AutomationDefinition) {
+  const trigger = triggerOf(def);
+  if (!trigger) return false;
+  // state: 0 = no message yet, 1 = message sent, 2 = message sent then a wait
+  const walk = (id: string, state: number, seen: Set<string>): boolean => {
+    if (seen.has(id)) return false;
+    const node = nodeById(def, id);
+    if (!node) return false;
+    let next = state;
+    if (isContactMessage(node)) { if (state === 2) return true; next = 1; }
+    else if (node.type === "wait" && state >= 1) next = 2;
+    const nextSeen = new Set(seen).add(id);
+    return def.edges.filter((edge) => edge.source === id).some((edge) => walk(edge.target, next, nextSeen));
+  };
+  return walk(trigger.id, 0, new Set());
 }
 
 export function sendsEmail(def: AutomationDefinition) { return def.nodes.some((node) => node.type === "send_email"); }
