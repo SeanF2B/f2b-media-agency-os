@@ -40,8 +40,8 @@ export function modelCopy(key: string, model: BusinessModel): { summary: string;
   const appt = model === "appointments";
   const trigger = appt ? "as soon as an appointment is marked complete" : "as soon as a job is marked won";
   if (key === "gbp") return { summary: `Weekly Google Business posts and photos keep your Maps listing fresh. AI asks every customer for a review ${trigger}, follows up if they forget, and drafts a reply to every review for you to approve.`, deliverables: ["Weekly Google Business posts", "Photos of your latest work", appt ? "AI review request after every appointment" : "AI review request after every job", "AI-drafted replies to every review"] };
-  if (key === "reviews") return { summary: `AI sends a friendly text or email asking for a Google review ${trigger}, follows up if they don't reply, and sends unhappy customers to you first. It drafts a reply to every review for you to approve.`, deliverables: [appt ? "Asks after every appointment" : "Asks after every won job", "Follows up if they forget", "Unhappy customers come to you first", "AI-drafted review replies"] };
-  if (key === "ai-calls") return { summary: `No more voicemail. When you can't get to the phone, our AI receptionist picks up instead, takes the caller's details, answers common questions and ${appt ? "books their appointment" : "books a site visit or quote call"}. You get a summary and the recording in your CRM straight away.`, deliverables: ["Picks up calls you miss", appt ? "Books appointments for you" : "Books site visits & quote calls", "Call notes & recordings in your CRM", "No more lost voicemails"] };
+  if (key === "reviews") return { summary: `AI asks for a Google review ${appt ? "as soon as an appointment is marked Showed" : "as soon as a job is marked won"}, follows up if they forget, and sends unhappy customers to you first. More 5-star reviews boost your SEO.`, deliverables: [appt ? "Asks after every appointment" : "Asks after every won job", "Unhappy customers come to you first", "AI replies to every review", "More reviews boost your SEO"] };
+  if (key === "ai-calls") return { summary: `No more voicemail. When you can't get to the phone, our AI receptionist picks up, takes the caller's details, answers common questions and ${appt ? "books a consultation or arranges a call back" : "books a site visit or arranges a call back"}.`, deliverables: ["Picks up calls you miss", appt ? "Books consultations or call backs" : "Books site visits or call backs", "Call notes & recordings in your CRM", "No more lost voicemails"] };
   return null;
 }
 /** GEO and AEO were merged into one service: an old AEO pick becomes GEO (once). */
@@ -116,8 +116,36 @@ const titleCase = (text: string) => text.replace(/\b\w/g, (c) => c.toUpperCase()
 export function businessServices(brand: Pick<ProposalBrand, "services" | "description">): string[] {
   const listed = String(brand.services || "").split(/[,\n;•|]+/).map((item) => item.trim()).filter((item) => item && !F2B_SERVICE_NAMES.test(item));
   if (listed.length) return listed.slice(0, 8);
+  const industry = industryServices(`${(brand as { businessName?: string }).businessName || ""} ${brand.description || ""}`);
   const match = String(brand.description || "").match(/(?:provides?|offers?|specialis\w* in|delivers?|does|for)\s+(.+?)(?:\s+(?:across|in|throughout|for|to)\s+[A-Z]|[.!]|$)/);
-  return match ? match[1].split(/,|\band\b|&/).map((item) => item.trim().replace(/^(?:all|professional|expert|reliable)\s+/i, "")).filter((item) => item.length > 2 && item.length < 40).slice(0, 6) : [];
+  const found = match ? match[1].split(/,|\band\b|&/).map((item) => item.trim().replace(/^(?:all|professional|expert|reliable)\s+/i, "")).filter((item) => item.length > 2 && item.length < 40).slice(0, 6) : [];
+  return found.length >= 2 ? found : industry.length ? industry : found;
+}
+/** Sensible services for the trade when the website/brief lists none, so slides never fall back to "a job". */
+export function industryServices(text: string): string[] {
+  const t = text.toLowerCase();
+  const table: Array<[RegExp, string[]]> = [
+    [/tattoo|\bink\b/, ["Custom tattoos", "Fine line tattoos", "Cover-ups", "Piercings"]],
+    [/pierc/, ["Piercings", "Ear piercing", "Jewellery"]],
+    [/barber/, ["Haircuts", "Skin fades", "Beard trims"]],
+    [/hair|salon/, ["Cut & blow-dry", "Colour", "Balayage", "Treatments"]],
+    [/make-?up|\bmua\b/, ["Bridal makeup", "Occasion makeup", "Makeup lessons"]],
+    [/nail/, ["Gel nails", "Nail extensions", "Manicures"]],
+    [/lash|brow/, ["Lash extensions", "Brow lamination", "Lash lift"]],
+    [/beauty|aesthetic|skin clinic/, ["Facials", "Skin treatments", "Consultations"]],
+    [/dental|dentist/, ["Check-ups", "Teeth whitening", "Invisalign"]],
+    [/physio/, ["Physiotherapy", "Sports massage", "Injury rehab"]],
+    [/massage|\bspa\b/, ["Massage", "Spa treatments", "Gift vouchers"]],
+    [/gym|fitness|personal train/, ["Personal training", "Classes", "Memberships"]],
+    [/roof/, ["Roof repairs", "New roofs", "Flat roofs", "Gutters"]],
+    [/plumb|heating|boiler/, ["Boiler service", "Heating repairs", "Bathrooms"]],
+    [/electric/, ["Rewiring", "Fuse boards", "EV chargers"]],
+    [/handyman|maintenance/, ["Repairs", "Painting", "Odd jobs"]],
+    [/clean/, ["Power washing", "Window cleaning", "Gutter cleaning"]],
+    [/interior|kitchen|renovat/, ["Kitchens", "Renovations", "Fitted wardrobes"]],
+  ];
+  for (const [re, list] of table) if (re.test(t)) return list;
+  return [];
 }
 export function businessArea(brand: Pick<ProposalBrand, "areas" | "description">): string {
   const area = String(brand.areas || "").split(/[,\n;]/)[0].trim();
@@ -368,6 +396,7 @@ export function offersData(brand: ProposalBrand, model: BusinessModel = "jobs", 
     offers: appt
       ? [{ tag: "Special offer", headline: `${money(100, currency)} off a full-day session`, sub: "Limited spaces this quarter", cta: "Get offer" }, { tag: "Limited-time offer", headline: `Free consultation + 10% off your first ${svc0.toLowerCase()}`, sub: "Book before the end of the month", cta: "Get offer" }]
       : [{ tag: "Special offer", headline: `Free quote + 10% off ${svc0.toLowerCase()}`, sub: "This quarter only", cta: "Get offer" }, { tag: "Limited-time offer", headline: "Book before the 30th for a priority start date", sub: "Limited slots", cta: "Get offer" }],
+    price: `From ${money(197, currency)}/quarter`,
     body: "Quarterly offers give both new and existing audiences an easy next step and a low barrier to entry into your business, so every lead costs less.",
   };
 }
@@ -422,12 +451,12 @@ export function aiTeamData(name: string, model: BusinessModel = "jobs") {
 /** AI Reviews on the AI Team slide. */
 export function aiReviewsColumn(model: BusinessModel = "jobs") {
   const appt = model === "appointments";
-  return { title: "AI Reviews", body: `${appt ? "When an appointment is marked complete" : "When a job is marked won"} it asks how it went. Happy customers get your Google review link, unhappy ones get a private email so you can put it right, and it replies to every Google review for you.`, bullets: ["Asks every customer automatically", "Happy → Google review link", "Unhappy → private email to you", "Replies to every Google review"] };
+  return { title: "AI Reviews", body: `${appt ? "When an appointment is marked complete" : "When a job is marked won"} it asks how it went. Happy customers get your Google review link, unhappy ones get a private email so you can put it right, and it replies to every Google review for you. More reviews also lift your Google ranking.`, bullets: ["Asks every customer automatically", "Happy → Google review link", "Unhappy → private email to you", "More reviews boost your SEO"] };
 }
 /** The inbound AI call agent column on the AI Team slide. */
 export function aiCallColumn(model: BusinessModel = "jobs") {
   const appt = model === "appointments";
-  return { title: "AI Receptionist for missed calls", body: `When you can't pick up, it answers instead of voicemail, takes the caller's details and ${appt ? "books their appointment" : "books a site visit or quote call"} — so a busy day never costs you a customer.`, bullets: ["Picks up calls you miss", appt ? "Books appointments for you" : "Books site visits & quotes", "Recordings & notes in your CRM", "No more lost voicemails"] };
+  return { title: "AI Receptionist for missed calls", body: `When you can't pick up, it answers instead of voicemail, takes the caller's details and ${appt ? "books a consultation or arranges a call back" : "books a site visit or arranges a call back"} — so a busy day never costs you a customer.`, bullets: ["Picks up calls you miss", appt ? "Books consultations or call backs" : "Books site visits or call backs", "Recordings & notes in your CRM", "No more lost voicemails"] };
 }
 /** Validates a stored deck from the database/browser. Unknown kinds are dropped; text is clipped. */
 export function sanitizeDeck(value: unknown): ProposalDeck | null {
@@ -459,6 +488,27 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
     if (Array.isArray(slide.data.bullets) && slide.data.bullets.every((item: unknown) => old.deliverables.includes(String(item)))) slide.data.bullets = now.deliverables.slice(0, 4);
     if (typeof slide.data.heading === "string") slide.data.heading = slide.data.heading.replace(/Landing Pages & CRO|Website Design & Development/, now.name).replace(/: Meta Ads$/, ": Facebook & Instagram Ads");
     if (typeof slide.data.cardTitle === "string" && /^(Website Design & Development|Meta Ads|CRM, Tracking & Reporting|Social Media Management|WhatsApp & AI Automation)$/.test(slide.data.cardTitle)) slide.data.cardTitle = now.name;
+  }
+  // AI Reviews: old default copy (before "Showed" + SEO wording) upgrades automatically if untouched.
+  for (const slide of slides) {
+    if (slide.kind !== "service" || slide.data.serviceKey !== "reviews") continue;
+    const isAppt = typeof slide.data.cardBody === "string" && slide.data.cardBody.includes("appointment");
+    const oldBodies = ["as soon as an appointment is marked complete", "as soon as a job is marked won"].map((tr) => `AI sends a friendly text or email asking for a Google review ${tr}, follows up if they don't reply, and sends unhappy customers to you first. It drafts a reply to every review for you to approve.`);
+    const fresh = modelCopy("reviews", isAppt ? "appointments" : "jobs");
+    if (!fresh) continue;
+    if (oldBodies.some((b) => slide.data.cardBody === b || (typeof slide.data.cardBody === "string" && b.startsWith(slide.data.cardBody.replace(/…$/, ""))))) slide.data.cardBody = fresh.summary;
+    const oldBullets = ["Asks after every appointment", "Asks after every won job", "Follows up if they forget", "Unhappy customers come to you first", "AI-drafted review replies"];
+    if (Array.isArray(slide.data.bullets) && slide.data.bullets.every((item: unknown) => oldBullets.includes(String(item)))) slide.data.bullets = fresh.deliverables.slice(0, 4);
+  }
+  // AI Call Answering: old default copy upgrades to "consultation or call back" wording if untouched.
+  for (const slide of slides) {
+    if (slide.kind !== "service" || slide.data.serviceKey !== "ai-calls") continue;
+    const body = String(slide.data.cardBody || "");
+    const isAppt = /appointment|consultation/.test(body);
+    const fresh = modelCopy("ai-calls", isAppt ? "appointments" : "jobs");
+    if (!fresh) continue;
+    if (/^No more voicemail\. When you can't get to the phone, our AI receptionist picks up instead/.test(body)) slide.data.cardBody = fresh.summary;
+    if (Array.isArray(slide.data.bullets)) slide.data.bullets = slide.data.bullets.map((item: unknown) => item === "Books appointments for you" ? "Books consultations or call backs" : item === "Books site visits & quote calls" ? "Books site visits or call backs" : item);
   }
   const accent = /^#[0-9a-f]{6}$/i.test(String(raw.accent || "")) ? String(raw.accent) : "#1463ff";
   const model: BusinessModel | undefined = raw.model === "appointments" || raw.model === "jobs" ? raw.model : undefined;
