@@ -3,7 +3,7 @@
 // Operations → Reports → Proposals → Catalogue (saved per agency in proposal_settings.catalogue).
 // Pure data — imported by the API, the renderer and the browser editor.
 
-export type ServiceVisual = "search" | "maps" | "seo" | "ai" | "site" | "landing" | "handover" | "social" | "retarget" | "email" | "whatsapp" | "calls" | "dashboard";
+export type ServiceVisual = "search" | "maps" | "seo" | "ai" | "site" | "landing" | "handover" | "social" | "retarget" | "email" | "whatsapp" | "calls" | "dashboard" | "referral" | "offline" | "seasonal" | "promo";
 
 export type CatalogueService = {
   key: string;
@@ -84,6 +84,22 @@ export const SERVICE_CATALOGUE: CatalogueService[] = [
     tagline: "We handle the whole switch-over — fast, with no setbacks.",
     summary: "Your SEO is tied to your domain, so the switch-over is instant and you keep every ranking. We move your domain, set up Google Analytics and tracking, with no downtime.",
     deliverables: ["SEO stays with your domain", "Instant switch, no lost rankings", "Google Analytics (GA4) set up", "Call & form tracking working"] },
+  { key: "seasonal", name: "Seasonal Emails", group: "Marketing", clientService: "Email Marketing", clientCampaign: "Seasonal emails", visual: "seasonal", setupFee: 0, monthlyFee: 47, addon: true,
+    tagline: "Stay in touch at the moments that matter.",
+    summary: "Branded Halloween, Christmas and New Year emails go out to every past customer automatically, so you stay front of mind all year.",
+    deliverables: ["Halloween, Christmas & New Year", "Designed in your branding", "Sent to every past customer", "No work for you"] },
+  { key: "promo-emails", name: "Promotional Offer Emails", group: "Marketing", clientService: "Email Marketing", clientCampaign: "Promotional emails", visual: "promo", setupFee: 0, monthlyFee: 67, addon: true,
+    tagline: "Offers that bring customers back.",
+    summary: "Birthday treats, feedback rewards and Black Friday deals sent by email to your own customers, so quiet weeks fill up without paying for ads.",
+    deliverables: ["Birthday offers", "Feedback reward emails", "Black Friday & seasonal deals", "See who opens and books"] },
+  { key: "referrals", name: "Friend Referral Programme", group: "Marketing", clientService: "Referral Programme", visual: "referral", setupFee: 197, monthlyFee: 47, addon: true,
+    tagline: "Turn happy customers into your best salespeople.",
+    summary: "Customers refer a friend in a few taps. Their friend gets a voucher, they get rewarded too, and every referral lands in your CRM.",
+    deliverables: ["Branded refer-a-friend page", "Voucher email for the friend", "Reward for the customer", "Every referral tracked"] },
+  { key: "offline-conversions", name: "Offline Conversion Tracking", group: "Google", clientService: "Google Ads", clientCampaign: "Offline conversions", visual: "offline", setupFee: 297, monthlyFee: 0, addon: true,
+    tagline: "Teach Google which leads actually pay.",
+    summary: "When a lead from Google becomes a paying customer in your CRM, we send that sale back to Google Ads, so it finds more customers like them and wastes less budget.",
+    deliverables: ["Real sales sent back to Google", "Ads optimised for paying customers", "Lower cost per booking", "Set up once, runs itself"] },
   { key: "crm", name: "CRM & Reporting", group: "Websites & CRM", clientService: "CRM", visual: "dashboard", setupFee: 0, monthlyFee: 97,
     tagline: "See every enquiry and sale in one place.",
     summary: "Every enquiry lands in one app with its value and source, so you can track what each channel earns, see what's working and your real return on investment.",
