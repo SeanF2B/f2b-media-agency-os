@@ -10,7 +10,7 @@ import "./proposal-studio.css";
 import { ReportGeneratingAnimation } from "./report-generating-animation";
 import { MailIcon, SendDocumentEmail, type DocumentEmailTarget } from "./send-document-email";
 import { SERVICE_CATALOGUE, type CatalogueService } from "@/lib/proposals/catalogue";
-import { SLIDE_KINDS, blankSlide, buildDeck, syncDeckServices, businessModelOf, estimateAiCredits, renumberPhases, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide, type SlideKind } from "@/lib/proposals/deck";
+import { SLIDE_KINDS, blankSlide, buildDeck, syncDeckServices, deckHasZeroMonthly, listPriceText, businessModelOf, estimateAiCredits, renumberPhases, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide, type SlideKind } from "@/lib/proposals/deck";
 import { renderProposalHtml } from "@/lib/proposals/render";
 
 type StudioClient = { id: string; name: string; logo?: string; status?: string };
@@ -200,13 +200,24 @@ function ProposalWorkspace({ id, catalogue, clients, onOnboard, onBack }: { id: 
   const timer = useRef<number | undefined>(undefined);
   const latest = useRef<Proposal | null>(null);
   latest.current = proposal;
+  const catalogueRef = useRef(catalogue); catalogueRef.current = catalogue;
+  const flushRef = useRef<(() => Promise<void>) | null>(null);
 
   const reload = useCallback(async () => {
     const response = await fetch(`/api/proposals?id=${encodeURIComponent(id)}`, { cache: "no-store" });
     const payload = await response.json() as { proposal?: Proposal; sources?: SourceRef[]; error?: string };
     if (!response.ok || !payload.proposal) throw new Error(payload.error || "That proposal couldn't be opened.");
-    setProposal(payload.proposal); setSources(payload.sources || []);
-    return payload.proposal;
+    let loaded = payload.proposal;
+    // Decks saved before the "no monthly fee → show one-time setup" rule still say "€0/month": rebuild the prices once.
+    if (loaded.deck?.slides?.length && deckHasZeroMonthly(loaded.deck)) {
+      try {
+        const deck = syncDeckServices(loaded.deck, buildDeck({ brand: loaded.brand, inputs: loaded.inputs, services: loaded.services, catalogue: catalogueRef.current }));
+        loaded = { ...loaded, deck }; pending.current.deck = deck;
+        window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void flushRef.current?.(), 900);
+      } catch { /* keep the saved slides */ }
+    }
+    setProposal(loaded); setSources(payload.sources || []);
+    return loaded;
   }, [id]);
   const flush = useCallback(async () => {
     window.clearTimeout(timer.current);
@@ -216,8 +227,8 @@ function ProposalWorkspace({ id, catalogue, clients, onOnboard, onBack }: { id: 
     try { await api({ action: "update", id, patch }); setSaveState(Object.keys(pending.current).length ? "dirty" : "saved"); }
     catch (reason) { pending.current = { ...patch, ...pending.current }; setSaveState("error"); setError(reason instanceof Error ? reason.message : "Couldn't save."); }
   }, [id]);
+  flushRef.current = flush;
   /** Local change + debounced autosave of the changed top-level parts. */
-  const catalogueRef = useRef(catalogue); catalogueRef.current = catalogue;
   const change = useCallback((next: Partial<Proposal>) => {
     setProposal((current) => {
       if (!current) return current;
@@ -532,16 +543,14 @@ function Editor({ proposal, catalogue = SERVICE_CATALOGUE, change, flush, setPro
         </li>)}</ol>
         <label className="ps-add"><span>+ Add an optional add-on</span><select value="" onChange={(event) => {
           const def = catalogue.find((item) => item.key === event.target.value); if (!def) return;
-          const symbol = proposal.inputs.currency === "GBP" ? "£" : proposal.inputs.currency === "USD" ? "$" : "€";
-          const price = def.usage && !def.monthlyFee ? "Usage credits" : `${symbol}${def.monthlyFee.toLocaleString("en-IE")}/month`;
+          const price = listPriceText(def, proposal.inputs.currency || "EUR");
           change({ services: [...proposal.services.filter((item) => item.key !== def.key), { key: def.key, setupFee: def.setupFee, monthlyFee: def.monthlyFee, addon: true }] });
           const slides = [...deckRef.current.slides];
           const item = { serviceKey: def.key, title: def.name, text: def.tagline, price };
           const at = slides.findIndex((slide) => slide.kind === "addons");
           if (at >= 0) slides[at] = { ...slides[at], hidden: false, data: { ...slides[at].data, items: [...(Array.isArray(slides[at].data.items) ? slides[at].data.items : []).filter((x: { serviceKey?: string }) => x?.serviceKey !== def.key), item] } };
           else { const closing = slides.findIndex((slide) => slide.kind === "closing"); slides.splice(closing >= 0 ? closing : slides.length, 0, { id: `addons-${Date.now().toString(36)}`, kind: "addons", hidden: false, data: { heading: "Optional Add-ons", eyebrow: "(Not included)", items: [item] } }); }
-          const inv = slides.findIndex((slide) => slide.kind === "investment");
-          if (inv >= 0) { const d = slides[inv].data; slides[inv] = { ...slides[inv], data: { ...d, addonsLabel: d.addonsLabel || "Optional add-ons (see below)", addonItems: [...(Array.isArray(d.addonItems) ? d.addonItems : []), `${def.name} — ${price.replace("Usage credits", "usage credits")}`] } }; }
+          // Add-ons are listed on the Optional Add-ons page only, not on the Investment slide.
           setDeck({ ...deckRef.current, slides });
         }}><option value="">Choose…</option>{catalogue.filter((item) => !proposal.services.some((picked) => picked.key === item.key)).map((item) => <option key={item.key} value={item.key}>{item.name}</option>)}</select></label>
         <label className="ps-add"><span>+ Add slide</span><select value="" onChange={(event) => { const kind = event.target.value as SlideKind; if (!kind) return; const slide = blankSlide(kind, proposal.brand, proposal.inputs.currency); const at = Math.max(0, deck.slides.findIndex((item) => item.id === selected?.id)) + 1; const slides = [...deck.slides]; slides.splice(at, 0, slide); setDeck({ ...deck, slides }); setSelectedId(slide.id); }}><option value="">Choose…</option>{SLIDE_KINDS.map((item) => <option key={item.kind} value={item.kind}>{item.label} — {item.hint}</option>)}</select></label>

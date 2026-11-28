@@ -309,3 +309,29 @@ test("template library: every template is valid, ready and portable", async () =
   }
   for (const key of ["prep", "review", "noshow", "cancel", "booked"]) assert.ok(keys.has(key), `old template key ${key} still works`);
 });
+
+test("mandatory drip rule: emails/texts to contacts need message → wait → follow-up", async () => {
+  const { hasDripSequence, messagesContact, DRIP_RULE_PROBLEM } = await import("../lib/crm-automations/model.ts");
+  const { AUTOMATION_TEMPLATES } = await import("../lib/crm-automations/templates.ts");
+  const mail = (id, extra = {}) => ({ id, type: "send_email", config: { subject: "Hi", body: "Hello", ...extra } });
+  const flow = (...steps) => ({ nodes: [{ id: "trigger", type: "trigger", config: { type: "tag_added", tag: "x" } }, ...steps], edges: steps.map((s, i) => ({ id: `e${i}`, source: i ? steps[i - 1].id : "trigger", target: s.id })) });
+  const wait = (id) => ({ id, type: "wait", config: { amount: 2, unit: "days" } });
+  // one-off email: blocked
+  const single = flow(mail("a"));
+  assert.ok(messagesContact(single)); assert.ok(!hasDripSequence(single));
+  assert.ok(readinessProblems(single).includes(DRIP_RULE_PROBLEM));
+  // two emails with no wait between: still not a drip
+  assert.ok(!hasDripSequence(flow(mail("a"), mail("b"))));
+  // wait before the first email doesn't count
+  assert.ok(!hasDripSequence(flow(wait("w"), mail("a"))));
+  // message → wait → message: a drip, ready
+  const drip = flow(mail("a"), wait("w"), mail("b"));
+  assert.ok(hasDripSequence(drip)); assert.ok(!readinessProblems(drip).includes(DRIP_RULE_PROBLEM));
+  // internal alert emails to your own team don't trigger the rule
+  const internal = flow(mail("a", { to: "custom", toEmails: "team@example.com" }));
+  assert.ok(!messagesContact(internal)); assert.ok(!readinessProblems(internal).includes(DRIP_RULE_PROBLEM));
+  // automations with no messages are unaffected
+  assert.ok(!readinessProblems(flow({ id: "t", type: "add_tag", config: { tag: "y" } })).includes(DRIP_RULE_PROBLEM));
+  // every template that messages a contact is a drip
+  for (const t of AUTOMATION_TEMPLATES) { const d = t.build(); if (messagesContact(d)) assert.ok(hasDripSequence(d), `${t.key} is a drip`); }
+});

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getChatGPTUser } from "../../chatgpt-auth";
 import { ensureAutomationTables, emitAutomationEvent, firstFireAt, simulateRun, startRunStatements, type Db } from "../../../lib/crm-automations/engine.ts";
-import { actionLabel, blankDefinition, needsDetails, nextNodeId, nodeById, nodeSummary, normalizeTag, readinessProblems, sanitizeDefinition, sendsEmail, triggerOf, type AutomationDefinition } from "../../../lib/crm-automations/model.ts";
+import { actionLabel, blankDefinition, hasDripSequence, messagesContact, needsDetails, nextNodeId, nodeById, nodeSummary, normalizeTag, readinessProblems, sanitizeDefinition, sendsEmail, triggerOf, type AutomationDefinition } from "../../../lib/crm-automations/model.ts";
 import { AUTOMATION_TEMPLATES, TEMPLATE_VERSION, findTemplate, folderFor } from "../../../lib/crm-automations/templates.ts";
 
 export const dynamic = "force-dynamic";
@@ -58,12 +58,20 @@ async function installTemplates(raw: D1Database, ownerId: string, scopes: string
   const done = new Map((marks.results || []).map((row) => [row.scope_id, Number(row.version) || 0]));
   const due = wanted.filter((scope) => (done.get(scope) || 0) < TEMPLATE_VERSION);
   if (!due.length) return;
-  const existing = await raw.prepare(`SELECT id, scope_id, name, template_key FROM crm_automations WHERE owner_id=?1 AND scope_id IN (${due.map((_, i) => `?${i + 2}`).join(",")})`).bind(ownerId, ...due).all<{ id: string; scope_id: string; name: string; template_key: string | null }>();
+  const existing = await raw.prepare(`SELECT id, scope_id, name, template_key, status, total_runs, created_at, updated_at FROM crm_automations WHERE owner_id=?1 AND scope_id IN (${due.map((_, i) => `?${i + 2}`).join(",")})`).bind(ownerId, ...due).all<{ id: string; scope_id: string; name: string; template_key: string | null; status: string; total_runs: number; created_at: string; updated_at: string }>();
   const statements: D1PreparedStatement[] = [];
   for (const scope of due) {
     const mine = (existing.results || []).filter((row) => row.scope_id === scope);
     for (const template of AUTOMATION_TEMPLATES) {
-      if (mine.some((row) => row.template_key === template.key)) continue;
+      const copy = mine.find((row) => row.template_key === template.key);
+      if (copy) {
+        // Untouched template copies (still off, never run, never edited) get the latest version, e.g. the v2 drip follow-ups.
+        if (copy.status === "off" && !Number(copy.total_runs) && copy.created_at === copy.updated_at) {
+          const fresh = sanitizeDefinition(template.build());
+          if (fresh.ok) statements.push(raw.prepare("UPDATE crm_automations SET name=?1, definition=?2, sends_email=?3, created_at=?4, updated_at=?4 WHERE id=?5 AND owner_id=?6 AND status='off'").bind(template.name, JSON.stringify(fresh.definition), fresh.definition.nodes.some((n) => n.type === "send_email") ? 1 : 0, stamp, copy.id, ownerId));
+        }
+        continue;
+      }
       const adopt = mine.find((row) => !row.template_key && row.name.toLowerCase() === template.name.toLowerCase());
       if (adopt) { statements.push(raw.prepare("UPDATE crm_automations SET template_key=?1, folder=CASE WHEN folder='' THEN ?2 ELSE folder END WHERE id=?3 AND owner_id=?4").bind(template.key, folderFor(template.category), adopt.id, ownerId)); continue; }
       const cleaned = sanitizeDefinition(template.build());
@@ -97,7 +105,7 @@ function listItem(row: AutomationRow) {
     steps.push({ type: node.type, label: actionLabel(node.type), summary });
     cursor = nextNodeId(definition, node.id) || nextNodeId(definition, node.id, "yes");
   }
-  return { id: row.id, scopeId: row.scope_id, folder: row.folder || "", templateKey: row.template_key || "", needsDetails: needsDetails(definition), name: row.name, status: row.status, triggerType: row.trigger_type, trigger: start || null, steps, sendsEmail: Boolean(row.sends_email), nextFireAt: row.next_fire_at, lastRunAt: row.last_run_at, totalRuns: Number(row.total_runs) || 0, updatedAt: row.updated_at, enabledBy: row.enabled_by, enabledAt: row.enabled_at };
+  return { id: row.id, scopeId: row.scope_id, folder: row.folder || "", templateKey: row.template_key || "", needsDetails: needsDetails(definition), needsDrip: messagesContact(definition) && !hasDripSequence(definition), name: row.name, status: row.status, triggerType: row.trigger_type, trigger: start || null, steps, sendsEmail: Boolean(row.sends_email), nextFireAt: row.next_fire_at, lastRunAt: row.last_run_at, totalRuns: Number(row.total_runs) || 0, updatedAt: row.updated_at, enabledBy: row.enabled_by, enabledAt: row.enabled_at };
 }
 
 export async function GET(request: Request) {
