@@ -153,6 +153,7 @@ function cleanInputs(input: Partial<ProposalInputs> | undefined, base: ProposalI
   return {
     goal: clip(src.goal, 1500), audience: clip(src.audience, 600), discoveryNotes: clip(src.discoveryNotes, 8000), requirements: clip(src.requirements, 4000), instructions: clip(src.instructions, 3000),
     startMonth: /^\d{4}-\d{2}$/.test(String(src.startMonth || "")) ? String(src.startMonth) : "", currency: ["EUR", "GBP", "USD"].includes(String(src.currency)) ? String(src.currency) : "EUR", terms: clip(src.terms, 600), aiCredits: clip(src.aiCredits, 60), businessModel: src.businessModel === "appointments" || src.businessModel === "jobs" ? src.businessModel : "",
+    campaigns: (Array.isArray(src.campaigns) ? src.campaigns : []).slice(0, 8).map((c: Row) => ({ name: clip(c?.name, 80), budget: clip(c?.budget, 40), keywords: clip(c?.keywords, 600), negatives: clip(c?.negatives, 600) })),
     sources: (Array.isArray(src.sources) ? src.sources : []).slice(0, 12).map((item: ProposalSource) => ({ id: clip(item.id, 80), label: clip(item.label, 160), kind: (["audit", "report", "notes", "crm", "upload"].includes(item.kind) ? item.kind : "notes") as ProposalSource["kind"], text: clip(item.text, 6000) })).filter((item) => item.text),
   };
 }
@@ -227,7 +228,7 @@ export async function updateProposal(ctx: ProposalContext, id: string, patch: Ro
   const services = patch.services ? cleanServices(patch.services, catalogue) : current.services;
   let baseDeck = patch.deck !== undefined ? (patch.deck === null ? null : sanitizeDeck(patch.deck)) : current.deck;
   // Services changed without new slides (e.g. an older open tab): bring the slides in line with the services, keeping edits.
-  if (patch.services && patch.deck === undefined && baseDeck) {
+  if ((patch.services || patch.inputs?.campaigns) && patch.deck === undefined && baseDeck) {
     try { baseDeck = syncDeckServices(baseDeck, buildDeck({ brand, inputs, services, catalogue })); } catch { /* keep the slides as they are */ }
   }
   const deck = baseDeck && patch.inputs ? { ...baseDeck, model: businessModelOf(inputs, brand) } : baseDeck; // business type switch follows into the deck
