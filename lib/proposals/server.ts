@@ -277,10 +277,33 @@ async function putAsset(ownerId: string, proposalId: string, name: string, bytes
   return `r2:${name}`;
 }
 
-/** Real screenshot of the live site (desktop or phone viewport) via the WordPress.com mShots renderer, cached in R2. */
+/** Chat bubbles, cookie banners and pop-ups are hidden so the site looks clean on the slides. */
+const SHOT_HIDE_CSS = "[class*=chat],[id*=chat],[class*=Chat],[class*=popup],[class*=Popup],[class*=cookie],[id*=cookie],[class*=consent],[id*=consent],[class*=modal],[class*=float],[class*=whatsapp],[class*=toast],[class*=bubble],[id*=hubspot],[class*=intercom],[id*=intercom],iframe[src*=chat]{display:none!important}";
+/** Clean screenshot via Cloudflare Browser Run (real Chrome, waits for the page, hides pop-ups). */
+async function browserScreenshot(url: string, mobile: boolean): Promise<{ bytes: ArrayBuffer; type: string } | null> {
+  const browser = (env as unknown as { BROWSER?: { quickAction: (action: "screenshot", options: Record<string, unknown>) => Promise<Response> } }).BROWSER;
+  if (!browser?.quickAction) return null;
+  try {
+    const response = await browser.quickAction("screenshot", {
+      url,
+      viewport: mobile ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1440, height: 900 },
+      gotoOptions: { waitUntil: "networkidle0", timeout: 40_000 },
+      waitForTimeout: 4_000, // let hero videos/sliders settle on a sharp frame
+      addStyleTag: [{ content: SHOT_HIDE_CSS }],
+      screenshotOptions: { type: "jpeg", quality: 85 },
+    });
+    const type = (response.headers.get("content-type") || "").split(";")[0];
+    if (!response.ok || !/^image\//.test(type)) return null;
+    const bytes = await response.arrayBuffer();
+    return bytes.byteLength > 6_000 && bytes.byteLength < 6_000_000 ? { bytes, type } : null;
+  } catch (error) { console.warn("Browser Run screenshot failed, falling back to mShots", error); return null; }
+}
+/** Real screenshot of the live site (desktop or phone viewport), cached in R2 under a fresh name. Browser Run first; WordPress mShots only as a fallback. */
 async function captureScreenshot(ownerId: string, proposalId: string, website: string, mobile: boolean) {
   const url = safeHttps(website);
   if (!url) return "";
+  const clean = await browserScreenshot(url.toString(), mobile);
+  if (clean) return putAsset(ownerId, proposalId, `screenshot-${mobile ? "mobile" : "desktop"}-${Date.now().toString(36)}.jpg`, clean.bytes, clean.type);
   const shotUrl = `https://s.wordpress.com/mshots/v1/${encodeURIComponent(url.toString())}?${mobile ? "vpw=390&vph=844&w=390&h=844" : "vpw=1440&vph=900&w=1440&h=900"}`;
   // mShots renders on first request and serves a placeholder until ready (usually 15–45s), so keep polling.
   for (let attempt = 0; attempt < 12; attempt++) {

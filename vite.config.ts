@@ -19,6 +19,8 @@ const localBindingConfig = {
   main: "./worker/index.ts",
   // global_fetch_strictly_public: fetch() goes over the public internet, so the app can read our own *.workers.dev client sites (proposals, onboarding, audits) instead of Cloudflare refusing same-account requests.
   compatibility_flags: ["nodejs_compat", "global_fetch_strictly_public"],
+  // Browser Run: clean website screenshots for proposals (env.BROWSER.quickAction), no API token needed.
+  browser: { binding: "BROWSER" },
   d1_databases: d1
     ? [
         {
