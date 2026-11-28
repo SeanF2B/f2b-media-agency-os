@@ -45,7 +45,7 @@ export function businessModelOf(inputs: Partial<ProposalInputs> | undefined, bra
 export function modelCopy(key: string, model: BusinessModel): { summary: string; deliverables: string[] } | null {
   const appt = model === "appointments";
   const trigger = appt ? "as soon as an appointment is marked complete" : "as soon as a job is marked won";
-  if (key === "gbp") return { summary: `Weekly Google Business posts and photos keep your Maps listing fresh. AI asks every customer for a review ${trigger}, follows up if they forget, and drafts a reply to every review for you to approve.`, deliverables: ["Weekly Google Business posts", "Photos of your latest work", appt ? "AI review request after every appointment" : "AI review request after every job", "AI-drafted replies to every review"] };
+  if (key === "gbp") return { summary: "Weekly Google Business posts and fresh photos keep your Maps listing active, and we keep your hours, services and links up to date, so you're the business locals call first.", deliverables: ["Weekly Google Business posts", "Photos of your latest work", "Hours, services & links kept up to date", appt ? "Booking button set up" : "Quote request button set up"] };
   if (key === "reviews") return { summary: `AI asks for a Google review ${appt ? "as soon as an appointment is marked Showed" : "as soon as a job is marked won"}, follows up if they forget, and sends unhappy customers to you first. More 5-star reviews boost your SEO.`, deliverables: [appt ? "Asks after every appointment" : "Asks after every won job", "Unhappy customers come to you first", "AI replies to every review", "More reviews boost your SEO"] };
   if (key === "ai-calls") return { summary: `No more voicemail. When you can't get to the phone, our AI receptionist picks up, takes the caller's details, answers common questions and ${appt ? "books a consultation or arranges a call back" : "books a site visit or arranges a call back"}.`, deliverables: ["Picks up calls you miss", appt ? "Books consultations or call backs" : "Books site visits or call backs", "Call notes & recordings in your CRM", "No more lost voicemails"] };
   return null;
@@ -592,6 +592,15 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
     if (!fresh) continue;
     if (/^No more voicemail\. When you can't get to the phone, our AI receptionist picks up instead/.test(body)) slide.data.cardBody = fresh.summary;
     if (Array.isArray(slide.data.bullets)) slide.data.bullets = slide.data.bullets.map((item: unknown) => item === "Books appointments for you" ? "Books consultations or call backs" : item === "Books site visits & quote calls" ? "Books site visits or call backs" : item);
+  }
+  // Google Business Profile: reviews belong to AI Reviews, so old GBP copy that pitched reviews is upgraded if untouched.
+  for (const slide of slides) {
+    if (slide.kind !== "service" || slide.data.serviceKey !== "gbp") continue;
+    const appt = /appointment/.test(JSON.stringify(slide.data));
+    const fresh = modelCopy("gbp", appt ? "appointments" : "jobs");
+    if (!fresh) continue;
+    if (/AI asks every customer for a review/.test(String(slide.data.cardBody || ""))) slide.data.cardBody = fresh.summary;
+    if (Array.isArray(slide.data.bullets) && slide.data.bullets.some((b: unknown) => /review/i.test(String(b)))) slide.data.bullets = fresh.deliverables.slice(0, 4);
   }
   const accent = /^#[0-9a-f]{6}$/i.test(String(raw.accent || "")) ? String(raw.accent) : "#1463ff";
   const model: BusinessModel | undefined = raw.model === "appointments" || raw.model === "jobs" ? raw.model : undefined;
