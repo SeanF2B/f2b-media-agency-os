@@ -324,6 +324,7 @@ function Brief({ proposal, catalogue, clients, onOnboard, sources, busy, change,
       <div className="ps-row">
         <label className="ps-field grow"><span className="ps-label">Website</span><input value={brand.website} placeholder="https://theirbusiness.ie" onChange={(event) => setBrand({ website: event.target.value })} /></label>
         <button type="button" className="primary-button ps-extract" disabled={busy === "extract" || !brand.website.trim()} onClick={() => onExtract(brand.website)}>{busy === "extract" ? "Reading website…" : brand.description ? "Re-extract website" : "Extract from website"}</button>
+        <label className="ps-field"><span className="ps-label">Domain shown on slides</span><input value={brand.displayDomain || ""} placeholder="theirbusiness.ie (if the website above is a preview)" onChange={(event) => setBrand({ displayDomain: event.target.value })} /></label>
       </div>
       {busy === "extract" && <p className="ps-working"><i />Reading pages, logo, colours and photos, and taking live desktop &amp; phone screenshots… (about 20 seconds)</p>}
       <div className="ps-brand">
