@@ -450,7 +450,12 @@ function Editor({ proposal, catalogue = SERVICE_CATALOGUE, change, flush, setPro
         const move = data as unknown as { index: number; dir: number };
         const list = slide && Array.isArray(slide.data[data.key]) ? [...slide.data[data.key]] : null;
         const to = move.index + move.dir;
-        if (slide && list && to >= 0 && to < list.length) { [list[move.index], list[to]] = [list[to], list[move.index]]; updateSlide(slide.id, { ...slide.data, [data.key]: list }); }
+        if (slide && list && move.dir === 0 && move.index >= 0 && move.index < list.length) { list.splice(move.index, 1); updateSlide(slide.id, { ...slide.data, [data.key]: list }); }
+        else if (slide && list && to >= 0 && to < list.length) { [list[move.index], list[to]] = [list[to], list[move.index]]; updateSlide(slide.id, { ...slide.data, [data.key]: list }); }
+      }
+      else if (data.type === "f2b-proposal-add" && data.slide && data.key) {
+        const slide = deckRef.current.slides.find((item) => item.id === data.slide);
+        if (slide) updateSlide(slide.id, { ...slide.data, [data.key]: [...(Array.isArray(slide.data[data.key]) ? slide.data[data.key] : []), "New line — click to edit"] });
       }
       else if (data.type === "f2b-proposal-select" && data.slide) setSelectedId(data.slide);
       else if (data.type === "f2b-proposal-visible" && data.slide) setVisibleId(data.slide); // scrolling only highlights; the editor panel changes on click, so nothing jumps
