@@ -62,6 +62,14 @@ export function estimateAiCredits(keys: string[]): [number, number] {
   return [round(low), round(low * 2)];
 }
 /** "~~€597~~ €497" when discounted, otherwise "€497". ~~text~~ renders as struck-through text on the slides. */
+/** "€150 setup + €47/month", "usage credits", "included" — setup and monthly both shown when charged. */
+export function feeText(setup: number, monthly: number, usage: boolean | undefined, currency: string, wasMonthly?: number, from = false) {
+  const parts: string[] = [];
+  if (setup > 0) parts.push(`${money(setup, currency)} setup`);
+  if (monthly > 0 || (wasMonthly || 0) > 0) parts.push(`${from ? "From " : ""}${priceWithWas(monthly, wasMonthly, currency)}/month`);
+  else if (usage) parts.push("usage credits");
+  return parts.join(" + ") || "included";
+}
 export function priceWithWas(now: number, was: number | undefined, currency: string) {
   const fmt = (value: number) => money(value, currency);
   return was && was > now ? `~~${fmt(was)}~~ ${fmt(now)}` : fmt(now);
@@ -266,14 +274,14 @@ export function buildDeck(input: {
     mediaLabel: core.some((item) => item.def.mediaNote) ? "Ad spend" : "",
     mediaItems: core.map((item) => item.def.mediaNote).filter(Boolean),
     addonsLabel: addons.length ? "Optional add-ons (see below)" : "",
-    addonItems: addons.map((item) => `${item.def.name} — ${item.def.usage && !item.monthlyFee ? "usage credits" : `${priceWithWas(item.monthlyFee, item.wasMonthlyFee, currency)}/month`}`),
+    addonItems: addons.map((item) => `${item.def.name} — ${feeText(item.setupFee, item.monthlyFee, item.def.usage, currency, item.wasMonthlyFee)}`),
     terms: first(inputs.terms, "3-month minimum. Onboarding begins once the setup fee is received. Monthly fee billed every 30 days thereafter."),
     note: "Additional website pages, SEO or larger development work are scoped separately.",
   });
   // Optional Add-ons page: the add-ons picked, then every service not picked (each also gets its full page at the end).
   const upsell = [...catalogue.values()].filter((def) => !picked.some((item) => item.key === def.key) && !["setup", "aeo", "landing"].includes(def.key));
   const addonRows = [
-    ...addons.map((item) => ({ serviceKey: item.key, title: item.def.name, text: item.def.tagline, price: item.def.usage && !item.monthlyFee ? "Usage credits" : `${money(item.monthlyFee, currency)}/month` })),
+    ...addons.map((item) => ({ serviceKey: item.key, title: item.def.name, text: item.def.tagline, price: feeText(item.setupFee, item.monthlyFee, item.def.usage, currency).replace(/^usage/, "Usage") })),
     ...upsell.map((def) => ({ serviceKey: def.key, title: def.name, text: def.tagline, price: def.usage && !def.monthlyFee ? "Usage credits" : `${money(def.monthlyFee, currency)}/month` })),
   ];
   if (addonRows.length) add("addons", { heading: "Optional Add-ons", eyebrow: "(Not included)", items: addonRows });
@@ -283,7 +291,7 @@ export function buildDeck(input: {
     serviceKey: item.key, upsell: true, eyebrow: "Optional add-on", heading: item.def.name,
     cardTitle: item.def.name, cardBody: shortCopy(modelCopy(item.key, model)?.summary || item.def.summary),
     bullets: (modelCopy(item.key, model)?.deliverables || item.def.deliverables).slice(0, 4),
-    price: item.def.usage && !item.monthlyFee ? "Usage credits" : `${money(item.monthlyFee, currency)}/month`,
+    price: feeText(item.setupFee, item.monthlyFee, item.def.usage, currency).replace(/^usage/, "Usage"),
     ...(item.def.visual === "search" ? { keywords: defaultKeywords(brand).slice(0, 6) } : {}),
     ...(["social", "retarget"].includes(item.def.visual) ? { ads: defaultAds(brand).slice(0, 3) } : {}),
   }));
@@ -556,4 +564,44 @@ export function blankSlide(kind: SlideKind, brand: ProposalBrand, currency = "EU
   const deck = buildDeck({ brand, inputs: { goal: "", audience: "Homeowners, Local businesses", discoveryNotes: "", requirements: "", instructions: "", startMonth: "", currency, terms: "", sources: [{ id: "x", label: "", kind: "audit", text: "" }] }, services: [{ key: "google-ads", setupFee: 497, monthlyFee: 597, addon: false }, { key: "meta-ads", setupFee: 297, monthlyFee: 397, addon: false }, { key: "email", setupFee: 0, monthlyFee: 85, addon: true }] });
   const found = deck.slides.find((slide) => slide.kind === kind);
   return { id: sid(), kind, data: found ? JSON.parse(JSON.stringify(found.data)) : { heading: "New slide" } };
+}
+
+/**
+ * Services changed in the brief (ticked, unticked, made optional, re-priced): rebuild the deck's structure from the
+ * new services but keep everything the user wrote. Slides that are worked out from the services — Investment lines,
+ * the Optional Add-ons list, the Marketing Cycle, and each service page's place/eyebrow/price — follow the new services;
+ * every other text, image and hidden flag on an existing slide is kept.
+ */
+export function syncDeckServices(old: ProposalDeck, built: ProposalDeck): ProposalDeck {
+  const keyOf = (slide: Slide) => `${slide.kind}:${String(slide.data?.serviceKey || "")}`;
+  const pool = new Map<string, Slide[]>();
+  for (const slide of old.slides) { const k = keyOf(slide); pool.set(k, [...(pool.get(k) || []), slide]); }
+  const take = (slide: Slide) => { const list = pool.get(keyOf(slide)); return list && list.length ? list.shift()! : null; };
+  const derived = new Set(["investment", "addons", "cycle", "aiteam"]);
+  const slides: Slide[] = built.slides.map((fresh) => {
+    const prev = take(fresh);
+    if (!prev) return fresh;
+    if (fresh.kind === "investment") {
+      const keep = ["heading", "packageName", "terms", "note", "mediaLabel", "mediaItems", "aiLabel", "aiItems"];
+      const data = { ...fresh.data };
+      for (const k of keep) if (prev.data[k] !== undefined) data[k] = prev.data[k];
+      return { ...fresh, id: prev.id, hidden: prev.hidden, data };
+    }
+    if (derived.has(fresh.kind)) return { ...fresh, id: prev.id, hidden: prev.hidden, data: { ...fresh.data, heading: prev.data.heading ?? fresh.data.heading, ...(prev.data.eyebrow !== undefined && fresh.kind === "addons" ? { eyebrow: prev.data.eyebrow } : {}) } };
+    if (fresh.kind === "service") {
+      const data = { ...prev.data, upsell: fresh.data.upsell, eyebrow: fresh.data.eyebrow, price: fresh.data.price };
+      if (!fresh.data.upsell) { delete data.upsell; delete data.price; if (fresh.data.eyebrow === undefined) delete data.eyebrow; }
+      // A page moving between the plan and the add-ons gets the matching heading (Phase n is renumbered below).
+      if (fresh.data.upsell && /^Phase \d+:/.test(String(prev.data.heading || ""))) data.heading = fresh.data.heading;
+      if (!fresh.data.upsell && prev.data.upsell) data.heading = fresh.data.heading;
+      return { ...fresh, id: prev.id, hidden: prev.hidden, data };
+    }
+    return { ...prev, kind: fresh.kind };
+  });
+  // Slides the user added themselves (not built from services) stay, just before the closing slide.
+  const left = new Set([...pool.values()].flat());
+  const extras = old.slides.filter((slide) => left.has(slide) && slide.kind !== "service" && !derived.has(slide.kind) && slide.kind !== "offers");
+  const closing = slides.findIndex((slide) => slide.kind === "closing");
+  slides.splice(closing >= 0 ? closing : slides.length, 0, ...extras);
+  return renumberPhases({ ...old, slides });
 }
