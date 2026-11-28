@@ -30,6 +30,8 @@ export type ProposalInputs = {
   aiCredits?: string;
   /** Appointment-based or job-based business. Empty = worked out from the business. */
   businessModel?: BusinessModel | "";
+  /** Google Ads campaigns set in the brief (one slide each). Empty = worked out from their services. */
+  campaigns?: Array<{ name: string; budget: string; keywords: string; negatives: string }>;
 };
 /** wasSetupFee / wasMonthlyFee: the original price, shown struck through when it's higher than the price offered (a discount). */
 export type SelectedService = { key: string; setupFee: number; monthlyFee: number; addon: boolean; wasSetupFee?: number; wasMonthlyFee?: number };
@@ -199,29 +201,53 @@ function tradeNegatives(text: string): string[] {
   return ["jobs", "course", "free", "diy", "wholesale", "training"];
 }
 /** Google Ads, one slide per campaign: the keywords we watch, search terms we act on, negatives and bid changes. */
-export function campaignsData(brand: ProposalBrand, model: BusinessModel = "jobs", currency = "EUR"): Array<Record<string, any>> {
-  const area = businessArea(brand);
+/** Default campaigns for the brief: one per main service. */
+export function defaultCampaigns(brand: ProposalBrand, currency = "EUR"): Array<{ name: string; budget: string; keywords: string; negatives: string }> {
+  const area = businessArea(brand).toLowerCase();
   const list = businessServices(brand).slice(0, 3);
-  const names = list.length ? list : ["Main services"];
-  const negatives = tradeNegatives(`${brand.businessName} ${brand.description} ${brand.services}`);
-  const appt = model === "appointments";
-  return names.map((svc, i) => {
+  const negatives = tradeNegatives(`${brand.businessName} ${brand.description} ${brand.services}`).join(", ");
+  return (list.length ? list : ["Main services"]).map((svc, i) => {
     const s = svc.toLowerCase().replace(/([^s])s$/, "$1");
-    const kw = [area ? `${s} ${area.toLowerCase()}` : s, `${s} near me`, `best ${s}${area ? ` ${area.toLowerCase()}` : ""}`, `${s} prices`];
+    return { name: titleCase(svc), budget: `${money([15, 10, 8][i] || 8, currency)}/day`, keywords: [area ? `${s} ${area}` : s, `${s} near me`, `best ${s}${area ? ` ${area}` : ""}`, `${s} prices`].join(", "), negatives };
+  });
+}
+export function campaignsData(brand: ProposalBrand, model: BusinessModel = "jobs", currency = "EUR", brief?: ProposalInputs["campaigns"]): Array<Record<string, any>> {
+  const area = businessArea(brand);
+  const camps = (Array.isArray(brief) && brief.filter((c) => c && String(c.name || "").trim()).length ? brief.filter((c) => c && String(c.name || "").trim()) : defaultCampaigns(brand, currency)).slice(0, 8);
+  const appt = model === "appointments";
+  const services = businessServices(brand);
+  const desc = String(brand.description || "").split(/(?<=[.!])\s+/)[0].slice(0, 90);
+  const rating = String(brand.description || "").match(/(\d(?:\.\d)?)\s*★?\s*(?:stars?\s*)?from\s*([\d,]+\+?)\s*(?:Google\s*)?reviews/i);
+  return camps.map((camp, i) => {
+    const svc = String(camp.name).trim();
+    const s = svc.toLowerCase().replace(/([^s])s$/, "$1");
+    const split = (v: string) => String(v || "").split(/[,\n]+/).map((x) => x.trim()).filter(Boolean);
+    const kw = split(camp.keywords).length ? split(camp.keywords).slice(0, 6) : [area ? `${s} ${area.toLowerCase()}` : s, `${s} near me`, `best ${s}`, `${s} prices`];
+    const negatives = split(camp.negatives).slice(0, 8);
     return {
       campaignKey: `c${i + 1}`,
       eyebrow: "Google Ads campaign",
       heading: `${titleCase(svc)} campaign`,
-      budget: `${money([15, 10, 8][i] || 8, currency)}/day`,
+      budget: String(camp.budget || `${money(10, currency)}/day`),
+      ad: {
+        url: "",
+        headline: `${titleCase(svc)}${area ? ` in ${area}` : ""} | ${brand.businessName || "Book today"}`.slice(0, 90),
+        desc: `${desc || `${titleCase(svc)} by a friendly local team.`} ${appt ? "Book your consultation online today." : "Get your free quote today."}`.slice(0, 160),
+        callouts: (appt ? ["Walk-ins welcome", "Book online", rating ? `${rating[1]}★ from ${rating[2]} reviews` : "Friendly team", area ? `Local to ${area}` : "Open 7 days"] : ["Free quotes", "Fully insured", rating ? `${rating[1]}★ from ${rating[2]} reviews` : "Local team", area ? `Serving ${area}` : "Fast response"]).join(" · "),
+        sitelinks: appt
+          ? [{ t: "Book a consultation", d: "Pick a time that suits you" }, { t: `${titleCase(svc)} gallery`, d: "See our latest work" }, { t: "Prices", d: "Clear, upfront pricing" }, { t: "Reviews", d: "What our clients say" }]
+          : [{ t: "Get a free quote", d: "Reply within the hour" }, { t: "Our work", d: "Recent jobs near you" }, { t: titleCase(services[1] || "Services"), d: "Everything we do" }, { t: "Reviews", d: "What customers say" }],
+      },
       goal: appt ? "Bookings & enquiries" : "Calls & quote requests",
-      keywords: kw.map((k, j) => ({ k, pos: ["1.4", "1.8", "2.1", "2.6"][j], trend: ["▲", "▲", "■", "▼"][j] })),
+      keywords: kw.slice(0, 4).map((k, j) => ({ k, pos: ["1.4", "1.8", "2.1", "2.6"][j], trend: ["▲", "▲", "■", "▼"][j] })),
       terms: [
         { term: `${s} ${area ? area.toLowerCase() : "near me"} price`, clicks: "14", action: "Added as keyword" },
         { term: `${s} open today`, clicks: "9", action: "Added as keyword" },
-        { term: `${negatives[0]}`, clicks: "6", action: "Added as negative" },
+        { term: negatives[0] || `free ${s}`, clicks: "6", action: "Added as negative" },
         { term: negatives[2] || `${s} jobs`, clicks: "3", action: "Added as negative" },
       ],
       negatives: negatives.slice(0, 6),
+      fromBrief: Array.isArray(brief) && brief.length > 0,
       bids: [
         { label: "Mobile", value: "+15%" },
         { label: area ? `Within 10km of ${area}` : "Close to you", value: "+20%" },
@@ -283,7 +309,7 @@ export function buildDeck(input: {
       ...(["social", "retarget"].includes(item.def.visual) ? { ads: (ai.ads?.filter((ad) => ad?.primaryText).length ? ai.ads : defaultAds(brand)).slice(0, 3) } : {}),
     });
     if (item.key === "meta-ads") add("offers", offersData(brand, model, currency));
-    if (item.key === "google-ads") campaignsData(brand, model, currency).forEach((campaign) => add("adcampaign", campaign));
+    if (item.key === "google-ads") campaignsData(brand, model, currency, inputs.campaigns).forEach((campaign) => add("adcampaign", campaign));
   });
   const months = monthsFrom(inputs.startMonth, 4);
   const captions = ["In this stage we will be working together closely", "Launch — testing & optimising", "Starting to see an increase in enquiries", "Organic growth supports paid campaigns with a steady flow of enquiries"];
@@ -640,6 +666,10 @@ export function syncDeckServices(old: ProposalDeck, built: ProposalDeck): Propos
       return { ...fresh, id: prev.id, hidden: prev.hidden, data };
     }
     if (derived.has(fresh.kind)) return { ...fresh, id: prev.id, hidden: prev.hidden, data: { ...fresh.data, heading: prev.data.heading ?? fresh.data.heading, ...(prev.data.eyebrow !== undefined && fresh.kind === "addons" ? { eyebrow: prev.data.eyebrow } : {}) } };
+    if (fresh.kind === "adcampaign") {
+      // Name, budget, keywords and negatives follow the brief; everything else edited on the slide is kept.
+      return { ...fresh, id: prev.id, hidden: prev.hidden, data: { ...prev.data, heading: fresh.data.heading, budget: fresh.data.budget, keywords: fresh.data.keywords, negatives: fresh.data.negatives, ...(prev.data.ad ? {} : { ad: fresh.data.ad }) } };
+    }
     if (fresh.kind === "service") {
       const data = { ...prev.data, upsell: fresh.data.upsell, eyebrow: fresh.data.eyebrow, price: fresh.data.price };
       if (!fresh.data.upsell) { delete data.upsell; delete data.price; if (fresh.data.eyebrow === undefined) delete data.eyebrow; }

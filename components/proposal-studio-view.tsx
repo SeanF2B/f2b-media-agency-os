@@ -10,7 +10,7 @@ import "./proposal-studio.css";
 import { ReportGeneratingAnimation } from "./report-generating-animation";
 import { MailIcon, SendDocumentEmail, type DocumentEmailTarget } from "./send-document-email";
 import { SERVICE_CATALOGUE, type CatalogueService } from "@/lib/proposals/catalogue";
-import { SLIDE_KINDS, blankSlide, buildDeck, syncDeckServices, businessModelOf, estimateAiCredits, renumberPhases, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide, type SlideKind } from "@/lib/proposals/deck";
+import { SLIDE_KINDS, blankSlide, buildDeck, syncDeckServices, defaultCampaigns, businessModelOf, estimateAiCredits, renumberPhases, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide, type SlideKind } from "@/lib/proposals/deck";
 import { renderProposalHtml } from "@/lib/proposals/render";
 
 type StudioClient = { id: string; name: string; logo?: string; status?: string };
@@ -224,7 +224,7 @@ function ProposalWorkspace({ id, catalogue, clients, onOnboard, onBack }: { id: 
       const merged = { ...current, ...next };
       // Ticking/unticking a service, making it optional or changing its price updates the slides straight away
       // (Investment, Optional Add-ons, add-on pages, Marketing Cycle, AI Team), keeping every edit made on the slides.
-      if (next.services && !next.deck && current.deck?.slides?.length) {
+      if ((next.services || (next.inputs && JSON.stringify(next.inputs.campaigns || []) !== JSON.stringify(current.inputs.campaigns || []))) && !next.deck && current.deck?.slides?.length) {
         try {
           merged.deck = syncDeckServices(current.deck, buildDeck({ brand: merged.brand, inputs: merged.inputs, services: merged.services, catalogue: catalogueRef.current }));
           pending.current.deck = merged.deck;
@@ -415,6 +415,23 @@ function Brief({ proposal, catalogue, clients, onOnboard, sources, busy, change,
         <TextField proposalId={proposal.id} field="terms" label="Terms" value={inputs.terms} onChange={(v) => setInputs({ terms: v })} placeholder="3-month minimum…" />
       </div>
     </section>
+    {selected.has("google-ads") && <section className="ps-card-sec">
+      <h3><span>5</span>Google Ads campaigns</h3>
+      <p className="muted">Each campaign gets its own slide with its sponsored ad, keywords we watch, search terms, negatives and bid changes. Changes here update the slides straight away.</p>
+      {(inputs.campaigns && inputs.campaigns.length ? inputs.campaigns : defaultCampaigns(brand, inputs.currency || "EUR")).map((camp, index, all) => {
+        const setCamp = (patch: Partial<typeof camp>) => { const list = (inputs.campaigns && inputs.campaigns.length ? inputs.campaigns : all).map((item, i) => i === index ? { ...item, ...patch } : item); setInputs({ campaigns: list }); };
+        return <div key={index} className="ps-camp" style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: 12, marginBottom: 10, display: "grid", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "end" }}>
+            <label className="ps-field grow"><span className="ps-label">Campaign name</span><input value={camp.name} placeholder="e.g. Custom Tattoos" onChange={(event) => setCamp({ name: event.target.value })} /></label>
+            <label className="ps-field"><span className="ps-label">Budget</span><input value={camp.budget} placeholder="€15/day" onChange={(event) => setCamp({ budget: event.target.value })} /></label>
+            <button type="button" className="text-button" onClick={() => setInputs({ campaigns: all.filter((_, i) => i !== index) })}>Remove</button>
+          </div>
+          <label className="ps-field"><span className="ps-label">Keywords (comma separated)</span><textarea rows={2} value={camp.keywords} onChange={(event) => setCamp({ keywords: event.target.value })} /></label>
+          <label className="ps-field"><span className="ps-label">Negative keywords (comma separated)</span><textarea rows={2} value={camp.negatives} onChange={(event) => setCamp({ negatives: event.target.value })} /></label>
+        </div>;
+      })}
+      <button type="button" className="text-button" onClick={() => { const base = inputs.campaigns && inputs.campaigns.length ? inputs.campaigns : defaultCampaigns(brand, inputs.currency || "EUR"); setInputs({ campaigns: [...base, { name: "New campaign", budget: "€10/day", keywords: "", negatives: base[0]?.negatives || "" }] }); }}>+ Add campaign</button>
+    </section>}
 
     <div className="ps-generate">
       <span>{proposal.services.length ? <>Core package: <b>{symbol}{total.setup.toLocaleString("en-IE")}</b> setup · <b>{symbol}{total.monthly.toLocaleString("en-IE")}</b>/month{proposal.services.some((s) => s.addon) ? ` · ${proposal.services.filter((s) => s.addon).length} add-on(s)` : ""}</> : "Select at least one service"}</span>
