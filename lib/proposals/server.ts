@@ -279,6 +279,8 @@ async function putAsset(ownerId: string, proposalId: string, name: string, bytes
 
 /** Chat bubbles, cookie banners and pop-ups are hidden so the site looks clean on the slides. */
 const SHOT_HIDE_CSS = "[class*=chat],[id*=chat],[class*=Chat],[class*=popup],[class*=Popup],[class*=cookie],[id*=cookie],[class*=consent],[id*=consent],[class*=modal],[class*=float],[class*=whatsapp],[class*=toast],[class*=bubble],[id*=hubspot],[class*=intercom],[id*=intercom],iframe[src*=chat]{display:none!important}";
+/** Hero videos are swapped for their sharp poster image (a paused/moving video frame comes out blurry); videos without a poster get a few seconds to play. Then the page is marked ready. */
+const SHOT_SETTLE_JS = "(function(){function swap(){var moving=false;document.querySelectorAll('video').forEach(function(v){var p=v.getAttribute('poster');if(!p){moving=true;return}var i=document.createElement('img');i.src=p;i.className=v.className;var cs=getComputedStyle(v);['position','top','left','right','bottom','width','height','zIndex','transform'].forEach(function(k){i.style[k]=cs[k]});i.style.objectFit='cover';v.replaceWith(i)});var waits=[].slice.call(document.images).filter(function(i){return !i.complete}).map(function(i){return new Promise(function(r){i.addEventListener('load',r,{once:true});i.addEventListener('error',r,{once:true});setTimeout(r,4000)})});Promise.all(waits).then(function(){setTimeout(function(){document.body.setAttribute('data-shot-ready','1')},moving?3500:600)})}setTimeout(swap,300)})();";
 /** Clean screenshot via Cloudflare Browser Run (real Chrome, waits for the page, hides pop-ups). */
 async function browserScreenshot(url: string, mobile: boolean): Promise<{ bytes: ArrayBuffer; type: string } | null> {
   const browser = (env as unknown as { BROWSER?: { quickAction: (action: "screenshot", options: Record<string, unknown>) => Promise<Response> } }).BROWSER;
@@ -288,8 +290,9 @@ async function browserScreenshot(url: string, mobile: boolean): Promise<{ bytes:
       url,
       viewport: mobile ? { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1440, height: 900 },
       gotoOptions: { waitUntil: "networkidle0", timeout: 40_000 },
-      waitForTimeout: 4_000, // let hero videos/sliders settle on a sharp frame
       addStyleTag: [{ content: SHOT_HIDE_CSS }],
+      addScriptTag: [{ content: SHOT_SETTLE_JS }],
+      waitForSelector: { selector: "body[data-shot-ready]", timeout: 20_000 },
       screenshotOptions: { type: "jpeg", quality: 85 },
     });
     const type = (response.headers.get("content-type") || "").split(";")[0];
