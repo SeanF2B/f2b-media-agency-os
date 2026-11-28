@@ -10,7 +10,7 @@ import "./proposal-studio.css";
 import { ReportGeneratingAnimation } from "./report-generating-animation";
 import { MailIcon, SendDocumentEmail, type DocumentEmailTarget } from "./send-document-email";
 import { SERVICE_CATALOGUE, type CatalogueService } from "@/lib/proposals/catalogue";
-import { SLIDE_KINDS, blankSlide, businessModelOf, estimateAiCredits, renumberPhases, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide, type SlideKind } from "@/lib/proposals/deck";
+import { SLIDE_KINDS, blankSlide, buildDeck, syncDeckServices, businessModelOf, estimateAiCredits, renumberPhases, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide, type SlideKind } from "@/lib/proposals/deck";
 import { renderProposalHtml } from "@/lib/proposals/render";
 
 type StudioClient = { id: string; name: string; logo?: string; status?: string };
@@ -217,8 +217,21 @@ function ProposalWorkspace({ id, catalogue, clients, onOnboard, onBack }: { id: 
     catch (reason) { pending.current = { ...patch, ...pending.current }; setSaveState("error"); setError(reason instanceof Error ? reason.message : "Couldn't save."); }
   }, [id]);
   /** Local change + debounced autosave of the changed top-level parts. */
+  const catalogueRef = useRef(catalogue); catalogueRef.current = catalogue;
   const change = useCallback((next: Partial<Proposal>) => {
-    setProposal((current) => current ? { ...current, ...next } : current);
+    setProposal((current) => {
+      if (!current) return current;
+      const merged = { ...current, ...next };
+      // Ticking/unticking a service, making it optional or changing its price updates the slides straight away
+      // (Investment, Optional Add-ons, add-on pages, Marketing Cycle, AI Team), keeping every edit made on the slides.
+      if (next.services && !next.deck && current.deck?.slides?.length) {
+        try {
+          merged.deck = syncDeckServices(current.deck, buildDeck({ brand: merged.brand, inputs: merged.inputs, services: merged.services, catalogue: catalogueRef.current }));
+          pending.current.deck = merged.deck;
+        } catch { /* keep the old slides if anything goes wrong */ }
+      }
+      return merged;
+    });
     for (const key of ["brand", "inputs", "services", "deck", "status", "title"] as const) if (key in next) pending.current[key] = next[key];
     setSaveState("dirty");
     window.clearTimeout(timer.current);
