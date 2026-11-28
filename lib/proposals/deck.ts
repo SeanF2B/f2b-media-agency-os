@@ -254,7 +254,7 @@ export function buildDeck(input: {
     heading: "Investment",
     packageName: "Client Acquisition System",
     setupLabel: `Initial setup: ${priceWithWas(setup, core.reduce((sum, item) => sum + Math.max(item.setupFee, item.wasSetupFee || 0), 0), currency)} / one time`,
-    setupItems: core.filter((item) => item.setupFee > 0 || (item.wasSetupFee || 0) > 0).map((item) => (item.wasSetupFee || 0) > item.setupFee ? `${item.def.name} setup — ${priceWithWas(item.setupFee, item.wasSetupFee, currency)}` : `${item.def.name} setup`),
+    setupItems: core.filter((item) => item.setupFee > 0 || (item.wasSetupFee || 0) > 0).map((item) => `${item.def.name} setup — ${priceWithWas(item.setupFee, item.wasSetupFee, currency)}`),
     monthlyLabel: `Ongoing: ${priceWithWas(monthly, core.reduce((sum, item) => sum + Math.max(item.monthlyFee, item.wasMonthlyFee || 0), 0), currency)} / month`,
     monthlyItems: core.map((item) => `${item.def.name} — ${item.def.usage && !item.monthlyFee ? "usage credits" : item.monthlyFee || item.setupFee || item.wasMonthlyFee ? priceWithWas(item.monthlyFee, item.wasMonthlyFee, currency) : "included"}`),
     aiLabel: "Usage credits",

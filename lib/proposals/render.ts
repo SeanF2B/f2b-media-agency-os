@@ -54,6 +54,20 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
     const value = path.split(".").reduce<any>((node, key) => (node == null ? node : node[key]), slide.data);
     return `<${tag}${cls ? ` class="${cls}"` : ""}${edit ? ` data-e="${attr(slide.id)}|${attr(path)}" contenteditable="plaintext-only" spellcheck="true"` : ""}>${strike(esc(value))}</${tag}>`;
   };
+  /** Investment totals follow the lines: the last price on each line (struck-through "was" prices ignored) is added up and put into the heading. */
+  const lineAmount = (line: string) => { const clean = String(line || "").replace(/~~[^~]*~~/g, ""); const all = [...clean.matchAll(/[€£$]\s?(\d[\d,]*(?:\.\d+)?)/g)]; return all.length ? Number(all[all.length - 1][1].replace(/,/g, "")) : null; };
+  const totalLabel = (label: string, lines: unknown[]) => {
+    const amounts = (Array.isArray(lines) ? lines : []).map((line) => lineAmount(String(line)));
+    if (!amounts.some((x) => x !== null)) return label;
+    const sum = amounts.reduce<number>((acc, x) => acc + (x || 0), 0);
+    const sym = (String(label).match(/[€£$]/) || (Array.isArray(lines) ? String(lines.join(" ")).match(/[€£$]/) : null) || ["€"])[0];
+    const fmt = `${sym}${sum.toLocaleString("en-IE", { maximumFractionDigits: 2 })}`;
+    const parts = String(label).split(/(~~[^~]*~~)/);
+    for (let i = parts.length - 1; i >= 0; i--) if (!parts[i].startsWith("~~") && /[€£$]\s?\d/.test(parts[i])) { parts[i] = parts[i].replace(/[€£$]\s?\d[\d,]*(?:\.\d+)?(?![\s\S]*[€£$]\s?\d)/, fmt); return parts.join(""); }
+    return label;
+  };
+  /** An investment heading whose figure is the live total of its list. */
+  const totalHead = (slide: Slide, labelKey: string, listKey: string) => { const label = totalLabel(String(slide.data[labelKey] || ""), slide.data[listKey]); return `<b${edit ? ` data-e="${attr(slide.id)}|${attr(labelKey)}" data-total="${attr(listKey)}" contenteditable="plaintext-only" spellcheck="true"` : ""}>${strike(esc(label))}</b>`; };
   const logo = img(brand.logo);
   const agencyLogo = opts.agencyLogo || "";
   const name = brand.businessName || "Your business";
@@ -471,8 +485,8 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
         return `<section class="slide investment${dense ? " dense" : ""}" id="s-${attr(slide.id)}"><div class="in">
         <div class="inv-phone a">${phone(pic(slide, "brand.screenshotMobile", mobileShot), "solo")}</div>
         <div class="inv a d1">${t(slide, "heading", "h2", "title up")}<div class="inv-bar">${t(slide, "packageName")}</div>
-          <div class="inv-body"><div class="inv-block">${t(slide, "setupLabel", "b")}${invList(slide, "setupItems")}</div>
-          <div class="inv-block">${t(slide, "monthlyLabel", "b")}${invList(slide, "monthlyItems")}</div>
+          <div class="inv-body"><div class="inv-block">${totalHead(slide, "setupLabel", "setupItems")}${invList(slide, "setupItems")}</div>
+          <div class="inv-block">${totalHead(slide, "monthlyLabel", "monthlyItems")}${invList(slide, "monthlyItems")}</div>
           ${d.mediaLabel ? `<div class="inv-block">${t(slide, "mediaLabel", "b")}${invList(slide, "mediaItems")}</div>` : ""}
           ${d.aiLabel ? `<div class="inv-block inv-ai">${t(slide, "aiLabel", "b")}${invList(slide, "aiItems")}</div>` : ""}
           ${d.addonsLabel ? `<div class="inv-block">${t(slide, "addonsLabel", "b")}${invList(slide, "addonItems")}</div>` : ""}
@@ -502,6 +516,8 @@ function wrapSel(m,range){var n=range&&range.startContainer;var el=n&&(n.nodeTyp
 window.addEventListener("message",function(e){if(!e.data)return;if(e.data.type==="f2b-proposal-strike"){wrapSel("~~",lastRange);lastRange=null}else if(e.data.type==="f2b-proposal-wrap"&&/^(\\*\\*|\\*|~~)$/.test(e.data.mark)){wrapSel(e.data.mark,lastRange);lastRange=null}});
 document.addEventListener("keydown",function(e){if(!(e.ctrlKey||e.metaKey))return;var k=e.key.toLowerCase();if(k!=="b"&&k!=="i")return;var s=getSelection();if(!s.rangeCount||!e.target.closest||!e.target.closest("[data-e]"))return;e.preventDefault();wrapSel(k==="b"?"**":"*",s.getRangeAt(0).cloneRange())});
 document.addEventListener("focusout",function(e){var el=e.target.closest&&e.target.closest("[data-e]");if(el&&/[~*]/.test(el.innerText))fmtEl(el)});
+function invTotals(blk){var h=blk.querySelector("[data-total]");if(!h)return;var lis=[].slice.call(blk.querySelectorAll("li [data-e]"));var any=false,sum=0,sym="";lis.forEach(function(el){var t=el.innerText.replace(/~~[^~]*~~/g,"");var m=t.match(/[€£$]\\s?\\d[\\d,]*(?:\\.\\d+)?/g);if(m){any=true;var last=m[m.length-1];sym=sym||last[0];sum+=Number(last.replace(/[^\\d.]/g,""))}});if(!any)return;var txt=h.textContent;sym=(txt.match(/[€£$]/)||[sym||"€"])[0];var f=sym+sum.toLocaleString("en-IE",{maximumFractionDigits:2});var parts=txt.split(/(~~[^~]*~~)/);for(var i=parts.length-1;i>=0;i--){if(parts[i].indexOf("~~")!==0&&/[€£$]\\s?\\d/.test(parts[i])){var ms=parts[i].match(/[€£$]\\s?\\d[\\d,]*(?:\\.\\d+)?/g);var lastm=ms[ms.length-1];var at=parts[i].lastIndexOf(lastm);parts[i]=parts[i].slice(0,at)+f+parts[i].slice(at+lastm.length);break}}var next=parts.join("");if(next!==txt){h.textContent=next;if(typeof fmtEl==="function")fmtEl(h);var p=h.dataset.e.split("|");parent.postMessage({type:"f2b-proposal-edit",slide:p[0],path:p[1],value:h.textContent},"*")}}
+document.addEventListener("input",function(e){var blk=e.target.closest&&e.target.closest(".inv-block");if(blk&&e.target.closest("li"))invTotals(blk)});
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("[data-add]");if(a){e.preventDefault();var q=a.dataset.add.split("|");parent.postMessage({type:"f2b-proposal-add",slide:q[0],key:q[1]},"*");return}var b=e.target.closest&&e.target.closest("[data-mv] button");if(!b)return;e.preventDefault();var p=b.parentElement.dataset.mv.split("|");parent.postMessage({type:"f2b-proposal-move",slide:p[0],key:p[1],index:+p[2],dir:+b.dataset.d},"*")});
 document.querySelectorAll("[data-img]").forEach(function(el){if(el.tagName==="IMG")return;var t=document.createElement("span");t.className="img-tools";t.innerHTML='<b data-act="replace">Replace</b><b data-act="delete" title="Remove image">×</b><em>Drop image here</em>';el.appendChild(t)});
 function slotOf(e){return e.target.closest&&e.target.closest("[data-img]")}
