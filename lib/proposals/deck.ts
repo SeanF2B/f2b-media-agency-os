@@ -6,7 +6,7 @@
 
 import { SERVICE_CATALOGUE, catalogueByKey, type CatalogueService } from "./catalogue";
 
-export type SlideKind = "offers" | "aiteam" | "books" | "pipeline" | "marketing" | "cover" | "goal" | "audience" | "findings" | "service" | "examples" | "cycle" | "dashboard" | "implementation" | "timeline" | "expect" | "investment" | "addons" | "closing";
+export type SlideKind = "adcampaign" | "offers" | "aiteam" | "books" | "pipeline" | "marketing" | "cover" | "goal" | "audience" | "findings" | "service" | "examples" | "cycle" | "dashboard" | "implementation" | "timeline" | "expect" | "investment" | "addons" | "closing";
 export type Slide = { id: string; kind: SlideKind; hidden?: boolean; data: Record<string, any> };
 /** "appointments" = booked by appointment (tattoo, salon, clinic…); "jobs" = quoted jobs (trades, building, cleaning…). */
 export type BusinessModel = "appointments" | "jobs";
@@ -87,6 +87,7 @@ export const SLIDE_KINDS: Array<{ kind: SlideKind; label: string; hint: string }
   { kind: "aiteam", label: "Your AI team", hint: "Telegram briefing bot, CRM assistant and Conversation AI" },
   { kind: "cycle", label: "Marketing cycle", hint: "How the chosen services work together, from being found to being booked" },
   { kind: "offers", label: "Offer ads (quarterly)", hint: "Limited-time offer ads on Instagram and Facebook" },
+  { kind: "adcampaign", label: "Google Ads campaign", hint: "One campaign: keywords we watch, search terms, negatives and bid changes" },
   { kind: "investment", label: "Investment", hint: "Pricing summary" },
   { kind: "addons", label: "Optional add-ons", hint: "Extras not included" },
   { kind: "closing", label: "Next steps", hint: "Closing slide and call to action" },
@@ -188,6 +189,49 @@ export function defaultAds(brand: ProposalBrand) {
   }));
 }
 
+/** Negative keywords that suit the trade (so the campaign slides look like real account work). */
+function tradeNegatives(text: string): string[] {
+  const t = text.toLowerCase();
+  if (/tattoo|\bink\b/.test(t)) return ["tattoo removal", "temporary tattoo", "tattoo jobs", "tattoo course", "henna", "free"];
+  if (/hair|salon|barber/.test(t)) return ["hairdressing course", "salon jobs", "at home kit", "wholesale", "free", "diy"];
+  if (/make-?up|\bmua\b|beauty|lash|brow|nail/.test(t)) return ["course", "jobs", "products", "wholesale", "free", "diy"];
+  if (/roof|plumb|electric|clean|handyman|interior|kitchen|renovat|build/.test(t)) return ["jobs", "apprenticeship", "course", "diy", "wholesale", "free"];
+  return ["jobs", "course", "free", "diy", "wholesale", "training"];
+}
+/** Google Ads, one slide per campaign: the keywords we watch, search terms we act on, negatives and bid changes. */
+export function campaignsData(brand: ProposalBrand, model: BusinessModel = "jobs", currency = "EUR"): Array<Record<string, any>> {
+  const area = businessArea(brand);
+  const list = businessServices(brand).slice(0, 3);
+  const names = list.length ? list : ["Main services"];
+  const negatives = tradeNegatives(`${brand.businessName} ${brand.description} ${brand.services}`);
+  const appt = model === "appointments";
+  return names.map((svc, i) => {
+    const s = svc.toLowerCase().replace(/([^s])s$/, "$1");
+    const kw = [area ? `${s} ${area.toLowerCase()}` : s, `${s} near me`, `best ${s}${area ? ` ${area.toLowerCase()}` : ""}`, `${s} prices`];
+    return {
+      campaignKey: `c${i + 1}`,
+      eyebrow: "Google Ads campaign",
+      heading: `${titleCase(svc)} campaign`,
+      budget: `${money([15, 10, 8][i] || 8, currency)}/day`,
+      goal: appt ? "Bookings & enquiries" : "Calls & quote requests",
+      keywords: kw.map((k, j) => ({ k, pos: ["1.4", "1.8", "2.1", "2.6"][j], trend: ["▲", "▲", "■", "▼"][j] })),
+      terms: [
+        { term: `${s} ${area ? area.toLowerCase() : "near me"} price`, clicks: "14", action: "Added as keyword" },
+        { term: `${s} open today`, clicks: "9", action: "Added as keyword" },
+        { term: `${negatives[0]}`, clicks: "6", action: "Added as negative" },
+        { term: negatives[2] || `${s} jobs`, clicks: "3", action: "Added as negative" },
+      ],
+      negatives: negatives.slice(0, 6),
+      bids: [
+        { label: "Mobile", value: "+15%" },
+        { label: area ? `Within 10km of ${area}` : "Close to you", value: "+20%" },
+        { label: appt ? "Evenings & weekends" : "Weekday mornings", value: "+10%" },
+        { label: "Late night (11pm–6am)", value: "−40%" },
+      ],
+      weekly: "Every week we check search terms, add negatives, move budget to what books and test new ads.",
+    };
+  });
+}
 export function buildDeck(input: {
   brand: ProposalBrand; inputs: ProposalInputs; services: SelectedService[]; catalogue?: CatalogueService[]; ai?: Partial<AiCopy> | null; agencyContact?: string;
 }): ProposalDeck {
@@ -239,6 +283,7 @@ export function buildDeck(input: {
       ...(["social", "retarget"].includes(item.def.visual) ? { ads: (ai.ads?.filter((ad) => ad?.primaryText).length ? ai.ads : defaultAds(brand)).slice(0, 3) } : {}),
     });
     if (item.key === "meta-ads") add("offers", offersData(brand, model, currency));
+    if (item.key === "google-ads") campaignsData(brand, model, currency).forEach((campaign) => add("adcampaign", campaign));
   });
   const months = monthsFrom(inputs.startMonth, 4);
   const captions = ["In this stage we will be working together closely", "Launch — testing & optimising", "Starting to see an increase in enquiries", "Organic growth supports paid campaigns with a steady flow of enquiries"];
@@ -360,7 +405,7 @@ export const AI_COPY_INSTRUCTIONS = [
 const LEGACY_COPY: Record<string, { summary: string; deliverables: string[] }> = {"google-ads": {"summary": "Search campaigns built around high-intent keywords, with landing pages that match what people are actually searching for, so your budget goes on enquiries rather than browsing.", "deliverables": ["Keyword research & campaign structure", "Ad copy and assets written for each service", "Conversion tracking on calls and forms", "Weekly optimisation and negative keyword management", "Monthly performance report"]}, "seo": {"summary": "Technical fixes, service and location pages and ongoing content that help you rank for the searches your customers make, using real search data to decide what to write.", "deliverables": ["Technical SEO audit & fixes", "Service and location pages", "Keyword tracking (15 priority keywords)", "On-page optimisation", "Monthly ranking report"]}, "geo": {"summary": "We structure your content, reviews and brand mentions so AI assistants understand who you are and recommend you when people ask for a business like yours.", "deliverables": ["AI visibility baseline test", "Entity & brand consistency fixes", "Content written for AI citation", "Structured data (schema)", "Monthly AI visibility tracking"]}, "aeo": {"summary": "Clear, expert answers to the questions your customers ask, formatted for Google's AI Overviews, featured snippets and voice search.", "deliverables": ["Customer question research", "FAQ and answer content", "FAQ / HowTo schema", "Featured snippet targeting", "Answer visibility tracking"]}, "gbp": {"summary": "A fully optimised Google Business Profile with regular posts, photos and a steady flow of reviews, so you show up in the map pack when locals search.", "deliverables": ["Profile audit & full optimisation", "Weekly Google posts", "Review request automation", "Review reply drafts", "Local ranking grid tracking"]}, "website": {"summary": "A custom-designed, mobile-first website with clear service pages, strong calls to action and lead capture connected straight into your CRM.", "deliverables": ["Custom design in your branding", "Up to 8 pages incl. service pages", "Mobile-first, fast loading", "Forms connected to your CRM", "Hosting, SSL & care plan"]}, "landing": {"summary": "Dedicated landing pages for each campaign and service, with one clear action, social proof and ongoing conversion testing to lower your cost per lead.", "deliverables": ["Campaign landing pages", "Lead forms with thank-you tracking", "Heatmap & behaviour review", "A/B testing", "Monthly conversion report"]}, "meta-ads": {"summary": "Scroll-stopping Facebook and Instagram campaigns aimed at your ideal customers, with lead forms and tracking that connect straight into your pipeline.", "deliverables": ["Audience research & targeting", "Ad creative and copy", "Lead form or landing page setup", "Pixel & conversion tracking", "Weekly optimisation"]}, "retargeting": {"summary": "Light-touch ads that follow up with people who visited your website, keeping your work in front of them without pushing too hard.", "deliverables": ["Website visitor audiences", "Instagram, Facebook & Google retargeting", "Creative refreshed monthly", "Frequency caps", "Assisted conversion reporting"]}, "social": {"summary": "A planned content calendar with posts, reels and stories written and designed in your brand voice, published for you every week.", "deliverables": ["Monthly content calendar", "12 posts / month", "Stories & reels", "Community replies", "Monthly engagement report"]}, "email": {"summary": "Automated follow-ups and regular newsletters that keep you front of mind, share your latest work and make the next step easy.", "deliverables": ["Welcome & follow-up sequences", "Monthly newsletter", "List segmentation", "Templates in your branding", "Open & click reporting"]}, "whatsapp": {"summary": "When someone submits a form they get an instant WhatsApp follow-up, and an AI assistant can answer questions and book them in.", "deliverables": ["Instant WhatsApp follow-up", "AI replies to common questions", "Appointment booking", "Missed-call text back", "Hand-over to your team"]}, "crm": {"summary": "Every enquiry, call and sale tracked in one CRM and mobile app, with a live dashboard showing ad spend, leads, cost per lead and revenue.", "deliverables": ["CRM & mobile app", "Call and form tracking", "Live reporting dashboard", "Pipeline & stage values", "Monthly review call"]}};
 /** Phase numbers always follow slide order (1, 2, 3…) — after removing, hiding or reordering service slides. */
 /** Phases follow one story: build the base → get found now → get found for free → stay front of mind → never miss a lead → see the results. */
-export const STORY_ORDER = ["website", "gbp", "reviews", "google-ads", "offline-conversions", "seo", "aeo", "geo", "meta-ads", "retargeting", "social", "whatsapp", "ai-calls", "email", "seasonal", "promo-emails", "referrals", "crm"];
+export const STORY_ORDER = ["website", "gbp", "reviews", "seo", "aeo", "geo", "google-ads", "offline-conversions", "meta-ads", "retargeting", "social", "whatsapp", "ai-calls", "email", "seasonal", "promo-emails", "referrals", "crm"];
 export const STORY_CHAPTER: Record<string, string> = { website: "Build the base", gbp: "Get found now", reviews: "Get found now", "google-ads": "Get found now", seo: "Get found for free", aeo: "Get found for free", geo: "Get found for free", "meta-ads": "Stay front of mind", retargeting: "Stay front of mind", social: "Stay front of mind", whatsapp: "Never miss a lead", "ai-calls": "Never miss a lead", email: "Never miss a lead", seasonal: "Keep them coming back", "promo-emails": "Keep them coming back", referrals: "Keep them coming back", "offline-conversions": "Get found now", crm: "See the results", setup: "We handle the switch" };
 function storyRank(key: string) { const index = STORY_ORDER.indexOf(key); return index < 0 ? STORY_ORDER.length : index; }
 export function renumberPhases(deck: ProposalDeck): ProposalDeck {
@@ -483,7 +528,7 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
     if (input && typeof input === "object") return Object.fromEntries(Object.entries(input).slice(0, 30).map(([key, item]) => [key.slice(0, 40), clip(item, depth + 1)]));
     return null;
   };
-  const slides = raw.slides.slice(0, 40).filter((slide) => slide && kinds.has(slide.kind as SlideKind) && !(slide.kind === "service" && (slide.data as Record<string, unknown>)?.serviceKey === "landing")).map((slide) => ({ id: String(slide.id || sid()).slice(0, 20), kind: slide.kind as SlideKind, hidden: Boolean(slide.hidden), data: (clip(slide.data) || {}) as Record<string, any> }));
+  const slides = raw.slides.slice(0, 60).filter((slide) => slide && kinds.has(slide.kind as SlideKind) && !(slide.kind === "service" && (slide.data as Record<string, unknown>)?.serviceKey === "landing")).map((slide) => ({ id: String(slide.id || sid()).slice(0, 20), kind: slide.kind as SlideKind, hidden: Boolean(slide.hidden), data: (clip(slide.data) || {}) as Record<string, any> }));
   const current = catalogueByKey(SERVICE_CATALOGUE);
   // Copy that was the default before the latest catalogue update (upgraded automatically if untouched).
   const PREV_COPY: Record<string, { summary: string; deliverables: string[] }> = { gbp: { summary: "Your Google Maps listing kept fresh with posts, photos and a steady stream of 5-star reviews, so you're the business locals call first.", deliverables: ["Your Maps listing fully set up", "Weekly posts and photos", "More 5-star reviews", "Replies to every review"] }, whatsapp: { summary: "When someone gets in touch they get an instant, friendly reply on WhatsApp, and our AI assistant can answer questions and book them in for you.", deliverables: ["Instant WhatsApp replies", "Answers common questions", "Books appointments for you", "Hands over to you anytime"] }, crm: { summary: "Every call, form and message lands in one simple app with an estimated value the moment it arrives, and you see exactly where it came from: Google, Instagram, your website, ChatGPT or a referral. What your marketing costs and what it earns, side by side.", deliverables: ["Every enquiry in one app", "An estimated value on every lead", "Exactly where each lead came from", "What you spend vs what you earn"] }, setup: { summary: "We take care of the entire handover: your domain, Google Analytics (GA4) and call & form tracking. Your Google rankings belong to your domain, so all your existing SEO work is kept. It's done quickly, with no downtime and no setbacks.", deliverables: ["Domain and email moved safely", "Google Analytics (GA4) set up", "Call & form tracking working", "All your SEO work kept"] }, seo: { summary: "We fix the technical side of your website, add a page for each of your services and write advice posts that answer your customers' questions, so you climb Google's free results. All tracked in Search Console and Analytics.", deliverables: ["Technical fixes and faster pages", "A page for each of your services", "Advice posts answering real questions", "Search Console & Analytics reports"] }, geo: { summary: "More people now ask ChatGPT and Google's AI who to call. We make sure your business is the one they recommend, and we write clear answers to your customers' questions so Google and voice search show you as the answer.", deliverables: ["Recommended by ChatGPT & Google AI", "Answers to real customer questions", "Your details correct everywhere", "Monthly AI check-up"] } };
@@ -556,6 +601,13 @@ export function sanitizeDeck(value: unknown): ProposalDeck | null {
     else if (slide.kind === "service" && slide.data.serviceKey === "geo" && merged && /^GEO — Get recommended by AI$/.test(String(slide.data.cardTitle || ""))) { slide.data.cardTitle = merged.name; slide.data.heading = String(slide.data.heading || "").replace("GEO — Get recommended by AI", merged.name); }
     if (slide.kind === "addons" && Array.isArray(slide.data.items)) slide.data.items = slide.data.items.filter((item: any) => item?.serviceKey !== "aeo");
   }
+  // SEO (and GEO/AEO) come before Google Ads in every proposal: free visibility first, then paid.
+  const isCore = (slide: Slide, key: string) => slide.kind === "service" && !slide.data.upsell && slide.data.serviceKey === key;
+  const adsAt = slides.findIndex((slide) => isCore(slide, "google-ads"));
+  if (adsAt >= 0) {
+    const organic = slides.filter((slide, i) => i > adsAt && ["seo", "aeo", "geo"].some((key) => isCore(slide, key)));
+    if (organic.length) { const rest = slides.filter((slide) => !organic.includes(slide)); rest.splice(rest.indexOf(slides[adsAt]), 0, ...organic); slides.splice(0, slides.length, ...rest); }
+  }
   return renumberPhases({ version: 1, accent, slides, ...(model ? { model } : {}) });
 }
 
@@ -573,7 +625,7 @@ export function blankSlide(kind: SlideKind, brand: ProposalBrand, currency = "EU
  * every other text, image and hidden flag on an existing slide is kept.
  */
 export function syncDeckServices(old: ProposalDeck, built: ProposalDeck): ProposalDeck {
-  const keyOf = (slide: Slide) => `${slide.kind}:${String(slide.data?.serviceKey || "")}`;
+  const keyOf = (slide: Slide) => `${slide.kind}:${String(slide.data?.serviceKey || slide.data?.campaignKey || "")}`;
   const pool = new Map<string, Slide[]>();
   for (const slide of old.slides) { const k = keyOf(slide); pool.set(k, [...(pool.get(k) || []), slide]); }
   const take = (slide: Slide) => { const list = pool.get(keyOf(slide)); return list && list.length ? list.shift()! : null; };
@@ -600,7 +652,7 @@ export function syncDeckServices(old: ProposalDeck, built: ProposalDeck): Propos
   });
   // Slides the user added themselves (not built from services) stay, just before the closing slide.
   const left = new Set([...pool.values()].flat());
-  const extras = old.slides.filter((slide) => left.has(slide) && slide.kind !== "service" && !derived.has(slide.kind) && slide.kind !== "offers");
+  const extras = old.slides.filter((slide) => left.has(slide) && slide.kind !== "service" && !derived.has(slide.kind) && slide.kind !== "offers" && slide.kind !== "adcampaign");
   const closing = slides.findIndex((slide) => slide.kind === "closing");
   slides.splice(closing >= 0 ? closing : slides.length, 0, ...extras);
   return renumberPhases({ ...old, slides });
