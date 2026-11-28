@@ -46,9 +46,30 @@ export function TapProbe() {
     const onMove = (event: PointerEvent) => { if (down && event.pointerType === "touch" && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 10) down.moved = true; };
     const onCancel = () => { cancelled = true; };
     const onTouchLate = (event: TouchEvent) => { if (event.defaultPrevented) touchPrevented = true; };
+    // Screen freezes: if the page stops responding for over a second (taps can't land while it's frozen), report how
+    // long and how soon after the last tap, so the cause can be found.
+    let lastTick = Date.now(), lastTapAt = 0, freezeSent = 0;
+    const ticker = window.setInterval(() => {
+      const now = Date.now(), gap = now - lastTick; lastTick = now;
+      if (gap > 1200 && !document.hidden && freezeSent < 15) { freezeSent++; send("freeze", { ms: gap, sinceTap: lastTapAt ? now - gap - lastTapAt : null, active: describe(document.activeElement) }); }
+    }, 250);
+    const onVisible = () => { lastTick = Date.now(); };
+    document.addEventListener("visibilitychange", onVisible);
+    // Dead taps: a button was tapped, the click arrived, but nothing on screen changed at all.
+    let deadSent = 0;
+    const watchDead = (control: Element) => {
+      if (deadSent >= 20 || /^(input|select|textarea|label)$/i.test(control.tagName)) return;
+      let changed = false;
+      const observer = new MutationObserver(() => { changed = true; observer.disconnect(); });
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+      window.setTimeout(() => { observer.disconnect(); if (!changed && control.isConnected) { deadSent++; send("dead", { control: describe(control), text: (control.textContent || control.getAttribute("aria-label") || "").trim().slice(0, 60) }); } }, 1500);
+    };
     const onClick = (event: MouseEvent) => {
       if (rescued && Date.now() < rescued.until && (event.target as Node) && rescued.el.contains(event.target as Node) && event.isTrusted) { event.stopImmediatePropagation(); event.preventDefault(); rescued = null; return; }
       clicked = true;
+      lastTapAt = Date.now();
+      const ctl = (event.target as Element)?.closest?.("button, a[href], [role='button'], [role='tab'], [role='option'], [role='menuitem'], summary");
+      if (ctl && (navigator.maxTouchPoints > 0)) watchDead(ctl);
     };
     const onUp = (event: PointerEvent) => {
       if (event.pointerType !== "touch" || !down) return;
@@ -83,7 +104,7 @@ export function TapProbe() {
     window.addEventListener("click", onClick, true);
     const hello = window.setTimeout(() => send("loaded", { ua: navigator.userAgent.slice(0, 200) }), 4000);
     return () => {
-      window.clearTimeout(timer); window.clearTimeout(hello); window.clearTimeout(rescueTimer);
+      window.clearTimeout(timer); window.clearTimeout(hello); window.clearTimeout(rescueTimer); window.clearInterval(ticker); document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("error", onError); window.removeEventListener("unhandledrejection", onRejection);
       window.removeEventListener("pointerdown", onDown, true); window.removeEventListener("pointermove", onMove, true); window.removeEventListener("pointerup", onUp, true); window.removeEventListener("pointercancel", onCancel, true);
       window.removeEventListener("touchstart", onTouchLate); window.removeEventListener("touchend", onTouchLate); window.removeEventListener("click", onClick, true);

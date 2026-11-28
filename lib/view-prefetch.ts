@@ -48,15 +48,32 @@ const background: Array<() => Promise<unknown>> = [
   () => import("@/components/chess-view"),
 ];
 let backgroundStarted = false;
+// Phones: loading a tab's code (and its stylesheet, which re-styles the whole page) blocks the screen for a moment.
+// Done while someone is tapping, iPhone drops or delays the tap ("taps do nothing"). So on touch screens each
+// background load waits until the screen has been left alone for 3s, and stops while the app is in the background.
+let lastTouch = 0;
+const isTouch = () => typeof window !== "undefined" && (window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 0);
 function warmEverything() {
   if (backgroundStarted) return; backgroundStarted = true;
+  const touch = isTouch();
+  if (touch) ["pointerdown", "touchstart", "scroll", "keydown"].forEach((type) => window.addEventListener(type, () => { lastTouch = Date.now(); }, { capture: true, passive: true }));
   let i = 0;
-  const next = () => { const load = background[i++]; if (!load) return; load().catch(() => undefined).finally(() => window.setTimeout(next, 400)); };
-  window.setTimeout(next, 8000);
+  const next = () => {
+    if (touch && (document.hidden || Date.now() - lastTouch < 3000)) { window.setTimeout(next, 1000); return; }
+    const load = background[i++]; if (!load) return;
+    load().catch(() => undefined).finally(() => window.setTimeout(next, touch ? 1200 : 400));
+  };
+  window.setTimeout(next, touch ? 15000 : 8000);
 }
 
 export function warmChunksWhenIdle() {
-  const run = () => { warmChunk("Operations"); warmChunk("Scheduling"); warmEverything(); };
+  const run = () => {
+    if (!isTouch()) { warmChunk("Operations"); warmChunk("Scheduling"); warmEverything(); return; }
+    // Phones: same, but only once the screen has been left alone (see warmEverything).
+    ["pointerdown", "touchstart", "scroll"].forEach((type) => window.addEventListener(type, () => { lastTouch = Date.now(); }, { capture: true, passive: true }));
+    const first = () => { if (document.hidden || Date.now() - lastTouch < 3000) { window.setTimeout(first, 1000); return; } warmChunk("Operations"); warmChunk("Scheduling"); warmEverything(); };
+    window.setTimeout(first, 6000);
+  };
   const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
   if (w.requestIdleCallback) w.requestIdleCallback(run, { timeout: 4000 });
   else window.setTimeout(run, 2500);
