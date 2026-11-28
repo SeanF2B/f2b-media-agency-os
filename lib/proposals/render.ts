@@ -71,7 +71,7 @@ export function renderProposalHtml(deck: ProposalDeck, brand: ProposalBrand, opt
   const logo = img(brand.logo);
   const agencyLogo = opts.agencyLogo || "";
   const name = brand.businessName || "Your business";
-  const domain = (brand.website || "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") || "yourwebsite.ie";
+  const domain = (brand.displayDomain || "").trim() || (brand.website || "").replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") || "yourwebsite.ie";
   const services = businessServices(brand);
   const area = businessArea(brand);
   const keywordsFallback = defaultKeywords(brand);

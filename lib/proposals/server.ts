@@ -145,6 +145,7 @@ function cleanBrand(input: Partial<ProposalBrand> | undefined, base: ProposalBra
     description: clip(src.description, 1200), services: clip(src.services, 600), areas: clip(src.areas, 300), audience: clip(src.audience, 400),
     screenshotDesktop: asset(src.screenshotDesktop), screenshotMobile: asset(src.screenshotMobile), images: (Array.isArray(src.images) ? src.images : []).map(asset).filter(Boolean).slice(0, 24),
     instagram: String(src.instagram || "").replace(/[^A-Za-z0-9._]/g, "").slice(0, 30),
+    displayDomain: String(src.displayDomain || "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "").replace(/[^a-z0-9.-]/g, "").slice(0, 100),
   };
 }
 function cleanInputs(input: Partial<ProposalInputs> | undefined, base: ProposalInputs): ProposalInputs {
@@ -398,6 +399,11 @@ export async function extractForProposal(ctx: ProposalContext, id: string, websi
   };
   const linked = current.clientId ? ((ctx.workspace.clients || []) as Row[]).find((item) => item.id === current.clientId) : null;
   Object.assign(brand, await clientBrandFallback(ctx.ownerId, current.id, linked, brand));
+  // Reading a preview build (*.workers.dev / *.pages.dev): slides show the client's real domain from their client card.
+  if (/\.(workers|pages)\.dev$/i.test(target.hostname) && !brand.displayDomain) {
+    const real = String(linked?.website || linked?.domain || "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+    if (real && !/\.(workers|pages)\.dev$/.test(real)) brand.displayDomain = real;
+  }
   const siteText = sourceTextOf(profile as never);
   const inputs = { ...current.inputs };
   if (siteText && !inputs.sources.some((source) => source.id === "website")) inputs.sources = [{ id: "website", label: `Website text · ${target.hostname}`, kind: "notes" as const, text: siteText.slice(0, 6000) }, ...inputs.sources].slice(0, 12);

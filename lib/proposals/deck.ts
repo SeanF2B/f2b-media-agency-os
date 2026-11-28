@@ -18,6 +18,8 @@ export type ProposalBrand = {
   screenshotDesktop: string; screenshotMobile: string; images: string[];
   /** Instagram handle found on their website (no @). */
   instagram?: string;
+  /** The client's real domain, shown on slides when the website read is a preview (e.g. *.workers.dev). */
+  displayDomain?: string;
 };
 export type ProposalSource = { id: string; label: string; kind: "audit" | "report" | "notes" | "crm" | "upload"; text: string };
 export type ProposalUpload = { id: string; name: string; kind: string; size: number; image: boolean };
