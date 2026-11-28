@@ -144,6 +144,7 @@ function cleanBrand(input: Partial<ProposalBrand> | undefined, base: ProposalBra
     colours: (Array.isArray(src.colours) ? src.colours : []).map(String).filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 6),
     description: clip(src.description, 1200), services: clip(src.services, 600), areas: clip(src.areas, 300), audience: clip(src.audience, 400),
     screenshotDesktop: asset(src.screenshotDesktop), screenshotMobile: asset(src.screenshotMobile), images: (Array.isArray(src.images) ? src.images : []).map(asset).filter(Boolean).slice(0, 24),
+    instagram: String(src.instagram || "").replace(/[^A-Za-z0-9._]/g, "").slice(0, 30),
   };
 }
 function cleanInputs(input: Partial<ProposalInputs> | undefined, base: ProposalInputs): ProposalInputs {
@@ -353,6 +354,8 @@ function collectImages(html: string, base: URL) {
     if (width && width < 240) continue;
     if (src && !/\.svg(\?|$)|^data:|\.gif(\?|$)/i.test(src)) found.push(abs(src));
   }
+  // Video posters (hero videos, Instagram reels embedded on the site) are real photos of their work.
+  for (const match of html.matchAll(/<video\b[^>]*\sposter=["']([^"']+)["']/gi)) found.push(abs(match[1]));
   for (const match of html.matchAll(/background-image:\s*url\(["']?([^"')]+)["']?\)/gi)) if (!/\.svg/i.test(match[1])) found.push(abs(match[1]));
   return [...new Set(found.filter(Boolean))].slice(0, 16);
 }
@@ -375,7 +378,7 @@ export async function extractForProposal(ctx: ProposalContext, id: string, websi
   const logoUrl = current.brand.logo || value("logo") || (signals?.logo && /^https:\/\//.test(signals.logo) ? signals.logo : "");
   const [logoCached, ...cachedImages] = await Promise.all([
     logoUrl.startsWith("r2:") ? Promise.resolve(logoUrl) : cacheImage(ctx.ownerId, current.id, logoUrl, "logo", 300),
-    ...found.slice(0, 12).map((url) => cacheImage(ctx.ownerId, current.id, url, "img", 15_000)),
+    ...found.slice(0, 18).map((url) => cacheImage(ctx.ownerId, current.id, url, "img", 15_000)),
   ]);
   const images = cachedImages.filter(Boolean);
   const brand: ProposalBrand = {
@@ -391,6 +394,7 @@ export async function extractForProposal(ctx: ProposalContext, id: string, websi
     screenshotDesktop: desktop || current.brand.screenshotDesktop,
     screenshotMobile: mobile || current.brand.screenshotMobile,
     images: [...new Set([...current.brand.images.filter((src) => src.startsWith("r2:upload")), ...images])].slice(0, 24),
+    instagram: (html.match(/instagram\.com\/(?!p\/|reel\/|explore\/|accounts\/|stories\/|share)([A-Za-z0-9._]{2,30})/i)?.[1] || current.brand.instagram || "").replace(/\.$/, ""),
   };
   const linked = current.clientId ? ((ctx.workspace.clients || []) as Row[]).find((item) => item.id === current.clientId) : null;
   Object.assign(brand, await clientBrandFallback(ctx.ownerId, current.id, linked, brand));
