@@ -7,7 +7,7 @@ import * as E from "@/lib/onboarding/engine.mjs";
 import { confirmCheckoutReturn, createProposalCheckout, extractWebsiteCached, getSession, proposalPaymentsReady, sourceTextOf } from "@/lib/onboarding/server";
 import { outputText, rawHtml, safeHttps, siteSignals } from "@/lib/onboarding/extract";
 import { mergeCatalogue, type CatalogueService } from "./catalogue";
-import { AI_COPY_INSTRUCTIONS, AI_COPY_SCHEMA, buildDeck, businessModelOf, mergeAeo, sanitizeDeck, type AiCopy, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide } from "./deck";
+import { AI_COPY_INSTRUCTIONS, AI_COPY_SCHEMA, buildDeck, syncDeckServices, businessModelOf, mergeAeo, sanitizeDeck, type AiCopy, type ProposalBrand, type ProposalDeck, type ProposalInputs, type ProposalSource, type ProposalUpload, type SelectedService, type Slide } from "./deck";
 
 // Proposal Studio — server side. One table of proposals per agency, reusing the onboarding engine's cached
 // website extraction and upload checks, the client report archive, the CRM, the configured AI provider
@@ -225,7 +225,11 @@ export async function updateProposal(ctx: ProposalContext, id: string, patch: Ro
   const brand = patch.brand ? cleanBrand(patch.brand, current.brand) : current.brand;
   const inputs = patch.inputs ? cleanInputs(patch.inputs, current.inputs) : current.inputs;
   const services = patch.services ? cleanServices(patch.services, catalogue) : current.services;
-  const baseDeck = patch.deck !== undefined ? (patch.deck === null ? null : sanitizeDeck(patch.deck)) : current.deck;
+  let baseDeck = patch.deck !== undefined ? (patch.deck === null ? null : sanitizeDeck(patch.deck)) : current.deck;
+  // Services changed without new slides (e.g. an older open tab): bring the slides in line with the services, keeping edits.
+  if (patch.services && patch.deck === undefined && baseDeck) {
+    try { baseDeck = syncDeckServices(baseDeck, buildDeck({ brand, inputs, services, catalogue })); } catch { /* keep the slides as they are */ }
+  }
   const deck = baseDeck && patch.inputs ? { ...baseDeck, model: businessModelOf(inputs, brand) } : baseDeck; // business type switch follows into the deck
   const status = patch.status && STATUSES.has(String(patch.status)) ? String(patch.status) : current.status;
   const title = patch.title !== undefined ? clip(patch.title, 160) || current.title : current.title;

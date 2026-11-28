@@ -138,7 +138,7 @@ export function businessServices(brand: Pick<ProposalBrand, "services" | "descri
 export function industryServices(text: string): string[] {
   const t = text.toLowerCase();
   const table: Array<[RegExp, string[]]> = [
-    [/tattoo|\bink\b/, ["Custom tattoos", "Fine line tattoos", "Cover-ups", "Piercings"]],
+    [/tattoo|\bink\b/, ["Custom tattoos", "Fine line tattoos", "Cover-up tattoos", "Piercings"]],
     [/pierc/, ["Piercings", "Ear piercing", "Jewellery"]],
     [/barber/, ["Haircuts", "Skin fades", "Beard trims"]],
     [/hair|salon/, ["Cut & blow-dry", "Colour", "Balayage", "Treatments"]],
