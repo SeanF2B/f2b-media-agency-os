@@ -16,6 +16,8 @@ export type ProposalBrand = {
   businessName: string; website: string; logo: string; colours: string[];
   description: string; services: string; areas: string; audience: string;
   screenshotDesktop: string; screenshotMobile: string; images: string[];
+  /** Instagram handle found on their website (no @). */
+  instagram?: string;
 };
 export type ProposalSource = { id: string; label: string; kind: "audit" | "report" | "notes" | "crm" | "upload"; text: string };
 export type ProposalUpload = { id: string; name: string; kind: string; size: number; image: boolean };
