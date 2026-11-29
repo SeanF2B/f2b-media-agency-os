@@ -124,6 +124,9 @@ export const ANSWER_ESTIMATES: Record<string, number> = {
   "bedrooms & bathrooms": 8000, "bedroom suite": 8000, "the whole home": 25000, "full renovation": 15000, "interior revamp": 6000,
   "extension build": 10000, "renovation / extension": 15000, "new build": 20000, "every room": 20000, "key living areas": 10000,
   "ground floor": 12000, "refurbishment": 8000, "reconfiguration": 12000,
+  // Overall project budget bands (Red Island "anticipated overall project investment") → the low end of the band.
+  "under €100,000": 50000, "€100,000 – €250,000": 100000, "€250,000 – €500,000": 250000, "€500,000 – €750,000": 500000,
+  "€750,000 – €1 million": 750000, "€1 million +": 1000000,
 };
 export function answerEstimate(settings: FormSettings | null, answers: Array<[string, string]>): number {
   for (const [, a] of answers) { const k = a.trim().toLowerCase(); const own = settings?.estimates?.[k]; if (typeof own === "number" && own > 0) return own; if (ANSWER_ESTIMATES[k]) return ANSWER_ESTIMATES[k]; }
