@@ -91,6 +91,9 @@ async function resolveSite(env: Env, url: URL): Promise<SiteConfig | null> {
   };
 }
 const TEST_INBOX = "sean@f2bmedia.com";
+export const DIRECT_LABEL = "Direct (typed in / app link)";
+export const MARKETING_TAG = "Email marketing";
+const isPdf = (key: string) => key.endsWith(".pdf");
 const F2B_CLIENT_ID = "15c4cc63-074b-4fa0-9094-1f646cedbdc3";
 const photoUrl = (key: string) => `${APP_URL}/api/marketing-public/lead-photo?key=${encodeURIComponent(key)}`;
 const APP_URL = "https://f2b-media-agency-os.f2b-media.workers.dev";
@@ -126,15 +129,39 @@ export async function handleSiteLeadRoutes(request: Request, env: Env, url: URL,
   if (!site || !env.DB) return json({ ok: false, error: "unknown_site" }, 404);
   if (url.pathname === "/internal/site-lead/photo") return savePhoto(request, env, site);
   if (url.pathname === "/internal/site-lead") return saveLead(request, env, site);
+  if (url.pathname === "/internal/site-lead/subscribe") return saveSubscriber(request, env, site);
   return json({ ok: false, error: "not_found" }, 404);
+}
+
+/** Website newsletter sign-up (footer "Subscribe"): a CRM contact tagged "Email marketing" – the client's mailing list.
+ *  No pipeline card and no lead count: a subscriber isn't an enquiry. An existing contact (same email) just gets the tag. */
+async function saveSubscriber(request: Request, env: Env, site: SiteConfig) {
+  const db = env.DB!;
+  let b: Record<string, unknown>;
+  try { b = await request.json() as Record<string, unknown>; } catch { return json({ ok: false, error: "invalid_json" }, 400); }
+  const email = cut(b.email, 160).toLowerCase(), name = cut(b.name, 120);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json({ ok: false, error: "validation" }, 400);
+  const acct = await db.prepare("SELECT owner_id FROM client_accounts WHERE client_id=?1").bind(site.clientId).first<{ owner_id: string }>()
+    || await db.prepare("SELECT owner_id FROM workspace_documents WHERE id='f2b-agency'").first<{ owner_id: string }>();
+  if (!acct) return json({ ok: false, error: "no_account" }, 500);
+  const owner = acct.owner_id, now = new Date().toISOString();
+  const existing = await db.prepare("SELECT id FROM crm_contacts WHERE owner_id=?1 AND client_id=?2 AND lower(email)=?3 ORDER BY updated_at DESC LIMIT 1").bind(owner, site.clientId, email).first<{ id: string }>();
+  const id = existing?.id || crypto.randomUUID();
+  const [first, ...rest] = (name || email.split("@")[0]).split(/\s+/);
+  if (existing) await db.prepare("UPDATE crm_contacts SET updated_at=?1 WHERE id=?2 AND owner_id=?3").bind(now, id, owner).run();
+  else await db.prepare("INSERT INTO crm_contacts (id, owner_id, client_id, first_name, last_name, email, phone, company, source, notes, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,'','',?7,?8,?9,?9)")
+    .bind(id, owner, site.clientId, name ? first : "", name ? rest.join(" ") : "", email, "Website newsletter sign-up", `Subscribed to email updates on the website${b.page ? ` (${cut(b.page, 200)})` : ""} · ${now.slice(0, 10)}`, now).run();
+  await db.batch([MARKETING_TAG, "Newsletter"].map((tag) => db.prepare("INSERT OR IGNORE INTO crm_contact_tags (owner_id, contact_id, tag, created_at) VALUES (?1,?2,?3,?4)").bind(owner, id, tag, now))).catch(() => undefined);
+  return json({ ok: true, contactId: id, existing: !!existing });
 }
 
 async function savePhoto(request: Request, env: Env, site: SiteConfig) {
   if (!env.BUCKET) return json({ ok: false, error: "storage" }, 503);
   const type = (request.headers.get("content-type") || "").split(";")[0].trim();
-  if (!/^image\/(jpeg|png|webp)$/.test(type)) return json({ ok: false, error: "type" }, 415);
+  // Photos, plus PDFs (architect drawings / floor plans) from forms that offer "supporting documents".
+  if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(type)) return json({ ok: false, error: "type" }, 415);
   const body = await request.arrayBuffer();
-  if (!body.byteLength || body.byteLength > 8 * 1024 * 1024) return json({ ok: false, error: "size" }, 413);
+  if (!body.byteLength || body.byteLength > 10 * 1024 * 1024) return json({ ok: false, error: "size" }, 413);
   const key = `site-leads/${site.clientId}/${crypto.randomUUID()}.${type.split("/")[1].replace("jpeg", "jpg")}`;
   await env.BUCKET.put(key, body, { httpMetadata: { contentType: type } });
   return json({ ok: true, key });
@@ -168,9 +195,12 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
   const answers = (b.answers && typeof b.answers === "object" && !Array.isArray(b.answers)) ? Object.entries(b.answers as Record<string, unknown>).slice(0, 10).map(([k, v]) => [QUESTION[k] || titleCase(k.replace(/[-_]/g, " ")), cut(v, 120)] as [string, string]).filter(([, v]) => v) : [];
   // The service, never a generic form label: "Get in touch" etc. → worked out from the page, then the form answers.
   const job = jobRaw && !GENERIC_JOB.test(jobRaw.trim()) ? jobRaw : (serviceFrom(page.replace(/^https?:\/\/[^/]+/, ""), ...answers.map(([, a]) => a)) || jobRaw);
-  const photos = Array.isArray(b.photos) ? (b.photos as unknown[]).map((p) => String(p)).filter((p) => p.startsWith(`site-leads/${site.clientId}/`)).slice(0, 4) : [];
+  const photos = Array.isArray(b.photos) ? (b.photos as unknown[]).map((p) => String(p)).filter((p) => p.startsWith(`site-leads/${site.clientId}/`)).slice(0, 6) : [];
   const touch = (b.attribution && typeof b.attribution === "object" ? b.attribution : {}) as Record<string, string>;
   const t = (k: string) => cut(touch[k], 300);
+  // Opt-in for email marketing (unticked by default on the form) → tagged "Email marketing" = the mailing list.
+  const marketing = b.marketingConsent === true || b.marketingConsent === "true" || b.marketingConsent === "yes";
+  const privacy = b.privacyConsent === true || b.privacyConsent === "true" || b.privacyConsent === "yes";
   const submissionId = cut(b.submissionId, 80).replace(/[^\w.-]/g, "") || crypto.randomUUID();
   const subKey = `site:${site.siteKeyId}:${submissionId}`;
 
@@ -219,10 +249,13 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
   const heard = heardAboutSource(answers.find(([q]) => /hear|heard|find us|found us|source/i.test(q))?.[1] || cut(b.source || b.heardAbout, 80));
   // No answer and no search/ads click: name the site they came from (Linktree, Instagram, Facebook...) rather than "Website form".
   const fromSite = tracked === formSource ? referrerSource(t("referrer"), site.website) : "";
-  const source = /^(Google Ads|Microsoft Ads|ChatGPT|AI search)/.test(tracked) ? tracked : heard || fromSite || tracked;
+  // No referrer, no UTM and no form answer: the visitor typed the address, used a bookmark, or tapped a link inside an app
+  // that hides where it came from (WhatsApp, email, Messages, some social apps). Say that instead of a bare "Direct".
+  const direct = tracked === formSource && !t("referrer") && !t("utm_source") ? DIRECT_LABEL : "";
+  const source = /^(Google Ads|Microsoft Ads|ChatGPT|AI search)/.test(tracked) ? tracked : heard || fromSite || direct || tracked;
   // Title is the person (and town); the service is on the card as its own chip + tag, so it isn't repeated.
   const title = `${name}${town ? ` · ${town}` : ""}`.slice(0, 200);
-  const channel = source !== formSource ? (heard && source === heard && tracked !== formSource && tracked !== heard ? `${heard} (said on the form) · visit from ${tracked}` : source) : t("utm_source") ? titleCase(t("utm_source")) : t("referrer") ? "Referral" : "Direct";
+  const channel = source !== formSource ? (heard && source === heard && tracked !== formSource && tracked !== heard ? `${heard} (said on the form) · visit from ${tracked}` : source) : t("utm_source") ? titleCase(t("utm_source")) : t("referrer") ? "Referral" : DIRECT_LABEL;
 
   // Same layout as the lead email: contact details, then job details (est. value, service, location, other answers),
   // then the customer's description.
@@ -243,14 +276,16 @@ async function saveLead(request: Request, env: Env, site: SiteConfig) {
     urgency && `When: ${urgency}`,
     property && `Property: ${property}`,
     details && `\nDescription:\n${details}`,
-    photos.length ? `\nPhotos: ${photos.length} attached (see email / links below)` : "",
-    ...photos.map((k, i) => `  Photo ${i + 1}: ${photoUrl(k)}`),
+    photos.length ? `\n${photos.some(isPdf) ? "Files" : "Photos"}: ${photos.length} attached (see email / links below)` : "",
+    ...photos.map((k, i) => `  ${isPdf(k) ? "File" : "Photo"} ${i + 1}: ${photoUrl(k)}`),
+    marketing ? "\nEmail marketing: yes – ticked \"keep me updated\" on the form" : "",
+    privacy ? "Privacy policy: accepted on the form" : "",
     "",
     `Source: ${channel}${t("utm_campaign") ? ` · ${t("utm_campaign")}` : ""}`,
     page && `Page: ${page}`,
   ].filter((x): x is string => typeof x === "string");
   const notes = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 4000);
-  const tags = ["Website lead", job, urgency.includes("Leaking") ? "Emergency" : "", channel].filter(Boolean);
+  const tags = ["Website lead", job, urgency.includes("Leaking") ? "Emergency" : "", channel, marketing ? MARKETING_TAG : ""].filter(Boolean);
 
   const stmts = [
     db.prepare("INSERT INTO crm_contacts (id, owner_id, client_id, first_name, last_name, email, phone, company, source, notes, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,'',?8,?9,?10,?10) ON CONFLICT(id) DO UPDATE SET first_name=CASE WHEN excluded.first_name<>'' THEN excluded.first_name ELSE crm_contacts.first_name END, last_name=CASE WHEN excluded.last_name<>'' THEN excluded.last_name ELSE crm_contacts.last_name END, email=CASE WHEN excluded.email<>'' THEN excluded.email ELSE crm_contacts.email END, phone=excluded.phone, source=excluded.source, updated_at=excluded.updated_at WHERE crm_contacts.owner_id=excluded.owner_id")
@@ -349,14 +384,14 @@ ${urgent ? `<div style="background:#fff7ed;color:#b45309;font-weight:700;padding
 ${btn(`tel:${esc(tel)}`, "📞 Call now", site.brandColor)}${btn(`https://wa.me/${esc(wa)}`, "WhatsApp", "#16a34a")}${m.email ? btn(`mailto:${esc(m.email)}?subject=${encodeURIComponent(`Your ${m.job.toLowerCase()} quote – ${site.name}`)}`, "Reply by email", "#334155") : ""}
 <div style="border-top:1px solid #e2e8f0;margin-top:14px;padding-top:12px"><div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#64748b;font-weight:700">Job details</div><table style="width:100%;border-collapse:collapse">${rows.map(row).join("")}</table></div>
 ${m.details ? `<div style="margin-top:16px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#64748b;font-weight:700">Description</div><div style="margin-top:6px;background:#f8fafc;border-radius:12px;padding:14px 16px;color:#0f172a;font-size:15px;line-height:1.55;white-space:pre-wrap">${esc(m.details)}</div>` : ""}
-${m.photos.length ? `<div style="margin-top:14px"><div style="font-size:13px;color:#64748b;margin-bottom:8px">Photos from the customer (tap to open full size)</div>${m.photos.map((k) => `<a href="${esc(photoUrl(k))}"><img src="${esc(photoUrl(k))}" width="120" height="120" alt="Job photo" style="width:120px;height:120px;object-fit:cover;border-radius:10px;margin:0 6px 6px 0;border:0"></a>`).join("")}</div>` : ""}
+${m.photos.length ? `<div style="margin-top:14px"><div style="font-size:13px;color:#64748b;margin-bottom:8px">${m.photos.some(isPdf) ? "Files" : "Photos"} from the customer (tap to open)</div>${m.photos.map((k, i) => isPdf(k) ? `<a href="${esc(photoUrl(k))}" style="display:inline-block;margin:0 6px 6px 0;padding:10px 14px;border-radius:10px;background:#f1f5f9;color:#0f172a;font-weight:700;text-decoration:none">📄 Document ${i + 1} (PDF)</a>` : `<a href="${esc(photoUrl(k))}"><img src="${esc(photoUrl(k))}" width="120" height="120" alt="Job photo" style="width:120px;height:120px;object-fit:cover;border-radius:10px;margin:0 6px 6px 0;border:0"></a>`).join("")}</div>` : ""}
 </div>
 <div style="background:#fff;border-top:1px solid #e2e8f0;border-radius:0 0 18px 18px;padding:14px 24px;color:#64748b;font-size:12px;line-height:1.6">
 Source: <b style="color:#334155">${esc(m.channel)}</b><br>${m.page ? `Page: <a href="${esc(m.page)}" style="color:#64748b">${esc(m.page.replace(/^https?:\/\/(www\.)?/, "").split("?")[0])}</a><br>` : ""}
 Saved to your CRM as a new lead. Reply to this email to answer the customer directly.</div>
 <div style="text-align:center;color:#94a3b8;font-size:11px;padding:14px 0">Sent by your website${site.website ? ` · ${esc(site.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}` : ""}</div>
 </div></body></html>`;
-  const text = [subject, "", `${m.name} – ${prettyPhone(m.phone)}${m.email ? ` – ${m.email}` : ""}`, "", "Job details", ...rows.map(([k, v]) => `${k}: ${v}`), m.details ? `\nDescription:\n${m.details}` : "", m.photos.length ? `\nPhotos:\n${m.photos.map((k, i) => `Photo ${i + 1}: ${photoUrl(k)}`).join("\n")}` : "", "", `Source: ${m.channel}`, m.page ? `Page: ${m.page}` : ""].join("\n");
+  const text = [subject, "", `${m.name} – ${prettyPhone(m.phone)}${m.email ? ` – ${m.email}` : ""}`, "", "Job details", ...rows.map(([k, v]) => `${k}: ${v}`), m.details ? `\nDescription:\n${m.details}` : "", m.photos.length ? `\nFiles:\n${m.photos.map((k, i) => `${isPdf(k) ? "Document" : "Photo"} ${i + 1}: ${photoUrl(k)}`).join("\n")}` : "", "", `Source: ${m.channel}`, m.page ? `Page: ${m.page}` : ""].join("\n");
   return { subject, html, text };
 }
 
